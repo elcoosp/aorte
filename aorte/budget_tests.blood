@@ -25,3 +25,13 @@ fn ping_count() -> u64 {
 test "fixed-cardinality parse stays within the measured budget" {
     assert ping_count() == 2
 }
+
+@budget(max_heap_allocs: 3)
+fn describe_ping() -> u64 {
+    let s = cli.describe<Ping>("ping")
+    s.args.len()
+}
+
+test "spec describe stays within its measured budget" {
+    assert describe_ping() == 2
+}

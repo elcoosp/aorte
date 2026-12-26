@@ -5,7 +5,7 @@ record is not a claim.
 
 | Scenario | Metric | Budget | Measured | Status |
 |---|---|---|---|---|
-| S1 | heap allocs, fixed-cardinality `aorte.parse` | 0 | **10** | open — spec rebuild + std `Matches` copies; needs a frozen spec |
+| S1 | heap allocs, fixed-cardinality `aorte.parse` | 0 | **10** | open — 2 in `cli.describe`, 8 in argv + std `Matches`; needs a frozen spec |
 | S1 | parse ns/token | ≤ 60 | — | pending |
 | S2 | long lookup compares | ≤ 7 | — | pending (no custom index: model is help-derived) |
 | S3 | spill allocs (Many) | ≤ 1 | — | pending |

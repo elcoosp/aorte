@@ -35,3 +35,13 @@ test "usage outcomes name the variant" {
     assert run_case<DiffGreet>(ext.clone(), ["--nope"]) == "UnknownFlag"
     assert run_case<DiffGreet>(ext, ["-n", "x"]) == "InvalidValue"
 }
+
+test "the shipped corpus file runs through the lane" {
+    provide { std.sys.Host } {
+        let text = std.sys.Fs.read_text("specs/golden/greet-v1.jsonl")?
+        let recs = parse_golden(text)
+        assert recs.len() == 3
+        let bad = check_golden<DiffGreet>(Ext.new("greet"), recs)
+        assert bad.len() == 0
+    }
+}

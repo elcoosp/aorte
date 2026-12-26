@@ -28,7 +28,7 @@ fn provenance_note(ext: Ext, spelling: str) -> str {
     while i < ext.binds.len() {
         let b = ext.binds[i]
         if out.len() == 0 {
-            let env = if b.env.len() > 0 { b.env.clone() } else { "unset".clone() }
+            let env = if b.env.len() > 0 { b.env.clone() } else { "unset" }
             out = "  ← config ${b.key} (env ${env})"
         }
         i += 1

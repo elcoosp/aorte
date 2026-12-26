@@ -113,7 +113,7 @@ fn suggest_usage<T: cli.Command>(ext: Ext, typo: str) -> cli.Usage {
     let doc = parse_help(cli.help(spec, cli.ROOT_CMD, cli.HelpLevel.All), ext.name.clone())
     let names = doc.names()
     let hits = suggest(typo, names)
-    let body = if hits.len() == 0 { "no suggestion".clone() } else { std.text.join(hits, ", ") }
+    let body = if hits.len() == 0 { "no suggestion" } else { std.text.join(hits, ", ") }
     cli.Usage {
         message: body,
         usage: "",

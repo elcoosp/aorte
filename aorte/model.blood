@@ -45,12 +45,12 @@ fn bracketed(text: str, prefix: str) -> str {
         return ""
     }
     let at = text.find(prefix) catch {
-        _ => 0
+        NotFound { .. } => 0
     }
     let rest = text[at + prefix.len()..text.len()]
     let stop = if rest.contains("]") {
         rest.find("]") catch {
-            _ => rest.len()
+            NotFound { .. } => rest.len()
         }
     } else {
         rest.len()
@@ -62,7 +62,7 @@ fn bracketed(text: str, prefix: str) -> str {
 fn untagged(text: str) -> str {
     let at = if text.contains("[") {
         text.find("[") catch {
-            _ => text.len()
+            NotFound { .. } => text.len()
         }
     } else {
         text.len()
@@ -81,7 +81,7 @@ fn split_spellings(spec: str) -> (str, str, str) {
         let p = parts[i].trim()
         let sp = if p.contains(" ") {
             p.find(" ") catch {
-                _ => p.len()
+                NotFound { .. } => p.len()
             }
         } else {
             p.len()

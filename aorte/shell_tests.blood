@@ -1,0 +1,74 @@
+namespace aorte
+
+@derive(cli.Command)
+pub struct Serve {
+    @cli.Command(short: "p", help: "Listen port")
+    port: u16 = 8080,
+    @cli.Command(long: "tls", help: "Enable TLS")
+    tls: bool = false,
+    @cli.Command(positional: true, help: "Files to serve")
+    files: Vec<str>,
+}
+
+test "candidates filter by prefix" {
+    let spec = cli.describe<Serve>("serve")
+    let doc = parse_help(cli.help(spec, cli.ROOT_CMD, cli.HelpLevel.All), "serve")
+    let hits = candidates_for(doc, "--")
+    assert hits.len() == 3
+    assert hits[0] == "--help"
+    assert hits[1] == "--port"
+    assert hits[2] == "--tls"
+    let shorts = candidates_for(doc, "-")
+    assert shorts.len() >= 3
+}
+
+test "complete reply ends with the directive line" {
+    let reply = complete_reply(["--port", "--tls"], DIRECTIVE_NO_FILE_COMP)
+    let lines = reply.lines()
+    assert lines.len() == 3
+    assert lines[0] == "--port"
+    assert lines[2] == ":4"
+}
+
+test "complete reply strips control characters" {
+    let reply = complete_reply(["a\tb"], DIRECTIVE_NONE)
+    let lines = reply.lines()
+    assert lines[0] == "ab"
+}
+
+test "bash bridge is std's own script" {
+    let spec = cli.describe<Serve>("serve")
+    let ext = Ext.new("serve")
+    let a = shell_script(spec.clone(), ext.clone(), "bash")
+    let b = shell_script(spec, ext, "bash")
+    assert a == b
+    assert a.contains("serve")
+}
+
+test "powershell script registers a completer" {
+    let spec = cli.describe<Serve>("serve")
+    let s = shell_script(spec, Ext.new("serve"), "powershell")
+    assert s.contains("Register-ArgumentCompleter")
+    assert s.contains("'serve'")
+    assert s.contains("'--port'")
+}
+
+test "elvish script sets the arg completer" {
+    let spec = cli.describe<Serve>("serve")
+    let s = shell_script(spec, Ext.new("serve"), "elvish")
+    assert s.contains("arg-completer[serve]")
+    assert s.contains("put '--tls'")
+}
+
+test "nushell extern lists options" {
+    let spec = cli.describe<Serve>("serve")
+    let s = shell_script(spec, Ext.new("serve"), "nushell")
+    assert s.contains("export extern \"serve\"")
+    assert s.contains("--tls")
+    assert s.contains("# Enable TLS")
+}
+
+test "unknown shell is empty" {
+    let spec = cli.describe<Serve>("serve")
+    assert shell_script(spec, Ext.new("serve"), "tcsh") == ""
+}

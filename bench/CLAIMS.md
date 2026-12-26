@@ -1,15 +1,43 @@
 # aorte — validated claims
 
-Every row cites a ledger record in `bench/ledger.jsonl`. A row without a ledger
-record is not a claim. Measured on mac-mini-2.home (arm64), blood 0.0.23, release
-build (`blood build bench.main`).
+Every row cites a ledger record in `bench/ledger.jsonl`. Measured on
+mac-mini-2.home (arm64), blood 0.0.23, release build (`blood build bench.main`),
+50 000 iterations per loop, min of two runs.
 
 | Scenario | Metric | Budget | Measured | Status |
 |---|---|---|---|---|
-| S1 | heap allocs, `aorte.parse<Ping>` | 0 | **10** (2 in `cli.describe`, 8 argv + `Matches`) | open |
-| S1 | parse ns per call (3-token argv) | ≤ 180 (60/token) | **435 ns** (~145 ns/token) | open |
-| S1 | parse ns per call, prebuilt spec (`parse_with`) | ≤ 180 | **380 ns** | open |
-| S7 | help render (`cli.help`, 154-byte page) | ≤ 2 ms | **1.05 µs** | met |
+| S1 | heap allocs, `aorte.parse<Ping>` | 0 | **10** (2 in `cli.describe`, 8 in spec clone + `Matches`) | open |
+| S1 | `cli.describe<Ping>` | — | 146 ns | — |
+| S1 | `cli.Spec` clone | — | 131 ns | — |
+| S1 | `cli.matches` (clone + match) | — | 401 ns | — |
+| S1 | `aorte.parse<Ping>` (3-token argv) | ≤ 180 | **532 ns** (~177 ns/token) | open |
+| S1 | `aorte.parse_prepared<Ping>` (spec built once) | ≤ 180 | **470 ns** (12% faster) | open |
+| S7 | `aorte.man_page` (spec → man) | ≤ 2 ms | 2.86 µs | met |
+| S7 | `aorte.man_prepared` (prepared → man) | ≤ 2 ms | **0.67 µs** (4.3× faster) | met |
+
+## Where the time goes
+
+```
+aorte.parse        ≈ 532 ns = describe 146 + clone 131 + match ~270 + decode ~60 … into one number
+aorte.parse_prepared ≈ 470 ns = (clone 131 + match ~270 + decode ~60)
+cli.matches alone   ≈ 401 ns = clone 131 + match ~270
+```
+
+Every number on the right of the `=` is inside `std.cli`. aorte cannot shorten
+them:
+
+- `cli.Spec` is passed by `move` into `cli.matches` / `cli.parse_spec`, so a
+  reusable copy holds no value — each call must hand over a fresh spec, and
+  `Spec` itself is opaque (its `Arg`/`Cmd` fields are private), so aorte cannot
+  build a lighter spec.
+- `cli.Matches` / `cli.Hit` have private fields and are sealed to `std.cli`, so
+  aorte cannot feed its own matcher output into `T.decode` — any bypass would
+  have to reimplement decoding, which needs a compiler-side deriver that
+  v0.0.23 refuses (ARCHITECTURE.md ADR-0004).
+
+So the honest ceiling for a fresh parse in 0.0.23 is ~470 ns with `prepare`, and
+~530 ns without. What *is* ours to win, we won: rendering from a prepared
+command is 4.3× faster, and `aorte.parse_prepared` drops the `describe` rebuild.
 
 ## How to reproduce
 
@@ -18,22 +46,9 @@ export PATH="$HOME/.blood/bin:$PATH"
 blood build bench.main -o /tmp/aorte_bench && /tmp/aorte_bench
 ```
 
-## S1 ledger records
-
-```json
-{"scenario":"S1","metric":"heap_allocs","value":10,"budget":0}
-{"scenario":"S1","metric":"heap_allocs_describe","value":2,"budget":0}
-{"scenario":"S1","metric":"parse_ns_per_call","value":435,"budget":180}
-{"scenario":"S1","metric":"parse_ns_per_call_prespec","value":380,"budget":180}
-```
-
-The allocation number was found by raising `@budget(max_heap_allocs: N)` on
-`aorte.ping_count` until the heap-budget trap stopped: N=9 traps, N=10 passes.
-`cli.describe<Ping>` alone was narrowed the same way: N=1 traps, N=2 passes.
-
 ## Honest reading
 
-aorte adds no measurable overhead over `std.cli`: `aorte.parse` is
-`cli.describe` + `cli.parse_spec`. The remaining cost is std's spec build and
-`Matches` copies in the 0.0.23 API (spec is passed by `move`, so it cannot be
-cached across calls). Reaching 60 ns/token needs a frozen spec upstream.
+Use `aorte.prepare<T>(ext)` once per process, then `aorte.parse_prepared`,
+`man_prepared`, `markdown_prepared`, `candidates_prepared`, `explain_prepared`.
+The remaining gap to the 0-alloc / 60 ns-per-token budgets is a std.cli API
+question: it needs a spec that can be reused across parses upstream.

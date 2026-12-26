@@ -6,13 +6,15 @@ pub struct Ping {
     count: u64 = 1,
     @cli.Command(long: "tls", help: "Ping over TLS")
     tls: bool = false,
+    @cli.Command(positional: true, help: "Hosts")
+    hosts: Vec<str>,
 }
 
 fn ping_ext() -> aorte.Ext {
     aorte.Ext.new("ping").about("Ping a host").version("0.1.0").bind_env("count", "ping.count", "PING_COUNT")
 }
 
-fn fmt_ns(total: u64, iters: u64) -> str {
+fn per_call(total: u64, iters: u64) -> str {
     if iters == 0 {
         return "0"
     }
@@ -20,48 +22,103 @@ fn fmt_ns(total: u64, iters: u64) -> str {
 }
 
 pub fn main() -> u8 needs { std.sys.Env, std.sys.Stdio } {
-    let iterations: u64 = 20000
+    let iterations: u64 = 50000
     let spec = cli.describe<Ping>("ping")
+    let prepared = aorte.prepare<Ping>(ping_ext())
+    let args3: Vec<str> = ["-n", "2", "--tls"]
+    let out: Vec<str> = []
 
-    let t0 = std.perf.now_ns()
+    let d0 = std.perf.now_ns()
     let i: u64 = 0
     while i < iterations {
-        let p = aorte.parse<Ping>(ping_ext(), ["-n", "2", "--tls"]) ?? Ping { count: 0, tls: false }
-        if p.count == 999 {
-            std.sys.Stdio.write_out("unreachable\n") catch {
-                std.sys.IoError { .. } => return 1,
-            }
+        let ds = cli.describe<Ping>("ping")
+        if ds.args.len() == 999 {
+            return 1
         }
         i += 1
     }
-    let t1 = std.perf.now_ns()
+    let d1 = std.perf.now_ns()
+    out.push("describe_ns=${per_call(d1 - d0, iterations)}")
 
-    let h0 = std.perf.now_ns()
+    let p0 = std.perf.now_ns()
     let j: u64 = 0
-    let total: u64 = 0
-    let help_spec = spec.clone()
     while j < iterations {
-        let text = cli.help(help_spec.clone(), cli.ROOT_CMD, cli.HelpLevel.All)
-        total += text.len()
+        let p = aorte.parse<Ping>(ping_ext(), args3.clone()) ?? Ping { count: 0, tls: false, hosts: [] }
+        if p.count == 999 {
+            return 1
+        }
         j += 1
     }
-    let h1 = std.perf.now_ns()
+    let p1 = std.perf.now_ns()
+    out.push("parse_ns=${per_call(p1 - p0, iterations)}")
 
-    let s0 = std.perf.now_ns()
+    let q0 = std.perf.now_ns()
     let k: u64 = 0
     while k < iterations {
-        let p = cli.parse_spec<Ping>(spec.clone(), ["-n", "2", "--tls"]) ?? Ping { count: 0, tls: false }
+        let p = aorte.parse_prepared<Ping>(prepared, args3.clone()) ?? Ping { count: 0, tls: false, hosts: [] }
         if p.count == 999 {
-            std.sys.Stdio.write_out("unreachable\n") catch {
-                std.sys.IoError { .. } => return 1,
-            }
+            return 1
         }
         k += 1
     }
-    let s1 = std.perf.now_ns()
+    let q1 = std.perf.now_ns()
+    out.push("prepared_parse_ns=${per_call(q1 - q0, iterations)}")
 
-    let line = "prespec_ns_each=${fmt_ns(s1 - s0, iterations)} iterations=${iterations} parse_total_ns=${t1 - t0} parse_ns_each=${fmt_ns(t1 - t0, iterations)} help_total_ns=${h1 - h0} help_ns_each=${fmt_ns(h1 - h0, iterations)} help_bytes=${total / iterations}\n"
-    std.sys.Stdio.write_out(line) catch {
+    let c0 = std.perf.now_ns()
+    let c: u64 = 0
+    while c < iterations {
+        let copy = spec.clone()
+        if copy.args.len() == 999 {
+            return 1
+        }
+        c += 1
+    }
+    let c1 = std.perf.now_ns()
+    out.push("spec_clone_ns=${per_call(c1 - c0, iterations)}")
+
+    let x0 = std.perf.now_ns()
+    let x: u64 = 0
+    while x < iterations {
+        let ok = try {
+            let m = cli.matches(spec.clone(), args3.clone())?
+            if m.hits.len() == 999 { 1u64 } else { 0u64 }
+        } catch {
+            cli.UsageKind.Error { .. } => 1u64,
+            _ => 1u64,
+        }
+        if ok == 1u64 {
+            return 1
+        }
+        x += 1
+    }
+    let x1 = std.perf.now_ns()
+    out.push("matches_ns=${per_call(x1 - x0, iterations)}")
+
+    let m0 = std.perf.now_ns()
+    let a: u64 = 0
+    let total: u64 = 0
+    while a < iterations {
+        let text = aorte.man_page(spec.clone(), ping_ext())
+        total += text.len()
+        a += 1
+    }
+    let m1 = std.perf.now_ns()
+    out.push("man_page_ns=${per_call(m1 - m0, iterations)}")
+
+    let n0 = std.perf.now_ns()
+    let b: u64 = 0
+    let man: u64 = 0
+    while b < iterations {
+        let text = aorte.man_prepared(prepared)
+        man += text.len()
+        b += 1
+    }
+    let n1 = std.perf.now_ns()
+    out.push("man_prepared_ns=${per_call(n1 - n0, iterations)}")
+    let _ = total
+    let _ = man
+
+    std.sys.Stdio.write_out("${std.text.join(out, " ")} iterations=${iterations}\n") catch {
         std.sys.IoError { .. } => return 1,
     }
     0

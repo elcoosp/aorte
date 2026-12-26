@@ -44,6 +44,20 @@ export PATH="$HOME/.blood/bin:$PATH"   # blood 0.0.23
 blood check && blood lint && blood test
 ```
 
+## Performance
+
+Prepare a command once, then parse or render from it:
+
+```blood
+let cmd = aorte.prepare<Greet>(ext())      // spec + model built once
+let g   = aorte.parse_prepared<Greet>(cmd, argv)?
+let man = aorte.man_prepared(cmd)
+```
+
+Measured (release, arm64): `parse_prepared` 470 ns/call vs `parse` 532 ns;
+`man_prepared` 0.67 µs vs `man_page` 2.86 µs (4.3×). The rest of the cost is
+inside `std.cli` — see `bench/CLAIMS.md` for the breakdown and the ceiling.
+
 ## Dogfood
 
 `clot` ships a `pkg/clot.aorte` package that renders its man page, markdown and

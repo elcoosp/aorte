@@ -4,7 +4,7 @@
 updated: 2026-12-26
 toolchain: blood 0.0.23
 phase: R1–R6
-tests: 97 passing (+4 in clot)
+tests: 100 passing (+4 in clot)
 lint: clean (0 warnings)
 ```
 
@@ -49,6 +49,16 @@ lint: clean (0 warnings)
   435 ns/call (380 ns with a prebuilt spec via the new `parse_with`), help render
   1.05 µs. Budgets in `bench/slo.toml`; S7 is met, S1 ns/token and allocations
   stay open and are documented in `bench/CLAIMS.md`.
+
+## Performance pass
+
+- New `aorte.Prepared` (`aorte/prepared.blood`): `prepare`, `parse_prepared`,
+  `man_prepared`, `markdown_prepared`, `candidates_prepared`, `explain_prepared`.
+- Measured (release, 50k iters): parse 532 ns → 470 ns with `prepare`; man render
+  2.86 µs → 0.67 µs (4.3×). Breakdown in `bench/CLAIMS.md`: describe 146 ns,
+  spec clone 131 ns, `cli.matches` 401 ns, decode ~60 ns — all inside std.cli.
+- Ceiling documented: `cli.Spec` is `move`-only and opaque, `cli.Matches`/`Hit`
+  are sealed, so a >4× parse win needs a compiler-side deriver (ADR-0004).
 
 ## Open
 

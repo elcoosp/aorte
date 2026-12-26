@@ -280,6 +280,16 @@ parse+decode path through `aorte.parse<T>`, which delegates to `cli.parse_spec`.
 Verified: `const` tables with `str` fields are legal (non-Copy) — used for
 static spelling lists in the shell emitters and the AOR registry.
 
+### 6.2b Prepared commands (the fast path)
+
+`aorte.prepare<T>(ext)` builds the spec, the `CommandDoc` and the `Ext` once and
+returns an `aorte.Prepared`. `parse_prepared`, `man_prepared`,
+`markdown_prepared`, `candidates_prepared` and `explain_prepared` then skip the
+`cli.describe` rebuild and the help-text reparse. Measured: 4.3× faster doc
+rendering, 12% faster parsing. The remaining parse cost (spec clone + std's
+matcher + decode) is inside `std.cli` and cannot be shortened from outside it —
+see `bench/CLAIMS.md`.
+
 ### 6.3 Token classes (documented once)
 
 | Token | Class | Policy (mirrors `cli.scan`) |

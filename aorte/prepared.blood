@@ -1,0 +1,43 @@
+namespace aorte
+
+/// A command, prepared once: its spec, its parsed model and its metadata. Use
+/// it when a command is parsed or rendered many times — it skips the
+/// `cli.describe` rebuild and the help-text reparse on every call.
+pub struct Prepared {
+    pub ext: Ext,
+    pub spec: cli.Spec,
+    pub doc: CommandDoc,
+}
+
+/// Build a `Prepared` for `T`.
+pub fn prepare<T: cli.Command>(move ext: Ext) -> Prepared {
+    let spec = spec_for<T>(ext.clone())
+    let doc = parse_help(cli.help(spec.clone(), cli.ROOT_CMD, cli.HelpLevel.All), ext.name.clone())
+    Prepared { ext: ext, spec: spec, doc: doc }
+}
+
+/// Parse `args` as `T` from a prepared command (the spec is cloned, so the
+/// caller keeps its `Prepared`).
+pub fn parse_prepared<T: cli.Command>(p: Prepared, args: Vec<str>) -> T fails { cli.Usage } {
+    cli.parse_spec<T>(p.spec.clone(), args)?
+}
+
+/// The roff man page from a prepared command.
+pub fn man_prepared(p: Prepared) -> str {
+    man_from_doc(p.doc, p.ext.clone())
+}
+
+/// The markdown page from a prepared command.
+pub fn markdown_prepared(p: Prepared) -> str {
+    markdown_from_doc(p.doc, p.ext.clone())
+}
+
+/// Completion candidates for `prefix` from a prepared command.
+pub fn candidates_prepared(p: Prepared, prefix: str) -> Vec<str> {
+    candidates_for(p.doc, prefix)
+}
+
+/// The explain trace from a prepared command.
+pub fn explain_prepared(p: Prepared, argv: Vec<str>) -> str {
+    explain_text(p.ext.clone(), p.doc, argv)
+}

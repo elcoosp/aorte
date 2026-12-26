@@ -1,0 +1,39 @@
+namespace aorte
+
+@derive(cli.Command)
+pub struct PrepServe {
+    @cli.Command(short: "p", help: "Listen port")
+    port: u16 = 8080,
+    @cli.Command(long: "tls", help: "Enable TLS")
+    tls: bool = false,
+}
+
+fn prep_ext() -> Ext {
+    Ext.new("serve").about("Serve").example("run it", "serve -p 8080")
+}
+
+test "a prepared command parses like aorte.parse" {
+    let p = prepare<PrepServe>(prep_ext())
+    let a = parse_prepared<PrepServe>(p, ["-p", "9000"])?
+    assert a.port == 9000
+}
+
+test "a prepared command renders docs and completions" {
+    let p = prepare<PrepServe>(prep_ext())
+    let man = man_prepared(p.clone())
+    assert man.contains(".SH OPTIONS")
+    let md = markdown_prepared(p.clone())
+    assert md.contains("## Usage")
+    let cands = candidates_prepared(p.clone(), "--")
+    assert cands.len() >= 2
+    let trace = explain_prepared(p, ["--tls"])
+    assert trace.contains("aorte explain")
+}
+
+test "prepare is reusable across parses" {
+    let p = prepare<PrepServe>(prep_ext())
+    let a = parse_prepared<PrepServe>(p.clone(), ["-p", "1"])?
+    let b = parse_prepared<PrepServe>(p, ["-p", "2"])?
+    assert a.port == 1
+    assert b.port == 2
+}

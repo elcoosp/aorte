@@ -45,9 +45,8 @@ pub fn main() -> u8 needs { std.sys.Env, std.sys.Stdio, std.sys.Process } {
             return rm(rest(args))
         }
     }
-    std.sys.Stdio.eprintln(aorte.call_help(calls(), "multicall")) catch {
-        std.sys.IoError { .. } => return 2,
-    }
+    let shown = aorte.call_help(calls(), "multicall")
+    std.sys.Stdio.eprintln(shown)
     2
 }
 

@@ -1,0 +1,73 @@
+namespace aorte
+
+fn bind_ext() -> Ext {
+    Ext.new("serve")
+        .bind_env("port", "serve.port", "PORT")
+        .bind("tls", "serve.tls")
+        .bind_secret("token", "serve.token")
+}
+
+test "cli beats env beats file beats default" {
+    let ext = bind_ext()
+    let cli: Vec<(str, str)> = [("port", "9000")]
+    let env: Vec<(str, str)> = [("PORT", "8000")]
+    let file: Vec<(str, str)> = [("serve.port", "7000"), ("serve.tls", "true")]
+    let rows = resolve(ext.binds, cli, env, file)
+    assert rows.len() == 3
+    assert rows[0].field == "port"
+    assert rows[0].value == "9000"
+    assert rows[1].field == "tls"
+    assert rows[1].value == "true"
+    assert rows[2].field == "token"
+    assert rows[2].value == ""
+}
+
+test "shadowed layers are recorded in order" {
+    let ext = bind_ext()
+    let cli: Vec<(str, str)> = [("port", "9000")]
+    let env: Vec<(str, str)> = [("PORT", "8000")]
+    let file: Vec<(str, str)> = [("serve.port", "7000")]
+    let rows = resolve(ext.binds, cli, env, file)
+    let port = rows[0]
+    assert port.shadowed.len() == 2
+    assert origin_text(port.shadowed[0].clone()) == "env PORT"
+    assert origin_text(port.shadowed[1].clone()) == "file file:serve.port"
+    assert origin_text(port.from.clone()) == "cli port"
+}
+
+test "env wins when cli is silent" {
+    let ext = bind_ext()
+    let cli: Vec<(str, str)> = []
+    let env: Vec<(str, str)> = [("PORT", "8000")]
+    let file: Vec<(str, str)> = [("serve.port", "7000")]
+    let rows = resolve(ext.binds, cli, env, file)
+    assert rows[0].value == "8000"
+    assert origin_text(rows[0].from.clone()) == "env PORT"
+}
+
+test "nothing set is the default" {
+    let ext = bind_ext()
+    let none: Vec<(str, str)> = []
+    let rows = resolve(ext.binds, none.clone(), none.clone(), none)
+    assert origin_text(rows[0].from.clone()) == "default"
+    assert rows[0].value == ""
+}
+
+test "explain redacts secrets" {
+    let ext = bind_ext()
+    let cli: Vec<(str, str)> = [("token", "s3cr3t")]
+    let none: Vec<(str, str)> = []
+    let rows = resolve(ext.binds, cli, none.clone(), none)
+    let lines = explain_rows(rows)
+    assert lines[2].contains("[redacted]")
+    assert !lines[2].contains("s3cr3t")
+}
+
+test "load_file_values parses key = value lines" {
+    let text = "# comment\nserve.port = 8080\n\nserve.tls=\"true\"\nnot a pair\n"
+    let vals = load_file_values(text, "serve.toml")
+    assert vals.len() == 2
+    assert vals[0].0 == "serve.port"
+    assert vals[0].1 == "8080"
+    assert vals[1].1 == "true"
+}

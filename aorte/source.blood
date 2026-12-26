@@ -1,0 +1,134 @@
+namespace aorte
+
+/// Where a resolved value came from.
+pub enum Origin {
+    Cli { flag: str },
+    Env { name: str },
+    File { path: str, key: str },
+    Default,
+}
+
+/// One field's effective value with its source and the layers it shadowed.
+pub struct Resolved {
+    pub field: str,
+    pub value: str,
+    pub from: Origin,
+    pub shadowed: Vec<Origin>,
+    pub secret: bool,
+}
+
+fn lookup(pairs: Vec<(str, str)>, key: str) -> Option<str> {
+    let i: u64 = 0
+    while i < pairs.len() {
+        if pairs[i].0 == key {
+            return .Some(pairs[i].1.clone())
+        }
+        i += 1
+    }
+    .None
+}
+
+/// Apply the fixed precedence Cli > Env > File > Default to every binding.
+pub fn resolve(
+    binds: Vec<Bind>,
+    cli_values: Vec<(str, str)>,
+    env_values: Vec<(str, str)>,
+    file_values: Vec<(str, str)>,
+) -> Vec<Resolved> {
+    let out: Vec<Resolved> = []
+    let i: u64 = 0
+    while i < binds.len() {
+        let b = binds[i]
+        let shadowed: Vec<Origin> = []
+        let mut_value: str = ""
+        let mut_origin: Option<Origin> = .None
+        if lookup(cli_values, b.field.clone()) is .Some(v) {
+            mut_value = v
+            mut_origin = .Some(Origin.Cli { flag: b.field.clone() })
+        }
+        let env_name = if b.env.len() > 0 { b.env.clone() } else { b.field.clone() }
+        let env_hit = lookup(env_values, env_name.clone())
+        let file_hit = lookup(file_values, b.key.clone())
+        if mut_origin is .None {
+            if env_hit is .Some(v) {
+                mut_value = v
+                mut_origin = .Some(Origin.Env { name: env_name.clone() })
+            }
+        } else if env_hit is .Some(v) {
+            let _ = v
+            shadowed.push(Origin.Env { name: env_name.clone() })
+        }
+        if mut_origin is .None {
+            if file_hit is .Some(v) {
+                mut_value = v
+                mut_origin = .Some(Origin.File { path: "file".clone(), key: b.key.clone() })
+            }
+        } else if file_hit is .Some(v) {
+            let _ = v
+            shadowed.push(Origin.File { path: "file".clone(), key: b.key.clone() })
+        }
+        if mut_origin is .None {
+            mut_origin = .Some(Origin.Default)
+        }
+        out.push(Resolved {
+            field: b.field.clone(),
+            value: mut_value,
+            from: mut_origin ?? Origin.Default,
+            shadowed: shadowed,
+            secret: b.secret,
+        })
+        i += 1
+    }
+    out
+}
+
+/// The \`--aorte-explain\` view: one row per resolved value, secrets redacted.
+pub fn explain_rows(rows: Vec<Resolved>) -> Vec<str> {
+    let out: Vec<str> = []
+    let i: u64 = 0
+    while i < rows.len() {
+        let r = rows[i]
+        let shown = if r.secret { "[redacted]" } else { r.value.clone() }
+        let mut_line = "${r.field} = ${shown}   <- ${origin_text(r.from.clone())}"
+        let j: u64 = 0
+        while j < r.shadowed.len() {
+            mut_line.push("  [shadowed: ${origin_text(r.shadowed[j].clone())}]")
+            j += 1
+        }
+        out.push(mut_line)
+        i += 1
+    }
+    out
+}
+
+/// Human text for one origin.
+pub fn origin_text(o: Origin) -> str {
+    match o {
+        Origin.Cli { flag } => "cli ${flag}",
+        Origin.Env { name } => "env ${name}",
+        Origin.File { path, key } => "file ${path}:${key}",
+        Origin.Default => "default",
+    }
+}
+
+/// Parse \`key = value\` lines (dotenv or TOML leaf) into pairs, skipping blanks
+/// and comments.
+pub fn load_file_values(text: str, label: str) -> Vec<(str, str)> {
+    let out: Vec<(str, str)> = []
+    let lines = text.lines()
+    let i: u64 = 0
+    while i < lines.len() {
+        let t = lines[i].trim()
+        if t.len() > 0 && !t.starts_with("#") && t.contains("=") {
+            let at = t.find("=") catch {
+                NotFound { .. } => 0
+            }
+            let key = t[0..at].trim().clone()
+            let value = t[at + 1..t.len()].trim().replace("\"", "")
+            let _ = label
+            out.push((key, value))
+        }
+        i += 1
+    }
+    out
+}

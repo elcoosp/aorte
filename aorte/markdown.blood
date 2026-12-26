@@ -8,6 +8,11 @@ fn cell(text: str) -> str {
 /// A markdown page for the command described by `spec` and `ext`.
 pub fn markdown_page(spec: cli.Spec, move ext: Ext) -> str {
     let doc = parse_help(cli.help(spec, cli.ROOT_CMD, cli.HelpLevel.All), ext.name.clone())
+    markdown_from_doc(doc, ext)
+}
+
+/// A markdown page for an already-parsed `CommandDoc`.
+pub fn markdown_from_doc(doc: CommandDoc, move ext: Ext) -> str {
     let out: Vec<str> = []
     out.push("# ${ext.name}")
     out.push("")

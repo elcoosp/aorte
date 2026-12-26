@@ -1,0 +1,33 @@
+namespace aorte
+
+@derive(cli.Command)
+pub struct DrawServe {
+    @cli.Command(short: "p", help: "Listen port")
+    port: u16 = 8080,
+    @cli.Command(long: "tls", help: "Enable TLS")
+    tls: bool = false,
+    @cli.Command(positional: true, help: "Files to serve")
+    files: Vec<str>,
+}
+
+test "generated argv stays within the token budget" {
+    let spec = cli.describe<DrawServe>("serve")
+    let doc = parse_help(cli.help(spec, cli.ROOT_CMD, cli.HelpLevel.All), "serve")
+    let tape = std.Tape.replaying([7, 3, 1, 4, 1, 5, 9, 2, 6, 5, 3, 5, 8, 9, 7, 9])
+    let argv = argv_for(doc, mut tape, 6)
+    assert argv.len() <= 6
+}
+
+test "generated argv never traps the parser" {
+    let spec = cli.describe<DrawServe>("serve")
+    let doc = parse_help(cli.help(spec, cli.ROOT_CMD, cli.HelpLevel.All), "serve")
+    let tape = std.Tape.replaying([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16])
+    let argv = argv_for(doc, mut tape, 4)
+    let outcome = run_case<DrawServe>(Ext.new("serve"), argv)
+    assert outcome.len() > 0
+}
+
+test "near_miss drops one byte" {
+    assert near_miss("--port") == "--por"
+    assert near_miss("x") == "x"
+}

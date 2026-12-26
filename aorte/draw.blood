@@ -1,0 +1,46 @@
+namespace aorte
+
+/// Drop the last byte: a near-miss typo of `word`.
+fn near_miss(word: str) -> str {
+    if word.len() <= 1 {
+        return word.clone()
+    }
+    word[0..word.len() - 1].clone()
+}
+
+/// Append a `--port=v`-style value when the option takes one.
+fn with_value(word: str, o: OptionDoc) -> str {
+    if o.value.len() > 0 {
+        "${word}=7"
+    } else {
+        word.clone()
+    }
+}
+
+/// A random argv shaped by the command's own spellings: valid options, their
+/// values, near-miss typos, `--`, and operands.
+pub fn argv_for(doc: CommandDoc, mut tape: std.Tape, max_tokens: u64) -> Vec<str> {
+    let out: Vec<str> = []
+    let count = tape.uint_span(0, max_tokens)
+    let i: u64 = 0
+    while i < count {
+        let roll = tape.pick(6)
+        if roll == 0 && doc.options.len() > 0 {
+            let o = doc.options[tape.pick(doc.options.len())]
+            let word = if o.long.len() > 0 { o.long.clone() } else { o.short.clone() }
+            out.push(with_value(word, o))
+        } else if roll == 1 && doc.options.len() > 0 {
+            let o = doc.options[tape.pick(doc.options.len())]
+            let word = if o.long.len() > 0 { o.long.clone() } else { o.short.clone() }
+            out.push(near_miss(word))
+        } else if roll == 2 {
+            out.push("--")
+        } else if roll == 3 && doc.commands.len() > 0 {
+            out.push(doc.commands[tape.pick(doc.commands.len())].value.clone())
+        } else {
+            out.push(tape.ascii(8))
+        }
+        i += 1
+    }
+    out
+}

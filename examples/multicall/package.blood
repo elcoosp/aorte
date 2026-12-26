@@ -1,0 +1,9 @@
+Package {
+    name: "multicall"
+    version: "0.1.0"
+    entry: "multicall.main"
+    caps: [.Env, .Stdio, .Process, .Fs, .Tty]
+    deps: [
+        Dep { name: "aorte", caps: [.Env, .Stdio, .Tty, .Fs] },
+    ]
+}

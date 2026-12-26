@@ -1,0 +1,54 @@
+namespace greet
+
+/// `greet [-n N] NAME...`: greet each name `n` times (default once).
+@derive(cli.Command)
+pub struct Greet {
+    @cli.Command(short: "n", help: "How many times to greet")
+    count: u64 = 1,
+    @cli.Command(positional: true, help: "Who to greet")
+    names: Vec<str>,
+}
+
+/// The aorte metadata for the greet command.
+pub fn ext() -> aorte.Ext {
+    aorte.Ext.new("greet")
+        .about("Greet people")
+        .version("0.1.0")
+        .example("greet twice", "greet -n 2 ana")
+        .bind_env("count", "greet.count", "GREET_COUNT")
+}
+
+fn greet(g: Greet) -> u8 needs { std.sys.Stdio } {
+    for name in g.names {
+        for _ in 0..g.count {
+            std.sys.Stdio.write_out("hello, $name\n") catch {
+                std.sys.IoError { .. } => return 1,
+            }
+        }
+    }
+    0
+}
+
+pub fn main() -> u8 needs { std.sys.Env, std.sys.Stdio } {
+    aorte.run<Greet>(ext()) { g => greet(g) }
+}
+
+test "parses count and names" {
+    let parsed = aorte.parse<Greet>(ext(), ["-n", "2", "ana", "bob"])?
+    assert parsed.count == 2
+    assert parsed.names.len() == 2
+}
+
+test "greets each name" {
+    provide { std.sys.Stdio.Capture } {
+        let code = greet(Greet { count: 2, names: ["ana"] })
+        assert code == 0
+        assert std.sys.Stdio.Capture.stdout_text()? == "hello, ana\nhello, ana\n"
+    }
+}
+
+test "explain directive is available on the ext" {
+    let e = ext().with_explain()
+    let d = aorte.directive<Greet>(e, ["--aorte-explain"])
+    assert d.is_some()
+}

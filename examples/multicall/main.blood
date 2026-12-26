@@ -1,0 +1,64 @@
+namespace multicall
+
+/// Every call name this binary answers to.
+pub fn calls() -> Vec<str> {
+    let out: Vec<str> = ["add", "rm"]
+    out
+}
+
+fn add(args: Vec<str>) -> u8 needs { std.sys.Stdio } {
+    std.sys.Stdio.write_out("add: ${args.len()} operand(s)\n") catch {
+        std.sys.IoError { .. } => return 1,
+    }
+    0
+}
+
+fn rm(args: Vec<str>) -> u8 needs { std.sys.Stdio } {
+    std.sys.Stdio.write_out("rm: ${args.len()} operand(s)\n") catch {
+        std.sys.IoError { .. } => return 1,
+    }
+    0
+}
+
+fn rest(args: Vec<str>) -> Vec<str> {
+    let out: Vec<str> = []
+    let i: u64 = 0
+    while i < args.len() {
+        out.push(args[i].clone())
+        i += 1
+    }
+    out
+}
+
+/// One binary, many names: `ln -s multicall add; ln -s multicall rm`.
+pub fn main() -> u8 needs { std.sys.Env, std.sys.Stdio, std.sys.Process } {
+    let args = std.os.args()
+    let argv0 = std.sys.Process.self_path() catch {
+        std.sys.IoError { .. } => "multicall",
+    }
+    let hit = aorte.resolve_call(calls(), argv0, args)
+    if hit is .Some(name) {
+        if name == "add" {
+            return add(rest(args))
+        }
+        if name == "rm" {
+            return rm(rest(args))
+        }
+    }
+    std.sys.Stdio.eprintln(aorte.call_help(calls(), "multicall")) catch {
+        std.sys.IoError { .. } => return 2,
+    }
+    2
+}
+
+test "argv0 selects the call" {
+    let args: Vec<str> = []
+    let hit = aorte.resolve_call(calls(), "/usr/local/bin/add", args)
+    assert hit.is_some()
+}
+
+test "busybox first-arg mode" {
+    let args: Vec<str> = ["rm", "x"]
+    let hit = aorte.resolve_call(calls(), "/usr/local/bin/multicall", args)
+    assert hit.is_some()
+}

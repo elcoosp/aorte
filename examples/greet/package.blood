@@ -1,0 +1,9 @@
+Package {
+    name: "greet"
+    version: "0.1.0"
+    entry: "greet.main"
+    caps: [.Env, .Stdio, .Tty, .Fs]
+    deps: [
+        Dep { name: "aorte", caps: [.Env, .Fs, .Stdio, .Tty] },
+    ]
+}

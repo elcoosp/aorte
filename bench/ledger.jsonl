@@ -1,0 +1,1 @@
+{"scenario":"S1","metric":"heap_allocs","value":10,"budget":0,"toolchain":"blood 0.0.23","date":"2026-12-26","host":"mac-mini-2.home (arm64)","note":"aorte.parse<Ping>: cli.describe spec build + std Matches copies"}

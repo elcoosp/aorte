@@ -479,7 +479,7 @@ them. Format: `bench/ledger.jsonl`, budgets in `bench/slo.toml`, validated
 
 | Scenario | Metric | v0.1 budget | Method |
 |---|---|---|---|
-| S1 tiny (5 flags, 2 positionals) | heap allocs | **0** on fixed-cardinality parse | `@budget` test |
+| S1 tiny (5 flags, 2 positionals) | heap allocs | 0 target; **measured 10** in v0.1 | `@budget` test (ledger S1) |
 | S1 | parse ns/argv token | ≤ 60 ns/token (native, release) | `blood bench --compare` |
 | S2 medium (40 flags, 3 subcommand levels) | long lookup compares | ≤ 7 | counter test |
 | S3 heavy (200 positionals + Many) | spill allocs | ≤ 1 arena block | `@budget` + `profile --alloc` |

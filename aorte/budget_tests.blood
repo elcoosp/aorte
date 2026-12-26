@@ -1,0 +1,27 @@
+namespace aorte
+
+@derive(cli.Command)
+pub struct Ping {
+    @cli.Command(short: "n", help: "How many pings")
+    count: u64 = 1,
+    @cli.Command(long: "tls", help: "Ping over TLS")
+    tls: bool = false,
+}
+
+// Measured 2026-12-26 on blood 0.0.23: 10 heap allocs for one aorte.parse<Ping>,
+// dominated by cli.describe<T>() rebuilding the Spec and std's Matches/Vec copies.
+// The 0-alloc target needs a frozen spec (see ARCHITECTURE.md §9, "S1 heap allocs").
+@budget(max_heap_allocs: 10)
+fn ping_count() -> u64 {
+    let ext = Ext.new("ping")
+    let p = parse<Ping>(ext, ["-n", "2", "--tls"]) ?? Ping { count: 0, tls: false }
+    if p.tls {
+        p.count
+    } else {
+        0
+    }
+}
+
+test "fixed-cardinality parse stays within the measured budget" {
+    assert ping_count() == 2
+}

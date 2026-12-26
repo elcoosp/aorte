@@ -63,7 +63,7 @@ initializers. **aorte reuses all of it.**
 
 | # | Gap | Evidence (v0.0.23) | aorte answer |
 |---|---|---|---|
-| G-1 | No index/fast dispatch over the spec | `cli.Spec` is linear `Vec`s; lookup walks | `aorte.Index`: sorted tables + binary search, O(1) short dispatch (§6) |
+| G-1 | Spec internals are private (`cli.Arg`/`Cmd` help, defaults, spellings) | std.sig 861–862 | `aorte.CommandDoc`: a public structured model parsed from `cli.help` (§6.2) |
 | G-2 | No multicall (busybox) dispatch | 0 hits `multicall` | argv0 dispatch table (§7.3) |
 | G-3 | Static completions only; bash/zsh/fish only | `cli.Shell { Bash, Zsh, Fish }` | powershell/elvish/nushell emitters + `__complete` protocol (§7.4) |
 | G-4 | No man/markdown/docs generation | no roff/markdown emitters | `aorte.docs.man` + `aorte.docs.markdown` over the same CLI (§7.5) |
@@ -98,7 +98,7 @@ initializers. **aorte reuses all of it.**
 
 | Fact | Verification | Consequence for aorte |
 |---|---|---|
-| `const` tables of structs with `str` fields are legal: `pub const T: [Entry; 3] = [...]` | spike1: compiles, indexes, `==` on `str` works | Static tables are the storage for `aorte.Index` (§6) |
+| `const` tables of structs with `str` fields are legal: `pub const T: [Entry; 3] = [...]` | spike1: compiles, indexes, `==` on `str` works | Static tables are the storage for shell spellings and the AOR registry (§6.2) |
 | `@derive(Copy)` is refused on a struct holding `str` (`invalid_copy`) | spike1: `[contract] rejected invalid_copy` | Frozen/index structs are **not** `Copy`; pass by `view`/borrow |
 | An external package cannot register a deriver: `@derive(aorte.Ext)` → `schema trait without deriver (Ext_for_Serve)` — with the deriver in the same package, same namespace, same signature as `http.derive_api` | spikews | **U-1 = NO.** `aorte` metadata is a value (`aorte.Ext`), not a derive key (ADR-0004) |
 | `cli.describe<T>("name") -> cli.Spec` returns the whole spec; `cli.help(spec, cmd, level)`, `cli.complete(spec, shell)`, `cli.usage(spec, cmd)`, `cli.render_error`, `cli.matches`, `cli.prescan` are public | spike1 run output | Docs/completion layers read the Spec through these public surfaces |
@@ -115,8 +115,8 @@ initializers. **aorte reuses all of it.**
 | Effects: `needs { S } fails { E }` **after** `-> T`; `provide { Layer }` | Pure core; all I/O at the edge behind `std.sys.{Env,Fs,Stdio,Tty}` |
 | `std.os.args()[0]` is the **first argument**, not the program name; `std.sys.Process.self_path()` | Multicall uses `self_path()` |
 | `@budget(max_heap_allocs: 0)` in test wrappers | Zero-alloc claims are compiler-enforced tests |
-| `str` ≤ 23B inline (SSO); `view str` borrows; `linear`; `Shared<T>` | Index tables hold `str` fields (SSO), hits hold indices |
-| `Map`/`Set` unseeded | Index uses static sorted arrays, no hash maps on argv |
+| `str` ≤ 23B inline (SSO); `view str` borrows; `linear`; `Shared<T>` | Model tables hold `str` fields (SSO), hits hold indices |
+| `Map`/`Set` unseeded | No hash maps on argv |
 | `main() -> u8` is the exit status; `blood test` exits 2 on zero matches | Exit-code convention §7.7 |
 | `blood bench --compare`, `blood profile --alloc` | Native perf tooling |
 | Toolchain pinning: `blood toolchain use 0.0.23`, `--frozen` | ADR-0013 |
@@ -170,8 +170,8 @@ initializers. **aorte reuses all of it.**
   (ADR-0008).
 - **P4 — State a fact once.** Defaults = field initializers; spellings checked by
   std at compile time; opinions live in `aorte.Ext`.
-- **P5 — Indices, not strings.** Index tables record `(arg_id, argv_index)`; no
-  cloning of argv in the core.
+- **P5 — Borrow, don't clone.** The model holds `str` fields (SSO); renderers borrow
+  the doc and never re-parse argv.
 - **P6 — Zero-alloc is a proof, not a claim.** `@budget(max_heap_allocs: 0)` tests
   gate the happy path.
 - **P7 — Refinement-first validation.** `.check` at runtime; predicate text in
@@ -194,7 +194,7 @@ aorte/
 ├── blood-lint.json          # { "lexicon": true }
 ├── lib.blood                # namespace aorte — facade
 ├── ext.blood                # aorte.Ext (value) + Provenance + Item + Query
-├── index.blood              # Index over cli.Spec: sorted long/short/sub tables, binary search
+├── model.blood              # CommandDoc: cli.help text → structured options/arguments/subcommands
 ├── parse.blood              # aorte.parse / parse_bytes / run / parse_self + directives
 ├── source.blood             # source chain (Cli > Env > File > Default) over pkg/config
 ├── multicall.blood          # argv0 dispatch
@@ -233,7 +233,7 @@ No FFI. Caps ceiling: `.Env .Stdio .Tty .Fs`.
 ```
       @derive(cli.Command)  ──►  cli.Spec  ──►  cli.matches (oracle)
                                     │
-                          aorte.Index.from(spec)      (sorted tables)
+                   aorte.parse_help(cli.help(spec, .All))  (CommandDoc)
                                     │
       aorte.Ext (value) ────────────┼──►  help / errors / completion / man / md / explain
                                     │
@@ -243,36 +243,42 @@ No FFI. Caps ceiling: `.Env .Stdio .Tty .Fs`.
 Because Blood 0.0.23 refuses external derivers (U-1), aorte does **not** ship a
 derive. The user's existing type is unchanged; aorte adds:
 
-1. `aorte.Index` — a lookup structure built from `cli.Spec` (name tables, sorted,
-   binary searched). It is a pure optimization over the same semantics; the
-   differential lane is the referee.
+1. `aorte.CommandDoc` — a structured model parsed from `cli.help(spec, .All)`.
+   Every renderer (docs, completion, explain, diagram, diagnostics) reads it; the
+   help-parity lint keeps it honest.
 2. `aorte.Ext` — a value carrying aorte-only metadata: config keys, examples,
    dynamic completion providers, deprecation notes, groups, man section.
 3. `aorte.parse<T>(ext, args)` — the superset entry point: layers sources, runs
    std's matcher/decoder, renders enriched errors, handles directives.
 
-### 6.2 Index (the perf heart)
+### 6.2 Model: the public window into a `cli.Spec`
 
-```blood
-pub struct Entry {
-    pub id: u32,          // arg id in cli.Spec.args
-    pub name: str,        // "--port" (SSO keeps most inline)
-    pub short: u8,        // 0 if none
-    pub cmd: u32,         // owning command id
-}
+A deciding fact from §2.1: `cli.Arg` / `cli.Cmd` keep their help, defaults,
+value names and spellings **private**. Another package can only read `Spec.args[i].field`
+and `Spec.cmds[i].name`. So aorte's structured model is derived from the public
+help surface:
 
-pub struct Index {
-    pub longs: [Entry],   // sorted by name → binary search
-    pub shorts: [u8; 128],// ASCII short → arg id + 1 (0 = none), O(1)
-    pub cmds: [Entry],    // sorted command names + aliases
-}
+```
+cli.describe<T>(name) ──► cli.Spec ──► cli.help(spec, ROOT_CMD, .All)
+                                              │
+                                       aorte.parse_help
+                                              │
+                                        aorte.CommandDoc
+                        { name, about, usage, arguments[], options[], commands[] }
 ```
 
-- Verified: `const` tables with `str` fields are legal; `@derive(Copy)` is not.
-  So `Index` is affine, passed by borrow/view.
-- Long lookup: binary search (≈ log2(40) ≈ 6 compares). Short: direct index.
-- No hash maps on argv — no HashDoS surface, no allocation.
-- Lookup compare-count is asserted by a counter test (gate G1).
+`aorte.CommandDoc` is what docs, completion, explain, diagram, suggestions and
+diagnostics all consume — one structured model, many renderers (P2). Help-text
+parsing is line-based and regex-free; the help-parity lint (gate G5) keeps the
+bridge honest against `cli.Spec` drift.
+
+Consequence for performance: aorte does **not** re-implement std's matcher or
+decoder (that path is already fast and typed). aorte's allocations happen only on
+the cold paths (docs, completion, explain). The zero-alloc gate applies to the
+parse+decode path through `aorte.parse<T>`, which delegates to `cli.parse_spec`.
+
+Verified: `const` tables with `str` fields are legal (non-Copy) — used for
+static spelling lists in the shell emitters and the AOR registry.
 
 ### 6.3 Token classes (documented once)
 

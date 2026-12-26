@@ -25,11 +25,11 @@ and `STATUS.md` in the same commit. Finish gate once at the end:
 | 0.2 | Feasibility spikes (done in recon): const tables, `@derive(Copy)`+`str`, external deriver, `cli.help` shape | ADR-0004 / ADR-0009 recorded |
 | 0.3 | `argv-golden-v1` schema + registry seed + bench skeleton | schema file present; registry parses as TOML |
 
-## R1 — Index & core (3d, G1)
+## R1 — Model & core (3d, G1)
 
 | WI | Title | Exit evidence |
 |---|---|---|
-| 1.1 | `aorte.Index` over `cli.Spec`: sorted long/short/sub tables | `index_tests.blood` green |
+| 1.1 | `aorte.CommandDoc` model: parse `cli.help` into options/arguments/subcommands | `model_tests.blood` green |
 | 1.2 | Lookup: binary search longs, O(1) shorts, alias folding | counter test: ≤ 7 compares for 40 flags (S2) |
 | 1.3 | Differential skeleton: `cli.matches` vs `aorte.parse` on the seed corpus | ≥ 30 vectors green |
 

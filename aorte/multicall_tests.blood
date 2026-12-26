@@ -1,0 +1,57 @@
+namespace aorte
+
+test "base_name keeps the last segment" {
+    assert base_name("/usr/local/bin/add") == "add"
+    assert base_name("add") == "add"
+    assert base_name("/a/b/") == ""
+}
+
+test "argv0 symlink selects the call" {
+    let calls: Vec<str> = ["add", "rm"]
+    let args: Vec<str> = ["1", "2"]
+    let hit = resolve_call(calls, "/tmp/farm/add", args)
+    let name = match hit {
+        .Some(n) => n.clone(),
+        .None => "",
+    }
+    assert name == "add"
+}
+
+test "aorte-as overrides argv0" {
+    let calls: Vec<str> = ["add", "rm"]
+    let args: Vec<str> = ["--aorte-as", "rm", "x"]
+    let hit = resolve_call(calls, "/tmp/tool", args)
+    let name = match hit {
+        .Some(n) => n.clone(),
+        .None => "",
+    }
+    assert name == "rm"
+}
+
+test "busybox first-arg mode" {
+    let calls: Vec<str> = ["add", "rm"]
+    let args: Vec<str> = ["rm", "x"]
+    let hit = resolve_call(calls, "/tmp/tool", args)
+    let name = match hit {
+        .Some(n) => n.clone(),
+        .None => "",
+    }
+    assert name == "rm"
+}
+
+test "unknown argv0 resolves to none" {
+    let calls: Vec<str> = ["add", "rm"]
+    let a: Vec<str> = ["x"]
+    assert resolve_call(calls, "/tmp/other", a).is_none()
+    let b: Vec<str> = ["--aorte-as", "nope"]
+    assert resolve_call(calls, "/tmp/tool", b).is_none()
+}
+
+test "call_help lists every call" {
+    let calls: Vec<str> = ["add", "rm"]
+    let text = call_help(calls, "tool")
+    assert text.contains("unknown call name")
+    assert text.contains("  add")
+    assert text.contains("  rm")
+    assert text.contains("--aorte-as")
+}

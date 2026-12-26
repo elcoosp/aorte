@@ -1,0 +1,48 @@
+namespace aorte
+
+/// The last path segment of `path`.
+pub fn base_name(path: str) -> str {
+    let n = path.len()
+    let i: u64 = 0
+    let last: u64 = 0
+    while i < n {
+        if path.byte(i) == 47 {
+            last = i + 1
+        }
+        i += 1
+    }
+    path[last..n].clone()
+}
+
+/// Resolve which call to run: argv0 basename, then `--aorte-as <name>`, then a
+/// busybox-style first argument. `None` when nothing matches.
+pub fn resolve_call(calls: Vec<str>, argv0: str, args: Vec<str>) -> Option<str> {
+    let b = base_name(argv0)
+    if calls.contains(b) {
+        return .Some(b)
+    }
+    if args.len() >= 2 && args[0] == "--aorte-as" {
+        if calls.contains(args[1]) {
+            return .Some(args[1].clone())
+        }
+        return .None
+    }
+    if args.len() >= 1 && calls.contains(args[0]) {
+        return .Some(args[0].clone())
+    }
+    .None
+}
+
+/// The help text for an unknown argv0: the call table and how to reach it.
+pub fn call_help(calls: Vec<str>, program: str) -> str {
+    let out: Vec<str> = []
+    out.push("${program}: unknown call name")
+    out.push("available calls:")
+    let i: u64 = 0
+    while i < calls.len() {
+        out.push("  ${calls[i]}")
+        i += 1
+    }
+    out.push("usage: ${program} --aorte-as <name> [args]")
+    std.text.join(out, "\n")
+}

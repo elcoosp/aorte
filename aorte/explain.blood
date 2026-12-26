@@ -3,11 +3,11 @@ namespace aorte
 /// A trace of how `argv` maps onto `doc`: one row per token.
 pub fn explain_text(ext: Ext, doc: CommandDoc, argv: Vec<str>) -> str {
     let out: Vec<str> = []
-    out.push("aorte explain — ${ext.name}")
-    out.push("usage: ${doc.usage}")
+    out.push("aorte explain — ${sanitize(ext.name.clone())}")
+    out.push("usage: ${sanitize(doc.usage.clone())}")
     let i: u64 = 0
     while i < argv.len() {
-        out.push("argv[${i}] = ${argv[i]}")
+        out.push("argv[${i}] = ${sanitize(argv[i])}")
         i += 1
     }
     let j: u64 = 0

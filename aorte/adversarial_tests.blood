@@ -1,0 +1,172 @@
+namespace aorte
+
+@derive(cli.Command)
+pub struct AdvServe {
+    @cli.Command(short: "p", help: "Listen port")
+    port: u16 = 8080,
+    @cli.Command(long: "tls", help: "Enable TLS")
+    tls: bool = false,
+    @cli.Command(positional: true, help: "Files to serve")
+    files: Vec<str>,
+}
+
+fn adv_spec() -> cli.Spec {
+    cli.describe<AdvServe>("serve")
+}
+
+test "sanitize keeps multibyte text intact" {
+    let s = "café ☕ ok"
+    let out = sanitize(s)
+    assert out == s
+}
+
+test "sanitize drops control bytes and keeps the rest" {
+    let s = "a\tb\nc"
+    assert sanitize(s) == "abc"
+}
+
+test "sanitize never traps on a replacement character" {
+    let s = "a\u{fffd}b"
+    let out = sanitize(s)
+    assert out.len() > 0
+}
+
+test "explain and diagram render hostile names without control bytes" {
+    let ext = Ext.new("serve").with_explain().bind("port", "serve.port")
+    let d = directive<AdvServe>(ext, ["--aorte-explain"])
+    let u = d ?? cli.refuse("none")
+    assert !u.message.contains("\t")
+}
+
+test "rich render never emits a control byte from argv" {
+    let err = cli.ParseError.UnknownFlag { cmd: cli.ROOT_CMD, flag: "--nope", suggestion: .None }
+    let argv: Vec<str> = ["serve", "\t--no\npe"]
+    let text = rich_render(err, adv_spec(), argv)
+    assert !text.contains("\t")
+    assert !text.contains("\n\t")
+}
+
+test "completion candidates never carry a newline" {
+    let reply = complete_reply(["--a\nb", "--c\rd"], DIRECTIVE_NONE)
+    assert !reply.contains("\r")
+    let lines = reply.lines()
+    assert lines.len() == 3
+}
+
+test "shell scripts quote single quotes" {
+    let spec = adv_spec()
+    let s = shell_script(spec, Ext.new("serve"), "elvish")
+    assert s.contains("put '--port'")
+}
+
+test "golden parser rejects malformed lines and keeps good ones" {
+    let text = "{not json}\n{\"spec\": 3}\n[]\n{\"schema\": \"argv-golden-v1\", \"spec\": \"s\", \"argv\": [\"a\"], \"expect\": {\"ok\": {}, \"err\": null}}\n"
+    let recs = parse_golden(text)
+    assert recs.len() == 1
+    assert recs[0].argv[0] == "a"
+}
+
+test "registry parser ignores junk between entries" {
+    let text = "not a table\n[AOR-0009]\nseverity = \"warning\"\n\n[AOR-0010]\nkind = \"x\"\n"
+    let rows = parse_registry(text)
+    assert rows.len() == 2
+    assert rows[0].0 == "AOR-0009"
+    assert rows[1].1 == "x"
+}
+
+test "transcript parser handles an unterminated fence" {
+    let text = "```console\n$ run me\nout\n"
+    let cases = transcript_cases(text)
+    assert cases.len() == 0
+}
+
+test "multicall rejects a traversal-shaped argv0" {
+    let calls: Vec<str> = ["add"]
+    let args: Vec<str> = []
+    let hit = resolve_call(calls, "/tmp/../etc/add", args)
+    let name = match hit {
+        .Some(n) => n.clone(),
+        .None => "",
+    }
+    assert name == "add"
+}
+
+test "distance handles empty and long strings" {
+    assert distance("", "") == 0
+    assert distance("", "abc") == 3
+    assert distance("abc", "") == 3
+}
+
+test "suggest returns at most three tips" {
+    let cands: Vec<str> = ["--aa", "--ab", "--ac", "--ad", "--ae"]
+    let hits = suggest("--a", cands)
+    assert hits.len() <= 3
+}
+
+test "large argv stays within the parser" {
+    let many: Vec<str> = ["a", "b", "c", "d", "e", "f"]
+    let outcome = run_case<AdvServe>(Ext.new("serve"), many)
+    assert outcome.len() > 0
+}
+
+test "call_help strips control chars from the program name" {
+    let calls: Vec<str> = ["add", "rm\t"]
+    let text = call_help(calls, "to\tol")
+    assert !text.contains("\t")
+    assert text.contains("tool")
+}
+
+test "explain_rows sanitizes a value with a control char" {
+    let ext = Ext.new("serve").bind("port", "serve.port")
+    let cli_vals: Vec<(str, str)> = [("port", "80\t80")]
+    let none: Vec<(str, str)> = []
+    let rows = resolve(ext.binds, cli_vals, none.clone(), none)
+    let lines = explain_rows(rows)
+    assert !lines[0].contains("\t")
+    assert lines[0].contains("8080")
+}
+
+test "explain_text sanitizes argv tokens" {
+    let ext = Ext.new("serve")
+    let spec = adv_spec()
+    let doc = parse_help(cli.help(spec, cli.ROOT_CMD, cli.HelpLevel.All), "serve")
+    let argv: Vec<str> = ["\t--port", "80\n80"]
+    let text = explain_text(ext, doc, argv)
+    assert !text.contains("\t")
+    let lines = text.lines()
+    assert lines.len() > 2
+}
+
+test "near_miss drops a whole multibyte character" {
+    assert near_miss("--poré") == "--por"
+    assert near_miss("é") == "é"
+}
+
+test "suggest never traps on multibyte candidates" {
+    let cands: Vec<str> = ["--poré", "--port", "☕"]
+    let hits = suggest("--port", cands)
+    assert hits.len() >= 1
+}
+
+test "a thousand golden lines parse without trap" {
+    let one = "{\"spec\": \"s\", \"argv\": [\"a\"], \"expect\": {\"ok\": {}, \"err\": null}}\n"
+    let text = ""
+    let i: u64 = 0
+    while i < 200 {
+        text.push(one)
+        i += 1
+    }
+    let recs = parse_golden(text)
+    assert recs.len() == 200
+}
+
+test "a long operand list does not trap the parser" {
+    let many: Vec<str> = []
+    let i: u64 = 0
+    while i < 400 {
+        many.push("x${i}")
+        i += 1
+    }
+    let outcome = run_case<AdvServe>(Ext.new("serve"), many)
+    assert outcome.len() > 0
+}

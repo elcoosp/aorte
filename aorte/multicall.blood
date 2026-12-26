@@ -34,15 +34,17 @@ pub fn resolve_call(calls: Vec<str>, argv0: str, args: Vec<str>) -> Option<str> 
 }
 
 /// The help text for an unknown argv0: the call table and how to reach it.
+/// User-supplied text is sanitized before echo.
 pub fn call_help(calls: Vec<str>, program: str) -> str {
+    let shown = sanitize(program)
     let out: Vec<str> = []
-    out.push("${program}: unknown call name")
+    out.push("${shown}: unknown call name")
     out.push("available calls:")
     let i: u64 = 0
     while i < calls.len() {
-        out.push("  ${calls[i]}")
+        out.push("  ${sanitize(calls[i])}")
         i += 1
     }
-    out.push("usage: ${program} --aorte-as <name> [args]")
+    out.push("usage: ${shown} --aorte-as <name> [args]")
     std.text.join(out, "\n")
 }

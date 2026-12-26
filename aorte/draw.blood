@@ -1,11 +1,19 @@
 namespace aorte
 
-/// Drop the last byte: a near-miss typo of `word`.
+/// Drop the last character: a near-miss typo of `word`.
 fn near_miss(word: str) -> str {
-    if word.len() <= 1 {
+    let n = word.len()
+    if n <= 1 {
         return word.clone()
     }
-    word[0..word.len() - 1].clone()
+    let mut_cut = n - 1
+    while mut_cut > 0 && word.byte(mut_cut) >= 128 && word.byte(mut_cut) < 192 {
+        mut_cut -= 1
+    }
+    if mut_cut == 0 {
+        return word.clone()
+    }
+    word[0..mut_cut].clone()
 }
 
 /// Append a `--port=v`-style value when the option takes one.

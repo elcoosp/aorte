@@ -1,0 +1,54 @@
+namespace aorte
+
+@derive(cli.Command)
+pub struct DiagServe {
+    @cli.Command(short: "p", help: "Listen port")
+    port: u16 = 8080,
+}
+
+const REGISTRY: str = "# aorte registry\n[AOR-0001]\nkind = \"source-file-invalid\"\nseverity = \"error\"\n\n[AOR-0003]\nkind = \"refinement-violation\"\nseverity = \"error\"\n\n[AOR-0004]\nkind = \"deprecated-option\"\nseverity = \"warning\"\n"
+
+test "offending token names the flag" {
+    let s = cli.describe<DiagServe>("serve")
+    let token = try {
+        let m = cli.matches(s, ["--nope"])?
+        let _ = m
+        "ok"
+    } catch {
+        u => offending_token(usage_error(u)),
+    }
+    assert token == "--nope"
+}
+
+test "rich render echoes the line and points the caret" {
+    let spec = cli.describe<DiagServe>("serve")
+    let err = cli.ParseError.UnknownFlag { cmd: cli.ROOT_CMD, flag: "--nope", suggestion: .Some("--port") }
+    let argv: Vec<str> = ["serve", "--nope"]
+    let text = rich_render(err, spec, argv)
+    let lines = text.lines()
+    assert lines[0] == "$ serve --nope"
+    assert lines[1] == "      ^^^^^^"
+    assert text.contains("--nope")
+}
+
+test "rich render strips control characters from the echo" {
+    let spec = cli.describe<DiagServe>("serve")
+    let err = cli.ParseError.Custom { cmd: cli.ROOT_CMD, message: "bad" }
+    let argv: Vec<str> = ["serve", "a\tb"]
+    let text = rich_render(err, spec, argv)
+    assert text.contains("$ serve ab")
+}
+
+test "registry parses codes, kinds and severities" {
+    let rows = parse_registry(REGISTRY)
+    assert rows.len() == 3
+    assert rows[0].0 == "AOR-0001"
+    assert rows[0].1 == "source-file-invalid"
+    assert rows[1].0 == "AOR-0003"
+    assert rows[2].2 == "warning"
+}
+
+test "code_for finds the registered code" {
+    assert code_for(REGISTRY, "refinement-violation") == "AOR-0003"
+    assert code_for(REGISTRY, "nope") == ""
+}

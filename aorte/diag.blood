@@ -69,3 +69,137 @@ pub fn sanitize(text: str) -> str {
     }
     out
 }
+
+/// The token a parse error is about.
+pub fn offending_token(err: cli.ParseError) -> str {
+    match err {
+        cli.ParseError.UnknownFlag { flag, .. } => flag.clone(),
+        cli.ParseError.UnknownSubcommand { name, .. } => name.clone(),
+        cli.ParseError.UnexpectedArgument { token, .. } => token.clone(),
+        cli.ParseError.UnexpectedValue { flag, .. } => flag.clone(),
+        cli.ParseError.MissingValue { flag, .. } => flag.clone(),
+        cli.ParseError.InvalidValue { flag, .. } => flag.clone(),
+        cli.ParseError.Duplicate { flag, .. } => flag.clone(),
+        cli.ParseError.MissingRequired { .. } => "",
+        cli.ParseError.MissingSubcommand { .. } => "",
+        cli.ParseError.Conflict { second_flag, .. } => second_flag.clone(),
+        cli.ParseError.MissingDependency { flag, .. } => flag.clone(),
+        cli.ParseError.Custom { .. } => "",
+    }
+}
+
+/// Repeat `^` `n` times.
+fn carets(n: u64) -> str {
+    let out = ""
+    let i: u64 = 0
+    while i < n {
+        out.push("^")
+        i += 1
+    }
+    out
+}
+
+/// Blanks up to column `n`.
+fn blanks(n: u64) -> str {
+    let out = ""
+    let i: u64 = 0
+    while i < n {
+        out.push(" ")
+        i += 1
+    }
+    out
+}
+
+/// A rustc-style render: the echoed command line, a caret under the offending
+/// token, then std's own message. User tokens are sanitized before echo.
+pub fn rich_render(err: cli.ParseError, spec: cli.Spec, argv: Vec<str>) -> str {
+    let token = offending_token(err.clone())
+    let shown: Vec<str> = []
+    let i: u64 = 0
+    while i < argv.len() {
+        shown.push(sanitize(argv[i]))
+        i += 1
+    }
+    let line = std.text.join(shown.clone(), " ")
+    let col: u64 = 2
+    let width: u64 = {
+        if token.len() > 0 {
+            let at = line.find(token) catch {
+                NotFound { .. } => 0
+            }
+            col = at
+            token.len()
+        } else {
+            0
+        }
+    }
+    let out: Vec<str> = []
+    out.push("$ ${line}")
+    if width > 0 {
+        out.push("${blanks(col)}${carets(width)}")
+    }
+    out.push(cli.render_error(spec, err, cli.ErrorStyle.Compact { prefix: "error:" }))
+    std.text.join(out, "\n")
+}
+
+/// Parse `registry.toml`-style entries into (code, kind, severity).
+pub fn parse_registry(text: str) -> Vec<(str, str, str)> {
+    let out: Vec<(str, str, str)> = []
+    let code: str = ""
+    let kind: str = ""
+    let severity: str = "error"
+    let lines = text.lines()
+    let i: u64 = 0
+    while i < lines.len() {
+        let t = lines[i].trim()
+        if t.starts_with("[AOR-") && t.contains("]") {
+            if code.len() > 0 {
+                out.push((code.clone(), kind.clone(), severity.clone()))
+            }
+            let at = t.find("]") catch {
+                NotFound { .. } => t.len()
+            }
+            code = t[1..at].clone()
+            kind = ""
+            severity = "error"
+        } else if t.starts_with("kind") && t.contains("=") {
+            kind = quoted_rhs(t)
+        } else if t.starts_with("severity") && t.contains("=") {
+            severity = quoted_rhs(t)
+        }
+        i += 1
+    }
+    if code.len() > 0 {
+        out.push((code, kind, severity))
+    }
+    out
+}
+
+/// The value after `=` with quotes stripped.
+fn quoted_rhs(line: str) -> str {
+    let at = line.find("=") catch {
+        NotFound { .. } => line.len()
+    }
+    line[at + 1..line.len()].trim().replace("\"", "")
+}
+
+/// The AOR code registered for a diagnostic kind, or "" when none is.
+pub fn code_for(registry_text: str, kind: str) -> str {
+    let rows = parse_registry(registry_text)
+    let i: u64 = 0
+    while i < rows.len() {
+        if rows[i].1 == kind {
+            return rows[i].0.clone()
+        }
+        i += 1
+    }
+    ""
+}
+
+/// The ParseError inside a Usage, if the usage is an error.
+pub fn usage_error(u: cli.Usage) -> cli.ParseError {
+    match u.kind {
+        cli.UsageKind.Error { err } => err.clone(),
+        _ => cli.ParseError.Custom { cmd: cli.ROOT_CMD, message: "" },
+    }
+}

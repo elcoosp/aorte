@@ -1,0 +1,84 @@
+namespace aorte
+
+@derive(cli.Command)
+pub struct ServeDoc {
+    @cli.Command(short: "p", env: "PORT", help: "Listen port")
+    port: u16 = 8080,
+    @cli.Command(long: "tls", help: "Enable TLS")
+    tls: bool = false,
+    @cli.Command(positional: true, help: "Files to serve")
+    files: Vec<str>,
+}
+
+fn serve_ext() -> Ext {
+    Ext.new("serve")
+        .about("Serve files over HTTP")
+        .version("0.1.0")
+        .example("serve on 9000", "serve --port 9000")
+        .bind_env("port", "serve.port", "SERVE_PORT")
+}
+
+test "man page has the standard sections in order" {
+    let spec = cli.describe<ServeDoc>("serve")
+    let page = man_page(spec, serve_ext())
+    assert page.contains(".TH \"serve\" \"1\"")
+    assert page.contains(".SH NAME")
+    assert page.contains(".SH SYNOPSIS")
+    assert page.contains(".SH DESCRIPTION")
+    assert page.contains(".SH OPTIONS")
+    assert page.contains(".SH ARGUMENTS")
+    assert page.contains(".SH ENVIRONMENT")
+    assert page.contains(".SH EXIT STATUS")
+    assert page.contains(".SH EXAMPLES")
+    let i_name = page.find(".SH NAME") ?? 0
+    let i_opt = page.find(".SH OPTIONS") ?? 0
+    let i_ex = page.find(".SH EXAMPLES") ?? 0
+    assert i_name < i_opt
+    assert i_opt < i_ex
+}
+
+test "man page lists options with env and default" {
+    let spec = cli.describe<ServeDoc>("serve")
+    let page = man_page(spec, serve_ext())
+    assert page.contains("--port")
+    assert page.contains("Listen port")
+    assert page.contains("Environment: \\fIPORT\\fR.")
+    assert page.contains("Default: \\fI8080\\fR.")
+    assert page.contains("SERVE_PORT")
+}
+
+test "man page is deterministic" {
+    let spec = cli.describe<ServeDoc>("serve")
+    let a = man_page(spec.clone(), serve_ext())
+    let b = man_page(spec, serve_ext())
+    assert a == b
+}
+
+test "markdown page has the standard sections" {
+    let spec = cli.describe<ServeDoc>("serve")
+    let page = markdown_page(spec, serve_ext())
+    assert page.contains("# serve")
+    assert page.contains("## Usage")
+    assert page.contains("## Options")
+    assert page.contains("| Flag | Value | Description | Default | Env |")
+    assert page.contains("--port")
+    assert page.contains("## Environment")
+    assert page.contains("## Exit status")
+    assert page.contains("### serve on 9000")
+}
+
+test "markdown page is deterministic" {
+    let spec = cli.describe<ServeDoc>("serve")
+    let a = markdown_page(spec.clone(), serve_ext())
+    let b = markdown_page(spec, serve_ext())
+    assert a == b
+}
+
+test "env_vars collects option env names and binds" {
+    let spec = cli.describe<ServeDoc>("serve")
+    let doc = parse_help(cli.help(spec, cli.ROOT_CMD, cli.HelpLevel.All), "serve")
+    let envs = env_vars(doc, serve_ext())
+    assert envs.len() == 2
+    assert envs[0].0 == "PORT"
+    assert envs[1].0 == "SERVE_PORT"
+}

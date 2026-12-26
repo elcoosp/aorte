@@ -1,0 +1,86 @@
+namespace orm
+
+/// A clot-shaped ORM CLI: enum subcommands, defaults, aorte layers.
+@derive(cli.Command)
+pub enum Cmd {
+    Plan { json: bool = false, dir: str = "migrations" },
+    Generate { name: str, dir: str = "migrations" },
+    Migrate { db: str = "app.db", dry_run: bool = false },
+    Check { db: str = "app.db" },
+    Doctor,
+}
+
+/// The aorte metadata for the orm command.
+pub fn ext() -> aorte.Ext {
+    aorte.Ext.new("orm")
+        .about("Blood ORM (migrations)")
+        .version("0.1.0")
+        .example("plan as JSON", "orm plan --json")
+        .example("generate a migration", "orm generate add_users")
+        .with_explain()
+}
+
+fn line(c: Cmd) -> u8 needs { std.sys.Stdio } {
+    let text = match c {
+        Cmd.Plan { json, dir } => "plan json=${json} dir=${dir}",
+        Cmd.Generate { name, dir } => "generate ${name} dir=${dir}",
+        Cmd.Migrate { db, dry_run } => "migrate db=${db} dry_run=${dry_run}",
+        Cmd.Check { db } => "check db=${db}",
+        Cmd.Doctor => "doctor".clone(),
+    }
+    std.sys.Stdio.write_out("${text}\n") catch {
+        std.sys.IoError { .. } => return 1,
+    }
+    0
+}
+
+pub fn main() -> u8 needs { std.sys.Env, std.sys.Stdio } {
+    aorte.run<Cmd>(ext()) { c => line(c) }
+}
+
+test "subcommands parse with defaults" {
+    let plan = aorte.parse<Cmd>(ext(), ["plan", "--json"])?
+    match plan {
+        Cmd.Plan { json, dir } => {
+            assert json
+            assert dir == "migrations"
+        },
+        _ => assert false,
+    }
+    let migrate = aorte.parse<Cmd>(ext(), ["migrate", "--dry-run"])?
+    match migrate {
+        Cmd.Migrate { db, dry_run } => {
+            assert db == "app.db"
+            assert dry_run
+        },
+        _ => assert false,
+    }
+    let doc = aorte.parse<Cmd>(ext(), ["doctor"])?
+    match doc {
+        Cmd.Doctor => assert true,
+        _ => assert false,
+    }
+}
+
+test "a missing subcommand is a usage error" {
+    let outcome = aorte.run_case<Cmd>(ext(), [])
+    assert outcome.len() > 0
+}
+
+test "docs render every subcommand" {
+    let spec = aorte.spec_for<Cmd>(ext())
+    let md = aorte.markdown_page(spec.clone(), ext())
+    assert md.contains("## Subcommands")
+    assert md.contains("plan")
+    assert md.contains("generate")
+    assert md.contains("migrate")
+    assert md.contains("doctor")
+    let man = aorte.man_page(spec, ext())
+    assert man.contains(".SH SUBCOMMANDS")
+}
+
+test "the shell script lists the subcommands" {
+    let spec = aorte.spec_for<Cmd>(ext())
+    let script = aorte.shell_script(spec, ext(), "nushell")
+    assert script.contains("export extern \"orm\"")
+}

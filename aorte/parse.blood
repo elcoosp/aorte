@@ -1,0 +1,138 @@
+namespace aorte
+
+/// The hidden explain directive.
+pub const EXPLAIN_FLAG: str = "--aorte-explain"
+
+/// The hidden diagram directive.
+pub const DIAGRAM_FLAG: str = "--aorte-diagram"
+
+/// The hidden suggestion-probe directive.
+pub const SUGGEST_FLAG: str = "--aorte-suggest"
+
+/// Whether \`args\` contains \`flag\` before a \`--\`.
+fn has_flag(args: Vec<str>, flag: str) -> bool {
+    let i: u64 = 0
+    while i < args.len() {
+        if args[i] == "--" {
+            return false
+        }
+        if args[i] == flag {
+            return true
+        }
+        i += 1
+    }
+    false
+}
+
+/// The argument after \`flag\` in \`args\`, if any.
+fn flag_value(args: Vec<str>, flag: str) -> Option<str> {
+    let i: u64 = 0
+    while i + 1 < args.len() {
+        if args[i] == flag {
+            return .Some(args[i + 1].clone())
+        }
+        i += 1
+    }
+    .None
+}
+
+/// The spec for \`T\` named by \`ext\`.
+fn spec_of<T: cli.Command>(ext: Ext) -> cli.Spec {
+    let s = cli.describe<T>(ext.name)
+    if ext.version.len() > 0 {
+        cli.with_version(s, ext.version)
+    } else {
+        s
+    }
+}
+
+/// The spec for \`T\` named by \`ext\` (public alias for renderers).
+pub fn spec_for<T: cli.Command>(ext: Ext) -> cli.Spec {
+    spec_of<T>(ext)
+}
+
+/// Parse \`args\` as \`T\`, aorte-style: same envelope, same decoder, plus the
+/// hidden directives owned by \`ext\`.
+pub fn parse<T: cli.Command>(ext: Ext, args: Vec<str>) -> T fails { cli.Usage } {
+    let spec = spec_of<T>(ext)
+    cli.parse_spec<T>(spec, args)?
+}
+
+/// Parse raw-byte argv as \`T\`; byte fidelity stays \`cli\`'s contract.
+pub fn parse_bytes<T: cli.Command>(ext: Ext, args: [std.bytes.Bytes]) -> T fails { cli.Usage } {
+    let spec = spec_of<T>(ext)
+    let m = cli.matches_bytes(spec, args)?
+    let _ = m
+    cli.parse_bytes<T>(args)?
+}
+
+/// Handle the hidden directives (\`--aorte-explain\`, \`--aorte-diagram\`,
+/// \`--aorte-suggest\`) before parsing. Returns the usage to report, if any.
+pub fn directive<T: cli.Command>(ext: Ext, args: Vec<str>) -> Option<cli.Usage> {
+    if ext.explain && has_flag(args, EXPLAIN_FLAG) {
+        return .Some(trace_usage<T>(ext, args))
+    }
+    if ext.explain && has_flag(args, DIAGRAM_FLAG) {
+        return .Some(diagram_usage<T>(ext, args))
+    }
+    if flag_value(args, SUGGEST_FLAG) is .Some(typo) {
+        return .Some(suggest_usage<T>(ext, typo))
+    }
+    .None
+}
+
+/// The explain text for \`args\`.
+fn trace_usage<T: cli.Command>(ext: Ext, args: Vec<str>) -> cli.Usage {
+    let spec = spec_of<T>(ext)
+    let doc = parse_help(cli.help(spec, cli.ROOT_CMD, cli.HelpLevel.All), ext.name.clone())
+    let body = explain_text(ext, doc, args)
+    cli.Usage {
+        message: body,
+        usage: "",
+        code: 0,
+        kind: cli.UsageKind.Help { level: cli.HelpLevel.Long },
+    }
+}
+
+/// The diagram text for the command tree.
+fn diagram_usage<T: cli.Command>(ext: Ext, args: Vec<str>) -> cli.Usage {
+    let spec = spec_of<T>(ext)
+    let doc = parse_help(cli.help(spec, cli.ROOT_CMD, cli.HelpLevel.All), ext.name.clone())
+    let body = if has_flag(args, "--mermaid") { diagram_mermaid(doc) } else { diagram_text(doc) }
+    cli.Usage {
+        message: body,
+        usage: "",
+        code: 0,
+        kind: cli.UsageKind.Help { level: cli.HelpLevel.Long },
+    }
+}
+
+/// The suggestion probe for one typo.
+fn suggest_usage<T: cli.Command>(ext: Ext, typo: str) -> cli.Usage {
+    let spec = spec_of<T>(ext)
+    let doc = parse_help(cli.help(spec, cli.ROOT_CMD, cli.HelpLevel.All), ext.name.clone())
+    let names = doc.names()
+    let hits = suggest(typo, names)
+    let body = if hits.len() == 0 { "no suggestion".clone() } else { std.text.join(hits, ", ") }
+    cli.Usage {
+        message: body,
+        usage: "",
+        code: 0,
+        kind: cli.UsageKind.Help { level: cli.HelpLevel.Long },
+    }
+}
+
+/// Parse argv, run \`body\`, and report the envelope. The aorte counterpart of
+/// \`cli.run\`.
+pub fn run<T: cli.Command>(ext: Ext, body: T -> u8) -> u8 needs { std.sys.Env, std.sys.Stdio } {
+    let args = std.os.args()
+    try {
+        if directive<T>(ext, args) is .Some(u) {
+            return cli.report(u)
+        }
+        let t = parse<T>(ext, args)?
+        body(t)
+    } catch {
+        u => cli.report(u),
+    }
+}

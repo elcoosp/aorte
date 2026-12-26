@@ -1,0 +1,82 @@
+namespace aorte
+
+/// A trace of how `argv` maps onto `doc`: one row per token.
+pub fn explain_text(ext: Ext, doc: CommandDoc, argv: Vec<str>) -> str {
+    let out: Vec<str> = []
+    out.push("aorte explain — ${ext.name}")
+    out.push("usage: ${doc.usage}")
+    let i: u64 = 0
+    while i < argv.len() {
+        out.push("argv[${i}] = ${argv[i]}")
+        i += 1
+    }
+    let j: u64 = 0
+    while j < doc.options.len() {
+        let o = doc.options[j]
+        if o.long.len() > 0 {
+            out.push("  ${o.long}  ${o.help}${provenance_note(ext, o.long)}")
+        }
+        j += 1
+    }
+    std.text.join(out, "\n")
+}
+
+/// The provenance note for one field, from the ext bindings.
+fn provenance_note(ext: Ext, spelling: str) -> str {
+    let out: str = ""
+    let i: u64 = 0
+    while i < ext.binds.len() {
+        let b = ext.binds[i]
+        if out.len() == 0 {
+            let env = if b.env.len() > 0 { b.env.clone() } else { "unset".clone() }
+            out = "  ← config ${b.key} (env ${env})"
+        }
+        i += 1
+    }
+    out
+}
+
+/// The command tree as indented text.
+pub fn diagram_text(doc: CommandDoc) -> str {
+    let out: Vec<str> = []
+    out.push("${doc.name} — ${doc.about}")
+    let i: u64 = 0
+    while i < doc.options.len() {
+        let o = doc.options[i]
+        let name = if o.long.len() > 0 { o.long.clone() } else { o.short.clone() }
+        let arrow = if o.value.len() > 0 { " → ${o.value}" } else { "" }
+        out.push("  option ${name}${arrow}  ${o.help}")
+        i += 1
+    }
+    let j: u64 = 0
+    while j < doc.arguments.len() {
+        out.push("  arg ${doc.arguments[j].value}  ${doc.arguments[j].help}")
+        j += 1
+    }
+    let k: u64 = 0
+    while k < doc.commands.len() {
+        out.push("  cmd ${doc.commands[k].value}  ${doc.commands[k].help}")
+        k += 1
+    }
+    std.text.join(out, "\n")
+}
+
+/// The command tree as a mermaid diagram.
+pub fn diagram_mermaid(doc: CommandDoc) -> str {
+    let out: Vec<str> = []
+    out.push("graph TD")
+    out.push("  root[${doc.name}]")
+    let i: u64 = 0
+    while i < doc.options.len() {
+        let o = doc.options[i]
+        let name = if o.long.len() > 0 { o.long.clone() } else { o.short.clone() }
+        out.push("  root --> opt${i}[${name}]")
+        i += 1
+    }
+    let j: u64 = 0
+    while j < doc.commands.len() {
+        out.push("  root --> cmd${j}[${doc.commands[j].value}]")
+        j += 1
+    }
+    std.text.join(out, "\n")
+}

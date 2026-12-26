@@ -1,0 +1,120 @@
+namespace aorte
+
+/// A config binding: field -> snapshot key, optional env name.
+pub struct Bind {
+    pub field: str,
+    pub key: str,
+    pub env: str = "",
+    pub secret: bool = false,
+}
+
+/// One worked example shown in help, man, and markdown.
+pub struct Example {
+    pub title: str,
+    pub command: str,
+    pub output: str = "",
+}
+
+/// A dynamic completion provider: field -> provider fn path.
+pub struct Provider {
+    pub field: str,
+    pub source: str,
+}
+
+/// A deprecated field and what to use instead.
+pub struct Deprecated {
+    pub field: str,
+    pub note: str,
+}
+
+/// aorte-only metadata over a cli.Spec.
+pub struct Ext {
+    pub name: str = "",
+    pub about: str = "",
+    pub version: str = "",
+    pub man_section: u8 = 1,
+    pub examples: Vec<Example> = [],
+    pub binds: Vec<Bind> = [],
+    pub providers: Vec<Provider> = [],
+    pub deprecated: Vec<Deprecated> = [],
+    pub explain: bool = false,
+    pub complete: bool = true,
+    pub complete_name: str = "__complete",
+}
+
+/// An empty extension for a command named `name`.
+pub fn Ext.new(move name: str) -> Ext {
+    Ext { name: name }
+}
+
+/// Set the one-line description.
+pub fn Ext.about(move e: Ext, move about: str) -> Ext {
+    e.about = about
+    e
+}
+
+/// Set the version string.
+pub fn Ext.version(move e: Ext, move version: str) -> Ext {
+    e.version = version
+    e
+}
+
+/// Set the man page section (default 1).
+pub fn Ext.man_section(move e: Ext, section: u8) -> Ext {
+    e.man_section = section
+    e
+}
+
+/// Add a worked example.
+pub fn Ext.example(move e: Ext, move title: str, move command: str) -> Ext {
+    e.examples.push(Example { title: title, command: command })
+    e
+}
+
+/// Add a worked example with expected output.
+pub fn Ext.example_with(move e: Ext, move title: str, move command: str, move output: str) -> Ext {
+    e.examples.push(Example { title: title, command: command, output: output })
+    e
+}
+
+/// Bind a field to a config key.
+pub fn Ext.bind(move e: Ext, move field: str, move key: str) -> Ext {
+    e.binds.push(Bind { field: field, key: key })
+    e
+}
+
+/// Bind a field to a config key with an env fallback.
+pub fn Ext.bind_env(move e: Ext, move field: str, move key: str, move env: str) -> Ext {
+    e.binds.push(Bind { field: field, key: key, env: env })
+    e
+}
+
+/// Bind a field to a secret config key (redacted in explain and errors).
+pub fn Ext.bind_secret(move e: Ext, move field: str, move key: str) -> Ext {
+    e.binds.push(Bind { field: field, key: key, secret: true })
+    e
+}
+
+/// Register a dynamic completion provider for a field.
+pub fn Ext.provider(move e: Ext, move field: str, move source: str) -> Ext {
+    e.providers.push(Provider { field: field, source: source })
+    e
+}
+
+/// Mark a field deprecated with a replacement note.
+pub fn Ext.deprecate(move e: Ext, move field: str, move note: str) -> Ext {
+    e.deprecated.push(Deprecated { field: field, note: note })
+    e
+}
+
+/// Enable the hidden `--aorte-explain` / `--aorte-diagram` directives.
+pub fn Ext.with_explain(move e: Ext) -> Ext {
+    e.explain = true
+    e
+}
+
+/// Disable the hidden `__complete` subcommand.
+pub fn Ext.no_complete(move e: Ext) -> Ext {
+    e.complete = false
+    e
+}

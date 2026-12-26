@@ -1,0 +1,34 @@
+# aorte diagnostic registry — append-only.
+```
+[AOR-0001]
+kind = "source-file-invalid"
+severity = "error"
+
+[AOR-0002]
+kind = "source-conflict"
+severity = "error"
+
+[AOR-0003]
+kind = "refinement-violation"
+severity = "error"
+
+[AOR-0004]
+kind = "deprecated-option"
+severity = "warning"
+
+[AOR-0005]
+kind = "multicall-unknown-name"
+severity = "error"
+
+[AOR-0006]
+kind = "completion-injection"
+severity = "error"
+
+[AOR-0007]
+kind = "provider-failed"
+severity = "error"
+
+[AOR-0008]
+kind = "validator-refused"
+severity = "error"
+```

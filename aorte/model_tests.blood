@@ -1,0 +1,37 @@
+namespace aorte
+
+const SAMPLE_HELP: str = "Usage: serve [OPTIONS] [FILES]...\n\nArguments:\n  [FILES]...  Files to serve\n\nOptions:\n  -p, --port <PORT>    Listen port [env: PORT] [default: 8080]\n      --tls            Enable TLS\n  -n, --count <COUNT>  How many [default: 1]\n  -h, --help           Print help\n"
+
+test "parses the usage line" {
+    let doc = parse_help(SAMPLE_HELP, "serve")
+    assert doc.usage == "serve [OPTIONS] [FILES]..."
+}
+
+test "parses positionals" {
+    let doc = parse_help(SAMPLE_HELP, "serve")
+    assert doc.arguments.len() == 1
+    assert doc.arguments[0].value == "[FILES]..."
+    assert doc.arguments[0].help == "Files to serve"
+}
+
+test "parses options with short, long, value" {
+    let doc = parse_help(SAMPLE_HELP, "serve")
+    assert doc.options.len() == 4
+    let port = doc.options[0]
+    assert port.short == "-p"
+    assert port.long == "--port"
+    assert port.value == "<PORT>"
+    assert port.help == "Listen port"
+    assert port.env == "PORT"
+    assert port.default == "8080"
+}
+
+test "parses a long-only flag" {
+    let doc = parse_help(SAMPLE_HELP, "serve")
+    let tls = doc.options[1]
+    assert tls.short == ""
+    assert tls.long == "--tls"
+    assert tls.value == ""
+    assert tls.help == "Enable TLS"
+    assert tls.default == ""
+}

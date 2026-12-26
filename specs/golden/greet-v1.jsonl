@@ -1,0 +1,3 @@
+{"schema":"argv-golden-v1","spec":"greet-v1","argv":["-n","2","ana"],"env":{},"files":null,"expect":{"ok":{"count":2,"names":["ana"]},"err":null},"origin":"seed","seed":null}
+{"schema":"argv-golden-v1","spec":"greet-v1","argv":["ana","bob"],"expect":{"ok":{"count":1,"names":["ana","bob"]},"err":null},"origin":"seed","seed":null}
+{"schema":"argv-golden-v1","spec":"greet-v1","argv":["--nope"],"expect":{"ok":null,"err":{"kind":"UnknownFlag"}},"origin":"seed","seed":null}

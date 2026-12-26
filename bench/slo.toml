@@ -1,0 +1,22 @@
+# aorte performance budgets (ARCHITECTURE.md §9)
+[S1]
+max_heap_allocs = 0
+ns_per_token = 60
+
+[S2]
+max_lookup_compares = 7
+
+[S3]
+max_spill_allocs = 1
+
+[S4]
+max_startup_regression_pct = 5
+
+[S5]
+max_binary_delta_kb = 15
+
+[S6]
+p95_completion_ms = 15
+
+[S7]
+help_render_ms = 2

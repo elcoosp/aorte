@@ -1,0 +1,111 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "argv-golden-v1",
+  "title": "argv-golden-v1 record",
+  "type": "object",
+  "required": [
+    "schema",
+    "spec",
+    "expect"
+  ],
+  "properties": {
+    "schema": {
+      "const": "argv-golden-v1"
+    },
+    "spec": {
+      "type": "string"
+    },
+    "argv": {
+      "type": [
+        "array",
+        "null"
+      ],
+      "items": {
+        "type": "string"
+      }
+    },
+    "argv_b64": {
+      "type": [
+        "array",
+        "null"
+      ],
+      "items": {
+        "type": "string"
+      }
+    },
+    "env": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "string"
+      }
+    },
+    "files": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "string"
+      }
+    },
+    "expect": {
+      "type": "object",
+      "properties": {
+        "ok": {
+          "type": [
+            "object",
+            "null"
+          ]
+        },
+        "err": {
+          "type": [
+            "object",
+            "null"
+          ]
+        }
+      }
+    },
+    "expect_err": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "properties": {
+        "kind": {
+          "type": "string"
+        },
+        "code": {
+          "type": "integer"
+        },
+        "aor": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "arg": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    },
+    "provenance": {
+      "type": [
+        "object",
+        "null"
+      ]
+    },
+    "origin": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "seed": {
+      "type": [
+        "integer",
+        "string",
+        "null"
+      ]
+    }
+  }
+}

@@ -1,0 +1,71 @@
+namespace aorte
+
+/// Levenshtein distance between two spellings (byte-wise, ASCII flags).
+pub fn distance(a: str, b: str) -> u64 {
+    let n = a.len()
+    let m = b.len()
+    let prev: Vec<u64> = []
+    let i: u64 = 0
+    while i <= m {
+        prev.push(i)
+        i += 1
+    }
+    let row: u64 = 1
+    while row <= n {
+        let cur: Vec<u64> = []
+        cur.push(row)
+        let j: u64 = 1
+        while j <= m {
+            let cost: u64 = if a.byte(row - 1) == b.byte(j - 1) { 0 } else { 1 }
+            let del = prev[j] + 1
+            let ins = cur[j - 1] + 1
+            let sub = prev[j - 1] + cost
+            let best = if del < ins { del } else { ins }
+            cur.push(if sub < best { sub } else { best })
+            j += 1
+        }
+        prev.clear()
+        let k: u64 = 0
+        while k < cur.len() {
+            prev.push(cur[k])
+            k += 1
+        }
+        row += 1
+    }
+    prev[m]
+}
+
+/// Candidates within edit distance 2 of `typo`, best first.
+pub fn suggest(typo: str, candidates: Vec<str>) -> Vec<str> {
+    let scored: Vec<(u64, str)> = []
+    let i: u64 = 0
+    while i < candidates.len() {
+        let d = distance(typo, candidates[i])
+        if d <= 2 {
+            scored.push((d, candidates[i].clone()))
+        }
+        i += 1
+    }
+    scored.sort()
+    let out: Vec<str> = []
+    let j: u64 = 0
+    while j < scored.len() && j < 3 {
+        out.push(scored[j].1.clone())
+        j += 1
+    }
+    out
+}
+
+/// Strip control characters from user-echoed text (argv, candidates, paths).
+pub fn sanitize(text: str) -> str {
+    let out = ""
+    let i: u64 = 0
+    while i < text.len() {
+        let b = text.byte(i)
+        if b >= 32 && b != 127 {
+            out.push(text[i..i + 1])
+        }
+        i += 1
+    }
+    out
+}

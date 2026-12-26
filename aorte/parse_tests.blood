@@ -1,0 +1,69 @@
+namespace aorte
+
+@derive(cli.Command)
+pub struct Greet {
+    @cli.Command(short: "n", help: "How many times to greet")
+    count: u64 = 1,
+    @cli.Command(positional: true, help: "Who to greet")
+    names: Vec<str>,
+}
+
+test "parses through aorte.parse" {
+    let ext = Ext.new("greet")
+    let g = parse<Greet>(ext, ["-n", "2", "ana"])?
+    assert g.count == 2
+    assert g.names.len() == 1
+    assert g.names[0] == "ana"
+}
+
+test "unknown flag surfaces the cli envelope" {
+    let ext = Ext.new("greet")
+    let r = try {
+        let g = parse<Greet>(ext, ["--nope"])?
+        let _ = g
+        "ok"
+    } catch {
+        u => cli.show(u),
+    }
+    assert r.contains("nope")
+}
+
+test "explain directive returns some usage" {
+    let ext = Ext.new("greet").with_explain()
+    let d = directive<Greet>(ext, ["--aorte-explain"])
+    let u = d ?? cli.refuse("none")
+    assert u.code == 0
+    assert u.message.contains("aorte explain")
+}
+
+test "no directive without the flag" {
+    let ext = Ext.new("greet").with_explain()
+    let d = directive<Greet>(ext, ["ana"])
+    assert d.is_none()
+}
+
+test "diagram directive renders the tree" {
+    let ext = Ext.new("greet").with_explain()
+    let d = directive<Greet>(ext, ["--aorte-diagram"])
+    let u = d ?? cli.refuse("none")
+    assert u.message.contains("option")
+}
+
+test "suggest directive ranks the nearest spelling" {
+    let ext = Ext.new("greet")
+    let d = directive<Greet>(ext, ["--aorte-suggest", "--cont"])
+    let u = d ?? cli.refuse("none")
+    assert u.message.contains("--count")
+}
+
+test "sanitize strips control characters" {
+    let s = "a\tb"
+    assert sanitize(s).len() == 2
+}
+
+test "distance and suggest" {
+    assert distance("--count", "--cont") == 1
+    let hits = suggest("--cont", ["--count", "--help", "--nope"])
+    assert hits.len() == 1
+    assert hits[0] == "--count"
+}

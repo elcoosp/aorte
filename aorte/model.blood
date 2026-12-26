@@ -1,0 +1,218 @@
+namespace aorte
+
+/// One option row parsed out of \`cli.help\` output.
+pub struct OptionDoc {
+    pub short: str,
+    pub long: str,
+    pub value: str,
+    pub help: str,
+    pub env: str,
+    pub default: str,
+}
+
+/// One positional or subcommand row parsed out of \`cli.help\` output.
+pub struct ArgumentDoc {
+    pub value: str,
+    pub help: str,
+}
+
+/// A command as described by \`cli.help(spec, cmd, .All)\`.
+pub struct CommandDoc {
+    pub name: str,
+    pub about: str,
+    pub usage: str,
+    pub arguments: Vec<ArgumentDoc>,
+    pub options: Vec<OptionDoc>,
+    pub commands: Vec<ArgumentDoc>,
+}
+
+/// Index of the first run of two spaces, or \`s.len()\`.
+fn two_spaces(s: str) -> u64 {
+    let n = s.len()
+    let i: u64 = 0
+    while i + 1 < n {
+        if s.byte(i) == 32 && s.byte(i + 1) == 32 {
+            return i
+        }
+        i += 1
+    }
+    n
+}
+
+/// The text inside \`prefix...]\` in \`text\`, or "" when absent.
+fn bracketed(text: str, prefix: str) -> str {
+    if !text.contains(prefix) {
+        return ""
+    }
+    let at = text.find(prefix) catch {
+        _ => 0
+    }
+    let rest = text[at + prefix.len()..text.len()]
+    let stop = if rest.contains("]") {
+        rest.find("]") catch {
+            _ => rest.len()
+        }
+    } else {
+        rest.len()
+    }
+    rest[0..stop].clone()
+}
+
+/// \`text\` with the trailing \`[...]\` tags removed, trimmed.
+fn untagged(text: str) -> str {
+    let at = if text.contains("[") {
+        text.find("[") catch {
+            _ => text.len()
+        }
+    } else {
+        text.len()
+    }
+    text[0..at].trim().clone()
+}
+
+/// Split \`-p, --port <PORT>\` into (short, long, value).
+fn split_spellings(spec: str) -> (str, str, str) {
+    let short: str = ""
+    let long: str = ""
+    let value: str = ""
+    let parts = spec.split(",")
+    let i: u64 = 0
+    while i < parts.len() {
+        let p = parts[i].trim()
+        let sp = if p.contains(" ") {
+            p.find(" ") catch {
+                _ => p.len()
+            }
+        } else {
+            p.len()
+        }
+        let head = p[0..sp].clone()
+        let tail = p[sp..p.len()].trim().clone()
+        if head.starts_with("--") {
+            long = head
+            if tail.len() > 0 {
+                value = tail
+            }
+        } else if head.starts_with("-") {
+            short = head
+            if tail.len() > 0 {
+                value = tail
+            }
+        }
+        i += 1
+    }
+    (short, long, value)
+}
+
+/// Parse one \`Options:\` block.
+fn parse_options(block: Vec<str>) -> Vec<OptionDoc> {
+    let out: Vec<OptionDoc> = []
+    let i: u64 = 0
+    while i < block.len() {
+        let t = block[i]
+        let cut = two_spaces(t)
+        let spec = t[0..cut].clone()
+        let rest = if cut < t.len() { t[cut..t.len()].trim().clone() } else { "" }
+        let (short, long, value) = split_spellings(spec)
+        out.push(OptionDoc {
+            short: short,
+            long: long,
+            value: value,
+            help: untagged(rest),
+            env: bracketed(rest, "[env: "),
+            default: bracketed(rest, "[default: "),
+        })
+        i += 1
+    }
+    out
+}
+
+/// Parse one \`Arguments:\` or \`Commands:\` block.
+fn parse_rows(block: Vec<str>) -> Vec<ArgumentDoc> {
+    let out: Vec<ArgumentDoc> = []
+    let i: u64 = 0
+    while i < block.len() {
+        let t = block[i]
+        let cut = two_spaces(t)
+        let value = t[0..cut].clone()
+        let help = if cut < t.len() { t[cut..t.len()].trim().clone() } else { "" }
+        out.push(ArgumentDoc { value: value, help: help })
+        i += 1
+    }
+    out
+}
+
+/// Parse \`cli.help(spec, cmd, .All)\` output into a structured document.
+/// Every spelling this command accepts: options (long and short) then subcommands.
+pub fn CommandDoc.names(d: CommandDoc) -> Vec<str> {
+    let out: Vec<str> = []
+    let i: u64 = 0
+    while i < d.options.len() {
+        let o = d.options[i]
+        if o.long.len() > 0 {
+            out.push(o.long.clone())
+        }
+        if o.short.len() > 0 {
+            out.push(o.short.clone())
+        }
+        i += 1
+    }
+    let j: u64 = 0
+    while j < d.commands.len() {
+        out.push(d.commands[j].value.clone())
+        j += 1
+    }
+    out
+}
+
+pub fn parse_help(text: str, move name: str) -> CommandDoc {
+    let lines = text.lines()
+    let about: str = ""
+    let usage: str = ""
+    let section: str = ""
+    let arg_block: Vec<str> = []
+    let opt_block: Vec<str> = []
+    let cmd_block: Vec<str> = []
+    let i: u64 = 0
+    while i < lines.len() {
+        let t = lines[i].trim()
+        if t.starts_with("Usage:") {
+            section = "usage"
+            let rest = t[6..t.len()].trim()
+            if rest.len() > 0 {
+                usage = rest.clone()
+            }
+        } else if t == "Arguments:" {
+            section = "arguments"
+        } else if t == "Options:" {
+            section = "options"
+        } else if t == "Commands:" {
+            section = "commands"
+        } else if t.len() > 0 {
+            if section == "" {
+                if about.len() == 0 {
+                    about = t.clone()
+                }
+            } else if section == "usage" {
+                if usage.len() == 0 {
+                    usage = t.clone()
+                }
+            } else if section == "arguments" {
+                arg_block.push(t.clone())
+            } else if section == "options" {
+                opt_block.push(t.clone())
+            } else if section == "commands" {
+                cmd_block.push(t.clone())
+            }
+        }
+        i += 1
+    }
+    CommandDoc {
+        name: name,
+        about: about,
+        usage: usage,
+        arguments: parse_rows(arg_block),
+        options: parse_options(opt_block),
+        commands: parse_rows(cmd_block),
+    }
+}

@@ -26,7 +26,7 @@ fn line(c: Cmd) -> u8 needs { std.sys.Stdio } {
         Cmd.Generate { name, dir } => "generate ${name} dir=${dir}",
         Cmd.Migrate { db, dry_run } => "migrate db=${db} dry_run=${dry_run}",
         Cmd.Check { db } => "check db=${db}",
-        Cmd.Doctor => "doctor".clone(),
+        Cmd.Doctor => "doctor",
     }
     std.sys.Stdio.write_out("${text}\n") catch {
         std.sys.IoError { .. } => return 1,

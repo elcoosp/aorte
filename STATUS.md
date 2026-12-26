@@ -4,7 +4,7 @@
 updated: 2026-12-26
 toolchain: blood 0.0.23
 phase: R1–R6
-tests: 70 passing
+tests: 76 passing
 lint: clean (0 warnings)
 ```
 
@@ -32,13 +32,14 @@ lint: clean (0 warnings)
 | 5.1 | `aorte/diag.blood` — `distance`, `suggest`, `sanitize`, `rich_render`, `parse_registry`, `code_for` | 5 + 2 |
 | 6.1 | `aorte/draw.blood` — Spec-shaped random argv from `std.Tape` | 3 |
 | 6.2 | `aorte/scanner.blood` — `verify.Model` over Phase × Tok, proved | 4 |
-| 6.3 | `aorte/golden.blood`, `aorte/transcript.blood`, `aorte/differential.blood` | 3 + 2 + 3 |
-| 7.1 | `examples/greet`, `examples/multicall`, `examples/config-layered`, `examples/todo` | 13 |
+| 6.3 | `aorte/golden.blood`, `aorte/transcript.blood`, `aorte/differential.blood` (lane reads `specs/golden/greet-v1.jsonl`) | 3 + 2 + 4 |
+| 7.1 | `examples/greet`, `examples/multicall`, `examples/config-layered`, `examples/todo`, `examples/orm` | 17 |
 
 ## Open
 
 - S1 zero-alloc: measured 10 allocs (spec rebuild + std `Matches` copies); needs
   a frozen spec.
 - R7: dogfood (clot, fibrine) and the launch kit.
-- `specs/golden/greet-v1.jsonl` is parsed by `aorte/golden.blood`; the lane runs
-  an embedded copy in tests, not the file on disk.
+- Dogfood: `examples/orm` mirrors clot's command surface with enum subcommands;
+  the in-place `clot.cli` swap still needs a path dep into the clot workspace and
+  a rewrite of its hand parser. Launch copy is in `docs/launch.md`.

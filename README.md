@@ -44,6 +44,12 @@ export PATH="$HOME/.blood/bin:$PATH"   # blood 0.0.23
 blood check && blood lint && blood test
 ```
 
+## Dogfood
+
+`clot` ships a `pkg/clot.aorte` package that renders its man page, markdown and
+completion candidates straight from `clot.cli.help_text()` — no second command
+table. `examples/orm` shows the same command surface driven by enum subcommands.
+
 ## Design
 
 Read [ARCHITECTURE.md](ARCHITECTURE.md) (ground truth, design, ADRs) and

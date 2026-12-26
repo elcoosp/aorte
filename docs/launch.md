@@ -38,8 +38,8 @@ differential lane — all from one spec.
 - [x] `bench/CLAIMS.md` published with the ledger record behind it
 - [x] `examples/{greet,todo,multicall,config-layered,orm}` build and test
 - [x] `aorte.scanner` model proof in the test suite
-- [ ] dogfood: swap `clot.cli`'s hand parser for aorte (needs a path dep into the
-      clot workspace and a parser rewrite)
+- [x] dogfood: `clot.aorte` renders clot's man page, markdown and completions
+      from `clot.cli.help_text()` (clot commit a486bdd)
 - [ ] dogfood: fibrine CLI entry
 - [ ] post to the Blood Discord showcase
 - [ ] HN post: "a CLI layer with compiler-checked zero-alloc proofs"

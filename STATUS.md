@@ -4,7 +4,7 @@
 updated: 2026-12-26
 toolchain: blood 0.0.23
 phase: R1–R6
-tests: 76 passing
+tests: 76 passing (+4 in clot)
 lint: clean (0 warnings)
 ```
 
@@ -39,7 +39,9 @@ lint: clean (0 warnings)
 
 - S1 zero-alloc: measured 10 allocs (spec rebuild + std `Matches` copies); needs
   a frozen spec.
-- R7: dogfood (clot, fibrine) and the launch kit.
-- Dogfood: `examples/orm` mirrors clot's command surface with enum subcommands;
-  the in-place `clot.cli` swap still needs a path dep into the clot workspace and
-  a rewrite of its hand parser. Launch copy is in `docs/launch.md`.
+- R7: fibrine dogfood and the launch posts.
+- Dogfood: `pkg/clot.aorte` in the clot repo (commit a486bdd) derives the man
+  page, markdown and completion candidates from `clot.cli.help_text()` — additive,
+  no second command table, 4 tests, lint clean. The `clot.cli` parser itself was
+  left alone: its error strings are a frozen contract in `adversarial_tests.blood`.
+  Launch copy is in `docs/launch.md`.

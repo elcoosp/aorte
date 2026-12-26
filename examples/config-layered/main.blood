@@ -40,8 +40,12 @@ pub fn main() -> u8 needs { std.sys.Env, std.sys.Stdio, std.sys.Fs } {
     if std.sys.Env.var("PORT") is .Some(v) {
         env.push(("PORT", v))
     }
-    let file_text = std.sys.Fs.read_text("serve.toml") catch {
-        _ => "",
+    let file_text = if std.sys.Fs.exists("serve.toml") {
+        std.sys.Fs.read_text("serve.toml") catch {
+            std.sys.IoError { .. } => "",
+        }
+    } else {
+        ""
     }
     let rows = layered(args, env, file_text)
     let lines = aorte.explain_rows(rows)

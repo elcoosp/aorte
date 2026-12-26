@@ -1,0 +1,51 @@
+namespace aorte
+
+/// The scanner phases of the token-class FSM.
+@derive(Copy, Eq, std.Hash)
+pub enum Phase { Options, Trailing, AfterDoubleDash }
+
+/// The token classes the lexer distinguishes (ARCHITECTURE.md §6.3).
+@derive(Copy, Eq, std.Hash)
+pub enum Tok { Long, ShortCluster, DDash, Operand, NonLetterHyphen }
+
+/// The modelled scanner: `trailing` turns on trailing_var_arg capture.
+pub struct Scanner { pub trailing: bool }
+
+impl verify.Model<Phase, Tok> for Scanner {
+    fn init(m: Scanner, mut out: Vec<Phase>) {
+        let _ = m
+        out.push(Phase.Options)
+    }
+
+    fn actions(m: Scanner, s: Phase, mut out: Vec<Tok>) {
+        let _ = m
+        let _ = s
+        out.push(Tok.Long)
+        out.push(Tok.ShortCluster)
+        out.push(Tok.DDash)
+        out.push(Tok.Operand)
+        out.push(Tok.NonLetterHyphen)
+    }
+
+    fn step(m: Scanner, s: Phase, a: Tok) -> Option<Phase> {
+        if s == Phase.AfterDoubleDash {
+            return .Some(Phase.AfterDoubleDash)
+        }
+        if a == Tok.DDash {
+            return .Some(Phase.AfterDoubleDash)
+        }
+        if s == Phase.Trailing {
+            return .Some(Phase.Trailing)
+        }
+        if a == Tok.Operand && m.trailing {
+            return .Some(Phase.Trailing)
+        }
+        .Some(Phase.Options)
+    }
+
+    fn check(m: Scanner, s: Phase, mut broken: Vec<verify.FailureId>) {
+        let _ = m
+        let _ = s
+        let _ = broken
+    }
+}

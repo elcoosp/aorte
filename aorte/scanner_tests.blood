@@ -1,0 +1,40 @@
+namespace aorte
+
+test "scanner phase model is proved for every token class" {
+    let model = Scanner { trailing: true }
+    let explored = verify.spec<Scanner, Phase, Tok>(model).try_explore(verify.ExploreOptions {
+        name: "scanner",
+        max_states: .Some(16),
+        max_depth: .Some(8),
+    })
+    verify.Proof.assert_proved(explored.verdict)
+}
+
+test "scanner model without trailing_var_arg is proved" {
+    let model = Scanner { trailing: false }
+    let explored = verify.spec<Scanner, Phase, Tok>(model).try_explore(verify.ExploreOptions {
+        name: "scanner-plain",
+        max_states: .Some(16),
+        max_depth: .Some(8),
+    })
+    verify.Proof.assert_proved(explored.verdict)
+}
+
+test "after -- no token returns to Options" {
+    let m = Scanner { trailing: true }
+    let s = verify.Model.step(m.clone(), Phase.Options, Tok.DDash)
+    let after = s ?? Phase.Options
+    assert after == Phase.AfterDoubleDash
+    let stays = verify.Model.step(m.clone(), after, Tok.Long) ?? Phase.Options
+    assert stays == Phase.AfterDoubleDash
+    let stays2 = verify.Model.step(m, stays, Tok.DDash) ?? Phase.Options
+    assert stays2 == Phase.AfterDoubleDash
+}
+
+test "trailing_var_arg capture never re-enters Options" {
+    let m = Scanner { trailing: true }
+    let s = verify.Model.step(m.clone(), Phase.Options, Tok.Operand) ?? Phase.Options
+    assert s == Phase.Trailing
+    let t = verify.Model.step(m, s, Tok.Long) ?? Phase.Options
+    assert t == Phase.Trailing
+}

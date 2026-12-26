@@ -1,0 +1,32 @@
+namespace aorte
+
+const SAMPLE: str = "{\"schema\": \"argv-golden-v1\", \"spec\": \"greet-v1\", \"argv\": [\"-n\", \"2\", \"ana\"], \"expect\": {\"ok\": {\"count\": 2}, \"err\": null}, \"origin\": \"seed\"}\n{\"schema\": \"argv-golden-v1\", \"spec\": \"greet-v1\", \"argv\": [\"--nope\"], \"expect\": {\"ok\": null, \"err\": {\"kind\": \"UnknownFlag\"}}, \"origin\": \"seed\"}\n"
+
+test "parses a JSONL golden stream" {
+    let recs = parse_golden(SAMPLE)
+    assert recs.len() == 2
+    assert recs[0].spec == "greet-v1"
+    assert recs[0].argv.len() == 3
+    assert recs[0].argv[0] == "-n"
+    assert recs[0].argv[1] == "2"
+    assert recs[0].expect_ok
+    assert !recs[1].expect_ok
+    assert recs[1].err_kind == "UnknownFlag"
+    assert recs[1].origin == "seed"
+}
+
+test "blank and broken lines are skipped" {
+    let text = "\n  \nnot json\n${SAMPLE}"
+    let recs = parse_golden(text)
+    assert recs.len() == 2
+}
+
+test "encode round-trips a record" {
+    let recs = parse_golden(SAMPLE)
+    let line = encode_golden(recs[0].clone())
+    let again = parse_golden("${line}\n")
+    assert again.len() == 1
+    assert again[0].argv.len() == 3
+    assert again[0].expect_ok
+    assert again[0].spec == "greet-v1"
+}

@@ -1,0 +1,82 @@
+namespace aorte
+
+/// One \`argv-golden-v1\` record (the fields the differential lane needs).
+pub struct GoldenRecord {
+    pub spec: str,
+    pub argv: Vec<str>,
+    pub expect_ok: bool,
+    pub err_kind: str,
+    pub origin: str,
+}
+
+fn parse_record(line: str) -> Option<GoldenRecord> {
+    let bytes = std.bytes.of_str(line)
+    let c = std.json.Cursor.new(bytes)
+    try {
+        let spec = c.str_or("spec", "")?
+        let origin = c.str_or("origin", "")?
+        let argv: Vec<str> = []
+        let argv_c = c.opt_field("argv")?
+        if argv_c is .Some(ac) {
+            let it = ac
+            while it.next_elem()? is .Some(el) {
+                argv.push(el.as_str()?)
+            }
+        }
+        let expect = c.field("expect")?
+        let err_c = expect.field("err")?
+        let expect_ok = err_c.kind()? == std.json.Kind.Null
+        let err_kind = if expect_ok {
+            ""
+        } else {
+            let err = expect.field("err")?
+            err.str_or("kind", "Error")?
+        }
+        .Some(GoldenRecord {
+            spec: spec,
+            argv: argv,
+            expect_ok: expect_ok,
+            err_kind: err_kind,
+            origin: origin,
+        })
+    } catch {
+        std.json.Bad { .. } => .None,
+    }
+}
+
+/// Parse a JSONL stream of \`argv-golden-v1\` records, skipping blank lines and
+/// any line that does not decode.
+pub fn parse_golden(text: str) -> Vec<GoldenRecord> {
+    let out: Vec<GoldenRecord> = []
+    let lines = text.lines()
+    let i: u64 = 0
+    while i < lines.len() {
+        let t = lines[i].trim()
+        if t.len() > 0 {
+            if parse_record(t) is .Some(rec) {
+                out.push(rec)
+            }
+        }
+        i += 1
+    }
+    out
+}
+
+/// Encode one record back to a single JSON line.
+pub fn encode_golden(r: GoldenRecord) -> str {
+    let argv = ""
+    let i: u64 = 0
+    while i < r.argv.len() {
+        if i > 0 {
+            argv.push(", ")
+        }
+        argv.push("\"${r.argv[i]}\"")
+        i += 1
+    }
+    let expect = if r.expect_ok {
+        "{\"ok\": {}, \"err\": null}"
+    } else {
+        "{\"ok\": null, \"err\": {\"kind\": \"${r.err_kind}\"}}"
+    }
+    "{\"schema\": \"argv-golden-v1\", \"spec\": \"${r.spec}\", \"argv\": [${argv}], \"expect\": ${expect}, \"origin\": \"${r.origin}\"}"
+}

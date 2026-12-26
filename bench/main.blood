@@ -83,8 +83,7 @@ pub fn main() -> u8 needs { std.sys.Env, std.sys.Stdio } {
             let m = cli.matches(spec.clone(), args3.clone())?
             if m.hits.len() == 999 { 1u64 } else { 0u64 }
         } catch {
-            cli.UsageKind.Error { .. } => 1u64,
-            _ => 1u64,
+            cli.Usage { .. } => 1u64,
         }
         if ok == 1u64 {
             return 1

@@ -1,0 +1,47 @@
+namespace aorte
+
+@derive(cli.Command)
+pub struct FastGreet {
+    @cli.Command(short: "n", help: "How many times")
+    count: u64 = 1,
+    @cli.Command(long: "shout", help: "Upper case")
+    shout: bool = false,
+    @cli.Command(positional: true, help: "Who to greet")
+    names: Vec<str>,
+}
+
+impl FromFound for FastGreet {
+    fn from_found(s: Scratch, table: FastTable, argv: Vec<str>) -> FastGreet {
+        FastGreet {
+            count: s.uint(table, argv, "count", 1),
+            shout: s.flag(table, "shout"),
+            names: s.rest(argv),
+        }
+    }
+}
+
+test "parse_fast decodes a whole command" {
+    let t = fast_table(cli.describe<FastGreet>("greet"), Ext.new("greet"))
+    let argv: Vec<str> = ["-n", "3", "--shout", "ana", "bob"]
+    let g = parse_fast<FastGreet>(t, argv)?
+    assert g.count == 3
+    assert g.shout
+    assert g.names.len() == 2
+    assert g.names[0] == "ana"
+}
+
+test "parse_fast rejects an unknown flag" {
+    let t = fast_table(cli.describe<FastGreet>("greet"), Ext.new("greet"))
+    let argv: Vec<str> = ["--nope"]
+    let out = try {
+        let g = parse_fast<FastGreet>(t, argv)?
+        let _ = g
+        "ok"
+    } catch {
+        ScanError.UnknownFlag { token } => "unknown:${token}",
+        ScanError.MissingValue { flag } => "missing:${flag}",
+        ScanError.Duplicate { flag } => "duplicate:${flag}",
+        ScanError.Overflow { slot } => "overflow:${slot}",
+    }
+    assert out == "unknown:--nope"
+}

@@ -290,16 +290,30 @@ rendering, 12% faster parsing. The remaining parse cost (spec clone + std's
 matcher + decode) is inside `std.cli` and cannot be shortened from outside it —
 see `bench/CLAIMS.md`.
 
-### 6.2c `aorte.fast` — our own matcher, opt-in
+### 6.2c `aorte.fast` — our own matcher, zero-alloc
 
 `std.cli` cannot get below ~470 ns a parse: `cli.Spec` is `move`-only and
 `cli.Matches` is sealed (§9). `aorte/fast.blood` breaks that ceiling by not
-using `Matches` at all: `aorte.fast(spec, ext)` builds a flat table of
-`{field, long, short, takes_value}`, and `aorte.scan(table, argv)` walks argv
-once into an `aorte.Found { hits: Vec<(u32, str)>, rest: Vec<str>, after_dd }`.
-Accessors: `uint`, `text`, `words`, `count`, `flag`, `flag_or`. 80 ns per
-3-token argv, 3 heap allocs (vs 470 ns / 10 allocs through std). Accept/reject
-parity with `aorte.parse` is differential-tested on a 10-case argv matrix.
+using `Matches` at all.
+
+- `aorte.fast_table(spec, ext)` builds the command **tree** once: per node a
+  flag range `{field, long, short, takes_value, negate, delim}`, child nodes and
+  Ext-declared aliases.
+- `aorte.scan(table, argv, mut scratch)` walks argv into a caller-owned
+  `aorte.Scratch` of 32 slots: hits are `(flag index, argv index, offset)`
+  triples, so no text is copied and nothing is allocated. Overflow is a typed
+  `ScanError.Overflow`, never truncation.
+- Handles long, `--name=value`, `--no-<flag>` negation, short clusters,
+  `--` provenance, subcommand descent and the positional rest.
+- Accessors: `uint`, `flag`, `text`, `words` (delimiter-aware), `rest`, `sub`,
+  `count`; `validate(table, ext)` checks `require`/`conflict`.
+- `aorte.FromFound` + `aorte.parse_fast<T>` decode into your own struct; the
+  glue is 10 lines and `tools/aorte-gen/gen.py` emits it from the source.
+
+Measured: 57 ns per 3-token argv and **0 heap allocations** (`@budget(0)`),
+against 530 ns / 10 allocs for `aorte.parse`. Parity with std is checked on a
+10-case argv matrix and a 60-case generated fuzz corpus comparing accept/reject
+and the decoded values.
 
 ### 6.3 Token classes (documented once)
 

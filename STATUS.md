@@ -4,7 +4,7 @@
 updated: 2026-12-26
 toolchain: blood 0.0.23
 phase: R1–R6
-tests: 109 passing (+4 in clot)
+tests: 118 passing (+4 in clot)
 lint: clean (0 warnings)
 ```
 
@@ -69,6 +69,19 @@ lint: clean (0 warnings)
   `--name=value`, clusters, `--`, unknown, missing value).
 - Reference implementation read at `~/.capy/work/blood-ref/std/cli/*` (matches,
   parse, hits) to confirm the ceiling is the `move`-only spec + sealed `Matches`.
+
+## Fast path v2 (zero alloc, full table)
+
+- `aorte/fast.blood` rewritten: `FastTable` (tree), `Scratch` (32 slots,
+  argv-index hits), `scan` (long, `=value`, `--no-`, clusters, `__dd__`,
+  subcommands, rest), typed accessors, `validate` for relations.
+- `aorte/from_found.blood`: `FromFound` trait + `parse_fast<T>`.
+- `tools/aorte-gen/gen.py`: emits the `FromFound` impl from the struct source;
+  `examples/greet/fast.blood` is its output and is tested against `aorte.parse`.
+- Measured: **57 ns**, **0 allocs** (`@budget(0)`), table build 24 µs once —
+  vs 530 ns / 10 allocs for `aorte.parse`. Parity: 10-case matrix + 60-case
+  generated fuzz corpus + value comparison against std.
+- `Ext` gained `require`, `conflict`, `negate`, `delimiter`, `alias`.
 
 ## Open
 

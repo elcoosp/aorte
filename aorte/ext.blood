@@ -27,6 +27,13 @@ pub struct Deprecated {
     pub note: str,
 }
 
+/// A relation between two fields: `require` (a needs b) or `conflict` (never both).
+pub struct Relation {
+    pub kind: str,
+    pub field: str,
+    pub other: str,
+}
+
 /// aorte-only metadata over a cli.Spec.
 pub struct Ext {
     pub name: str = "",
@@ -40,6 +47,10 @@ pub struct Ext {
     pub explain: bool = false,
     pub complete: bool = true,
     pub complete_name: str = "__complete",
+    pub relations: Vec<Relation> = [],
+    pub negations: Vec<str> = [],
+    pub delimiters: Vec<(str, str)> = [],
+    pub aliases: Vec<(str, str)> = [],
 }
 
 /// An empty extension for a command named `name`.
@@ -104,6 +115,36 @@ pub fn Ext.provider(move e: Ext, move field: str, move source: str) -> Ext {
 /// Mark a field deprecated with a replacement note.
 pub fn Ext.deprecate(move e: Ext, move field: str, move note: str) -> Ext {
     e.deprecated.push(Deprecated { field: field, note: note })
+    e
+}
+
+/// Declare that `field` requires `other` on the fast path.
+pub fn Ext.require(move e: Ext, move field: str, move other: str) -> Ext {
+    e.relations.push(Relation { kind: "require", field: field, other: other })
+    e
+}
+
+/// Declare that `field` and `other` may not both be given.
+pub fn Ext.conflict(move e: Ext, move field: str, move other: str) -> Ext {
+    e.relations.push(Relation { kind: "conflict", field: field, other: other })
+    e
+}
+
+/// Accept `--no-<long>` for the flag named `field`.
+pub fn Ext.negate(move e: Ext, move field: str) -> Ext {
+    e.negations.push(field)
+    e
+}
+
+/// Split a multi-value `field` on `sep` in the fast path.
+pub fn Ext.delimiter(move e: Ext, move field: str, move sep: str) -> Ext {
+    e.delimiters.push((field, sep))
+    e
+}
+
+/// Register an alias for a subcommand or long option.
+pub fn Ext.alias(move e: Ext, move name: str, move alias: str) -> Ext {
+    e.aliases.push((name, alias))
     e
 }
 

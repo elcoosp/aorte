@@ -1,64 +1,183 @@
 namespace aorte
 
+/// "no argv index" in a scratch slot.
+pub const NO_ARG: u32 = 4_294_967_295
+
+/// "the literal false" in a scratch text slot (a negated flag).
+pub const FALSE_ARG: u32 = 4_294_967_294
+
+/// The hit capacity of one `Scratch`. Overflow is a typed error, never truncation.
+pub const SLOTS: u64 = 32
+
 /// One option in the fast table.
 pub struct FlagSpec {
     pub field: str,
     pub long: str,
     pub short: str,
     pub takes_value: bool,
+    pub negate: bool,
+    pub delim: str,
 }
 
-/// The fast table for a single command: every option, by field name.
-pub struct Fast {
+/// One command node: a flag range into the table, its child nodes and aliases.
+pub struct Node {
     pub name: str,
-    pub flags: Vec<FlagSpec>,
+    pub flag_start: u32,
+    pub flag_end: u32,
+    pub subs: Vec<u32>,
+    pub aliases: Vec<str>,
     pub has_rest: bool,
+}
+
+/// The whole command tree, flattened.
+pub struct FastTable {
+    pub nodes: Vec<Node>,
+    pub flags: Vec<FlagSpec>,
+}
+
+/// Caller-owned scratch: hits are `(flag index, text slot)` pairs over argv, so
+/// a scan copies no text.
+pub struct Scratch {
+    pub hits: [u32; 32],
+    pub texts: [u32; 32],
+    pub offs: [u32; 32],
+    pub rest: [u32; 32],
+    pub hit_len: u32,
+    pub rest_len: u32,
+    pub node: u32,
+    pub after_dd: bool,
 }
 
 /// A fast-path refusal.
 pub enum ScanError {
     UnknownFlag { token: str },
     MissingValue { flag: str },
+    Duplicate { flag: str },
+    Overflow { slot: str },
 }
 
-/// The scan result: `(flag index, value)` pairs plus the positional rest.
-pub struct Found {
-    pub hits: Vec<(u32, str)>,
-    pub rest: Vec<str>,
-    pub after_dd: bool,
+/// An empty scratch.
+pub fn Scratch.new() -> Scratch {
+    Scratch {
+        hits: [0u32; 32],
+        texts: [NO_ARG; 32],
+        offs: [0u32; 32],
+        rest: [0u32; 32],
+        hit_len: 0u32,
+        rest_len: 0u32,
+        node: 0u32,
+        after_dd: false,
+    }
 }
 
-/// Build the fast table from a spec and aorte metadata. The `--help` option is
-/// excluded (std adds it).
-pub fn fast(spec: cli.Spec, move ext: Ext) -> Fast {
-    let doc = parse_help(cli.help(spec, cli.ROOT_CMD, cli.HelpLevel.All), ext.name.clone())
-    let flags: Vec<FlagSpec> = []
+fn negated_by(ext: Ext, field: str) -> bool {
+    let i: u64 = 0
+    while i < ext.negations.len() {
+        if ext.negations[i] == field {
+            return true
+        }
+        i += 1
+    }
+    false
+}
+
+fn delimiter_of(ext: Ext, field: str) -> str {
+    let i: u64 = 0
+    while i < ext.delimiters.len() {
+        if ext.delimiters[i].0 == field {
+            return ext.delimiters[i].1.clone()
+        }
+        i += 1
+    }
+    ""
+}
+
+fn alias_of(ext: Ext, name: str) -> str {
+    let i: u64 = 0
+    while i < ext.aliases.len() {
+        if ext.aliases[i].0 == name {
+            return ext.aliases[i].1.clone()
+        }
+        i += 1
+    }
+    ""
+}
+
+/// Add the options of one help document to the table's flag list.
+fn push_flags(mut table: FastTable, doc: CommandDoc, spec: cli.Spec, ext: Ext, cmd: cli.CmdId) {
     let i: u64 = 0
     while i < doc.options.len() {
         let o = doc.options[i]
         let spelling = if o.long.len() > 0 { o.long.clone() } else { o.short.clone() }
         if spelling.len() > 0 && spelling != "--help" && spelling != "-h" {
             let field: str = ""
-            if spec.find_option(cli.ROOT_CMD, spelling) is .Some(id) {
+            if spec.find_option(cmd, spelling.clone()) is .Some(id) {
                 field = spec.field(id).to_owned()
             }
-            flags.push(FlagSpec {
-                field: field,
+            table.flags.push(FlagSpec {
+                field: field.clone(),
                 long: o.long.clone(),
                 short: o.short.clone(),
                 takes_value: o.value.len() > 0,
+                negate: negated_by(ext, field.clone()),
+                delim: delimiter_of(ext, field),
             })
         }
         i += 1
     }
-    Fast { name: ext.name.clone(), flags: flags, has_rest: doc.arguments.len() > 0 }
 }
 
-/// The flag index for a long or short spelling, or -1.
-fn index_of_long(f: Fast, name: str) -> i64 {
+/// Add one command node (and its children) to the table; returns its index.
+fn add_node(mut table: FastTable, spec: cli.Spec, ext: Ext, cmd: cli.CmdId, move name: str) -> u32 {
+    let id = table.nodes.len().to_u32()
+    let start = table.flags.len().to_u32()
+    let doc = parse_help(cli.help(spec, cmd, cli.HelpLevel.All), name.clone())
+    let sub_names: Vec<str> = []
     let i: u64 = 0
-    while i < f.flags.len() {
-        if f.flags[i].long == name {
+    while i < doc.commands.len() {
+        sub_names.push(doc.commands[i].value.clone())
+        i += 1
+    }
+    push_flags(mut table, doc.clone(), spec, ext.clone(), cmd)
+    let end = table.flags.len().to_u32()
+    let alias = alias_of(ext.clone(), name.clone())
+    let aliases: Vec<str> = []
+    if alias.len() > 0 {
+        aliases.push(alias)
+    }
+    table.nodes.push(Node {
+        name: name,
+        flag_start: start,
+        flag_end: end,
+        subs: [],
+        aliases: aliases,
+        has_rest: doc.arguments.len() > 0,
+    })
+    let j: u64 = 0
+    while j < sub_names.len() {
+        if spec.find_child(cmd, sub_names[j].clone()) is .Some(child) {
+            let child_id = add_node(mut table, spec, ext.clone(), child, sub_names[j].clone())
+            table.nodes[id.to_u64()].subs.push(child_id)
+        }
+        j += 1
+    }
+    id
+}
+
+/// Build the fast table for `T`'s whole command tree.
+pub fn fast_table(spec: cli.Spec, move ext: Ext) -> FastTable {
+    let table = FastTable { nodes: [], flags: [] }
+    let root = add_node(mut table, spec, ext.clone(), cli.ROOT_CMD, ext.name.clone())
+    let _ = root
+    table
+}
+
+/// The flag index for a long or short spelling in `node`, or -1.
+fn flag_index_long(table: FastTable, node: u32, name: str) -> i64 {
+    let n = table.nodes[node.to_u64()]
+    let i = n.flag_start.to_u64()
+    while i < n.flag_end.to_u64() {
+        if table.flags[i].long == name {
             return i.to_i64()
         }
         i += 1
@@ -66,10 +185,11 @@ fn index_of_long(f: Fast, name: str) -> i64 {
     -1i64
 }
 
-fn index_of_short(f: Fast, c: str) -> i64 {
-    let i: u64 = 0
-    while i < f.flags.len() {
-        if f.flags[i].short == c {
+fn flag_index_short(table: FastTable, node: u32, short: str) -> i64 {
+    let n = table.nodes[node.to_u64()]
+    let i = n.flag_start.to_u64()
+    while i < n.flag_end.to_u64() {
+        if table.flags[i].short == short {
             return i.to_i64()
         }
         i += 1
@@ -77,84 +197,155 @@ fn index_of_short(f: Fast, c: str) -> i64 {
     -1i64
 }
 
-/// Scan `argv` against the fast table: flags, `--name=value`, short clusters,
-/// and everything else into `rest`. Mirrors std.cli for these token classes.
-pub fn scan(f: Fast, argv: Vec<str>) -> Found fails { ScanError } {
-    let hits: Vec<(u32, str)> = []
-    let rest: Vec<str> = []
-    let after_dd = false
+fn sub_index(table: FastTable, node: u32, name: str) -> i64 {
+    let n = table.nodes[node.to_u64()]
+    let i: u64 = 0
+    while i < n.subs.len() {
+        let child = n.subs[i]
+        let c = table.nodes[child.to_u64()]
+        if c.name == name {
+            return child.to_i64()
+        }
+        let j: u64 = 0
+        while j < c.aliases.len() {
+            if c.aliases[j] == name {
+                return child.to_i64()
+            }
+            j += 1
+        }
+        i += 1
+    }
+    -1i64
+}
+
+/// Whether flag `idx` already has a hit.
+fn hit_of(s: Scratch, idx: i64) -> bool {
+    let i: u64 = 0
+    while i < s.hit_len.to_u64() {
+        if s.hits[i].to_i64() == idx {
+            return true
+        }
+        i += 1
+    }
+    false
+}
+
+/// Push one hit into the scratch.
+fn push_hit(mut s: Scratch, flag: i64, text: u32, off: u32) -> () fails { ScanError } {
+    if s.hit_len.to_u64() >= SLOTS {
+        fail ScanError.Overflow { slot: "hits" }
+    }
+    s.hits[s.hit_len.to_u64()] = flag.to_u32()
+    s.texts[s.hit_len.to_u64()] = text
+    s.offs[s.hit_len.to_u64()] = off
+    s.hit_len += 1u32
+}
+
+fn push_rest(mut s: Scratch, at: u32) -> () fails { ScanError } {
+    if s.rest_len.to_u64() >= SLOTS {
+        fail ScanError.Overflow { slot: "rest" }
+    }
+    s.rest[s.rest_len.to_u64()] = at
+    s.rest_len += 1u32
+}
+
+fn eq_at(tok: str) -> u64 {
+    if tok.contains("=") {
+        return tok.find("=") catch {
+            NotFound { .. } => tok.len()
+        }
+    }
+    tok.len()
+}
+
+/// Scan `argv` into `s`: long options, `--name=value`, `--no-<flag>`, short
+/// clusters, subcommand descent and the positional rest. No allocation.
+pub fn scan(table: FastTable, argv: Vec<str>, mut s: Scratch) -> u32 fails { ScanError } {
+    s.node = 0u32
+    s.hit_len = 0u32
+    s.rest_len = 0u32
+    s.after_dd = false
     let i: u64 = 0
     while i < argv.len() {
         let tok = argv[i]
-        if after_dd {
-            rest.push(tok.clone())
+        if s.after_dd {
+            push_rest(mut s, i.to_u32())?
         } else if tok == "--" {
-            after_dd = true
-        } else if tok.starts_with("--") {
-            let eq = tok.find("=") catch {
-                NotFound { .. } => tok.len()
-            }
-            if eq < tok.len() {
-                let name = tok[0..eq].clone()
-                let value = tok[eq + 1..tok.len()].clone()
-                let idx = index_of_long(f, name.clone())
-                if idx < 0 {
-                    fail ScanError.UnknownFlag { token: name }
-                }
-                hits.push((idx.to_u32(), value))
-            } else {
-                let idx = index_of_long(f, tok.clone())
-                if idx < 0 {
-                    fail ScanError.UnknownFlag { token: tok.clone() }
-                }
-                let flag = f.flags[idx.to_u64()]
-                if flag.takes_value {
-                    if i + 1 >= argv.len() {
-                        fail ScanError.MissingValue { flag: tok.clone() }
+            s.after_dd = true
+        } else if tok.len() > 2 && tok.starts_with("--") {
+            let eq = eq_at(tok)
+            let name = tok[0..eq].clone()
+            let idx = flag_index_long(table, s.node, name.clone())
+            if idx < 0 {
+                if name.starts_with("--no-") {
+                    let base = "--${name[5..name.len()]}"
+                    let bidx = flag_index_long(table, s.node, base)
+                    if bidx >= 0 && table.flags[bidx.to_u64()].negate {
+                        push_hit(mut s, bidx, FALSE_ARG, 0u32)?
+                    } else {
+                        fail ScanError.UnknownFlag { token: name.clone() }
                     }
-                    hits.push((idx.to_u32(), argv[i + 1].clone()))
+                } else {
+                    fail ScanError.UnknownFlag { token: name.clone() }
+                }
+            } else if table.flags[idx.to_u64()].takes_value {
+                if hit_of(s.clone(), idx) {
+                    fail ScanError.Duplicate { flag: name.clone() }
+                }
+                if eq < tok.len() {
+                    push_hit(mut s, idx, i.to_u32(), (eq + 1).to_u32())?
+                } else if i + 1 < argv.len() {
+                    push_hit(mut s, idx, (i + 1).to_u32(), 0u32)?
                     i += 1
                 } else {
-                    hits.push((idx.to_u32(), "true"))
+                    fail ScanError.MissingValue { flag: name.clone() }
                 }
+            } else if eq < tok.len() {
+                fail ScanError.UnknownFlag { token: name.clone() }
+            } else {
+                push_hit(mut s, idx, NO_ARG, 0u32)?
             }
         } else if tok.starts_with("-") && tok.len() > 1 {
             let mut_i: u64 = 1
             while mut_i < tok.len() {
                 let c = tok[mut_i..mut_i + 1].clone()
-                let idx = index_of_short(f, "-${c}")
+                let idx = flag_index_short(table, s.node, "-${c}")
                 if idx < 0 {
                     fail ScanError.UnknownFlag { token: tok.clone() }
                 }
-                let flag = f.flags[idx.to_u64()]
-                if flag.takes_value {
+                if table.flags[idx.to_u64()].takes_value {
+                    if hit_of(s.clone(), idx) {
+                        fail ScanError.Duplicate { flag: "-${c}" }
+                    }
                     if mut_i + 1 < tok.len() {
-                        hits.push((idx.to_u32(), tok[mut_i + 1..tok.len()].clone()))
+                        push_hit(mut s, idx, i.to_u32(), (mut_i + 1).to_u32())?
                     } else if i + 1 < argv.len() {
-                        hits.push((idx.to_u32(), argv[i + 1].clone()))
+                        push_hit(mut s, idx, (i + 1).to_u32(), 0u32)?
                         i += 1
                     } else {
-                        fail ScanError.MissingValue { flag: "-${c}" }
+                        fail ScanError.MissingValue { flag: tok.clone() }
                     }
                     mut_i = tok.len()
                 } else {
-                    hits.push((idx.to_u32(), "true"))
+                    push_hit(mut s, idx, NO_ARG, 0u32)?
                     mut_i += 1
                 }
             }
+        } else if sub_index(table, s.node, tok.clone()) >= 0 {
+            s.node = sub_index(table, s.node, tok.clone()).to_u32()
         } else {
-            rest.push(tok.clone())
+            push_rest(mut s, i.to_u32())?
         }
         i += 1
     }
-    Found { hits: hits, rest: rest, after_dd: after_dd }
+    s.hit_len
 }
 
-/// The index of `field` in the fast table, or -1.
-pub fn field_index(f: Fast, field: str) -> i64 {
+/// The table index for `field`, or -1.
+pub fn field_index(table: FastTable, field: str) -> i64 {
     let i: u64 = 0
-    while i < f.flags.len() {
-        if f.flags[i].field == field {
+    while i < table.flags.len() {
+        if table.flags[i].field == field {
             return i.to_i64()
         }
         i += 1
@@ -162,16 +353,27 @@ pub fn field_index(f: Fast, field: str) -> i64 {
     -1i64
 }
 
-/// How many times `field` was given.
-pub fn Found.count(found: Found, table: Fast, field: str) -> u64 {
-    let idx = field_index(table, field)
-    if idx < 0 {
-        return 0
+/// The text of a hit: the argv slice, `"true"` for a bare flag, `"false"` for a
+/// negated one.
+fn hit_text(s: Scratch, argv: Vec<str>, at: u64) -> str {
+    let slot = s.texts[at]
+    if slot == NO_ARG {
+        return "true"
     }
+    if slot == FALSE_ARG {
+        return "false"
+    }
+    let tok = argv[slot.to_u64()]
+    tok[s.offs[at].to_u64()..tok.len()].clone()
+}
+
+/// How many times `field` was given.
+pub fn Scratch.count(s: Scratch, table: FastTable, field: str) -> u64 {
+    let idx = field_index(table, field)
     let n: u64 = 0
     let i: u64 = 0
-    while i < found.hits.len() {
-        if found.hits[i].0.to_i64() == idx {
+    while i < s.hit_len.to_u64() {
+        if s.hits[i].to_i64() == idx {
             n += 1
         }
         i += 1
@@ -179,33 +381,53 @@ pub fn Found.count(found: Found, table: Fast, field: str) -> u64 {
     n
 }
 
-/// Whether a flag `field` was given.
-pub fn Found.flag(found: Found, table: Fast, field: str) -> bool {
-    found.count(table, field) > 0
+/// Whether `field` is on: the last hit wins, a negation turns it off.
+pub fn Scratch.flag(s: Scratch, table: FastTable, field: str) -> bool {
+    let idx = field_index(table, field)
+    let on = false
+    let i: u64 = 0
+    while i < s.hit_len.to_u64() {
+        if s.hits[i].to_i64() == idx {
+            on = s.texts[i] != FALSE_ARG
+        }
+        i += 1
+    }
+    on
 }
 
 /// The last value for `field`, if any.
-pub fn Found.text(found: Found, table: Fast, field: str) -> Option<str> {
+pub fn Scratch.text(s: Scratch, table: FastTable, argv: Vec<str>, field: str) -> Option<str> {
     let idx = field_index(table, field)
     let out: Option<str> = .None
     let i: u64 = 0
-    while i < found.hits.len() {
-        if found.hits[i].0.to_i64() == idx {
-            out = .Some(found.hits[i].1.clone())
+    while i < s.hit_len.to_u64() {
+        if s.hits[i].to_i64() == idx {
+            out = .Some(hit_text(s, argv, i))
         }
         i += 1
     }
     out
 }
 
-/// Every value for `field`, in order.
-pub fn Found.words(found: Found, table: Fast, field: str) -> Vec<str> {
+/// Every value for `field`, in order, split by the declared delimiter.
+pub fn Scratch.words(s: Scratch, table: FastTable, argv: Vec<str>, field: str) -> Vec<str> {
     let idx = field_index(table, field)
+    let sep = if idx >= 0 { table.flags[idx.to_u64()].delim.clone() } else { "" }
     let out: Vec<str> = []
     let i: u64 = 0
-    while i < found.hits.len() {
-        if found.hits[i].0.to_i64() == idx {
-            out.push(found.hits[i].1.clone())
+    while i < s.hit_len.to_u64() {
+        if s.hits[i].to_i64() == idx {
+            let text = hit_text(s, argv, i)
+            if sep.len() > 0 && text.contains(sep.clone()) {
+                let parts = text.split(sep.clone())
+                let j: u64 = 0
+                while j < parts.len() {
+                    out.push(parts[j].clone())
+                    j += 1
+                }
+            } else {
+                out.push(text)
+            }
         }
         i += 1
     }
@@ -213,8 +435,8 @@ pub fn Found.words(found: Found, table: Fast, field: str) -> Vec<str> {
 }
 
 /// The `u64` value of `field`, or `fallback` when absent or unparseable.
-pub fn Found.uint(found: Found, table: Fast, field: str, fallback: u64) -> u64 {
-    if found.text(table, field) is .Some(text) {
+pub fn Scratch.uint(s: Scratch, table: FastTable, argv: Vec<str>, field: str, fallback: u64) -> u64 {
+    if s.text(table, argv, field) is .Some(text) {
         let v = cli.read_u64(text) catch {
             cli.ValueError { .. } => fallback,
         }
@@ -223,19 +445,44 @@ pub fn Found.uint(found: Found, table: Fast, field: str, fallback: u64) -> u64 {
     fallback
 }
 
-/// Whether a boolean flag `field` is on; a `--no-<flag>` resets it to `fallback`.
-pub fn Found.flag_or(found: Found, table: Fast, field: str, fallback: bool) -> bool {
-    let on = fallback
-    let idx = field_index(table, field)
-    if idx < 0 {
-        return fallback
-    }
+/// The positional rest, in order.
+pub fn Scratch.rest(s: Scratch, argv: Vec<str>) -> Vec<str> {
+    let out: Vec<str> = []
     let i: u64 = 0
-    while i < found.hits.len() {
-        if found.hits[i].0.to_i64() == idx {
-            on = found.hits[i].1 != "false"
+    while i < s.rest_len.to_u64() {
+        out.push(argv[s.rest[i].to_u64()].clone())
+        i += 1
+    }
+    out
+}
+
+/// The chosen subcommand's name, or the root name.
+pub fn Scratch.sub(s: Scratch, table: FastTable) -> str {
+    table.nodes[s.node.to_u64()].name.clone()
+}
+
+/// A relation violation found by `validate`.
+pub struct Violation {
+    pub kind: str,
+    pub field: str,
+    pub other: str,
+}
+
+/// Check the declared `require` / `conflict` relations against the scan.
+pub fn validate(s: Scratch, table: FastTable, ext: Ext) -> Vec<Violation> {
+    let out: Vec<Violation> = []
+    let i: u64 = 0
+    while i < ext.relations.len() {
+        let r = ext.relations[i]
+        let has_a = s.count(table, r.field.clone()) > 0
+        let has_b = s.count(table, r.other.clone()) > 0
+        if r.kind == "require" && has_a && !has_b {
+            out.push(Violation { kind: "require", field: r.field.clone(), other: r.other.clone() })
+        }
+        if r.kind == "conflict" && has_a && has_b {
+            out.push(Violation { kind: "conflict", field: r.field.clone(), other: r.other.clone() })
         }
         i += 1
     }
-    on
+    out
 }

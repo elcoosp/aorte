@@ -1,0 +1,20 @@
+namespace greet
+
+test "generated FromFound decodes greet on the fast path" {
+    let t = aorte.fast_table(cli.describe<Greet>("greet"), ext())
+    let argv: Vec<str> = ["-n", "2", "ana", "bob"]
+    let g = aorte.parse_fast<Greet>(t, argv)?
+    assert g.count == 2
+    assert g.names.len() == 2
+    assert g.names[1] == "bob"
+}
+
+test "the generated glue agrees with aorte.parse" {
+    let t = aorte.fast_table(cli.describe<Greet>("greet"), ext())
+    let argv: Vec<str> = ["bob"]
+    let fast_g = aorte.parse_fast<Greet>(t, argv.clone())?
+    let std_g = aorte.parse<Greet>(ext(), argv)?
+    assert fast_g.count == std_g.count
+    assert fast_g.names.len() == std_g.names.len()
+    assert fast_g.names[0] == std_g.names[0]
+}

@@ -12,8 +12,9 @@ mac-mini-2.home (arm64), blood 0.0.23, release build (`blood build bench.main`),
 | S1 | `cli.matches` (clone + match) | — | 401 ns | — |
 | S1 | `aorte.parse<Ping>` (3-token argv) | ≤ 180 | **532 ns** (~177 ns/token) | open |
 | S1 | `aorte.parse_prepared<Ping>` (spec built once) | ≤ 180 | **470 ns** (12% faster) | open |
-| S1 | `aorte.scan<Ping>` (aorte's own matcher, opt-in) | ≤ 180 | **80 ns** (~27 ns/token) | **met** |
-| S1 | heap allocs, `aorte.scan<Ping>` | 0 | **3** | open (hits + rest + one spill) |
+| S1 | `aorte.scan<Ping>` (own matcher, zero-alloc scratch) | ≤ 180 | **57 ns** (~19 ns/token) | **met** |
+| S1 | heap allocs, `aorte.scan<Ping>` | 0 | **0** (`@budget(0)` green) | **met** |
+| S1 | `aorte.fast_table` build (once per process) | — | 24 µs | — |
 | S7 | `aorte.man_page` (spec → man) | ≤ 2 ms | 2.86 µs | met |
 | S7 | `aorte.man_prepared` (prepared → man) | ≤ 2 ms | **0.67 µs** (4.3× faster) | met |
 
@@ -22,12 +23,18 @@ mac-mini-2.home (arm64), blood 0.0.23, release build (`blood build bench.main`),
 `std.cli` cannot go below ~470 ns because `cli.Spec` is `move`-only and
 `cli.Matches` is sealed. aorte's answer is its own matcher,
 `aorte.fast.blood`: `aorte.fast(spec, ext)` builds a tiny table once (spellings →
-field names), and `aorte.scan(table, argv)` parses into an `aorte.Found` you read
-with `uint`, `flag_or`, `text`, `words`, `count` — **80 ns per 3-token argv**,
-6× faster than `parse_prepared`, 3 heap allocs instead of 10, and its
-accept/reject decisions are differential-tested against std (`aorte.fast_tests`,
-10 argv cases). It is opt-in: the fast path maps argv to values, the caller
-builds the struct; `aorte.parse` stays the drop-in path.
+field names), and `aorte.scan(table, argv, mut scratch)` parses into a caller-owned
+`aorte.Scratch` — hits are `(flag index, argv index)` pairs, so no text is
+copied — and accessors (`uint`, `flag`, `text`, `words`, `rest`, `sub`) read it.
+**57 ns per 3-token argv, zero heap allocations**, 9× faster than `aorte.parse`.
+The table is built once (24 µs) and covers subcommands (with Ext aliases),
+`--no-<flag>` negation, `require`/`conflict` relations and delimiters.
+
+Determinism is checked three ways: a 10-case argv matrix, a 60-case generated
+fuzz corpus (`aorte/draw.blood`) that compares accept/reject and the decoded
+values against `std.cli`, and `@budget(max_heap_allocs: 0)`. `tools/aorte-gen`
+emits the `aorte.FromFound` glue from the struct source, so `aorte.parse_fast<T>`
+is a one-line call.
 
 ## Where the time goes
 

@@ -60,16 +60,19 @@ Measured (release, arm64): `parse_prepared` 470 ns/call vs `parse` 532 ns;
 When that is not enough, aorte has its own matcher:
 
 ```blood
-let table = aorte.fast(aorte.spec_for<Greet>(ext), ext)   // built once
-let found = aorte.scan(table, argv)?                      // 80 ns, 3 allocs
-let count = found.uint(table, "count", 1)
-let tls   = found.flag_or(table, "tls", false)
-let names = found.rest                                    // positionals, in order
+let table = aorte.fast_table(aorte.spec_for<Greet>(ext), ext)  // built once, 24 µs
+let s = aorte.Scratch.new()
+let _ = aorte.scan(table, argv, mut s)?                        // 57 ns, 0 allocs
+let count = s.uint(table, argv, "count", 1)
+let names = s.rest(argv)                                       // positionals
+let cmd   = s.sub(table)                                       // chosen subcommand
 ```
 
-80 ns per 3-token argv — 6× faster than `parse_prepared`, because it skips the
-`cli.Spec` clone and `cli.Matches` that `std.cli` forces on every call. It is
-opt-in: `aorte.parse` remains the drop-in path. See `bench/CLAIMS.md`.
+Then either read the accessors or let `aorte.parse_fast<T>(table, argv)` decode
+your struct through the glue `tools/aorte-gen/gen.py` emits. The scanner covers
+subcommands (with Ext aliases), `--no-<flag>` negation, declared
+`require`/`conflict` relations and delimiters. It is opt-in: `aorte.parse`
+remains the drop-in path. See `bench/CLAIMS.md`.
 
 ## Dogfood
 

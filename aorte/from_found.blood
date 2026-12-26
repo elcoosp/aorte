@@ -1,0 +1,15 @@
+namespace aorte
+
+/// Implement this to decode a `Scratch` into your own command type on the fast
+/// path. `aorte-gen` can emit it for you.
+pub trait FromFound {
+    fn from_found(s: Scratch, table: FastTable, argv: Vec<str>) -> Self from {}
+}
+
+/// Scan `argv` with the fast table and decode it into `T`, with no allocation
+/// of its own beyond what `T` itself owns.
+pub fn parse_fast<T: FromFound>(table: FastTable, argv: Vec<str>) -> T fails { ScanError } {
+    let s = Scratch.new()
+    let _ = scan(table, argv, mut s)?
+    T.from_found(s, table, argv)
+}

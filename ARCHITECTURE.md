@@ -290,6 +290,17 @@ rendering, 12% faster parsing. The remaining parse cost (spec clone + std's
 matcher + decode) is inside `std.cli` and cannot be shortened from outside it —
 see `bench/CLAIMS.md`.
 
+### 6.2c `aorte.fast` — our own matcher, opt-in
+
+`std.cli` cannot get below ~470 ns a parse: `cli.Spec` is `move`-only and
+`cli.Matches` is sealed (§9). `aorte/fast.blood` breaks that ceiling by not
+using `Matches` at all: `aorte.fast(spec, ext)` builds a flat table of
+`{field, long, short, takes_value}`, and `aorte.scan(table, argv)` walks argv
+once into an `aorte.Found { hits: Vec<(u32, str)>, rest: Vec<str>, after_dd }`.
+Accessors: `uint`, `text`, `words`, `count`, `flag`, `flag_or`. 80 ns per
+3-token argv, 3 heap allocs (vs 470 ns / 10 allocs through std). Accept/reject
+parity with `aorte.parse` is differential-tested on a 10-case argv matrix.
+
 ### 6.3 Token classes (documented once)
 
 | Token | Class | Policy (mirrors `cli.scan`) |

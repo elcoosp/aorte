@@ -93,6 +93,26 @@ pub fn main() -> u8 needs { std.sys.Env, std.sys.Stdio } {
     let x1 = std.perf.now_ns()
     out.push("matches_ns=${per_call(x1 - x0, iterations)}")
 
+    let ft = aorte.fast(spec.clone(), ping_ext())
+    let f0 = std.perf.now_ns()
+    let y: u64 = 0
+    while y < iterations {
+        let found = try {
+            aorte.scan(ft, args3.clone())?
+        } catch {
+            aorte.ScanError.UnknownFlag { .. } => aorte.Found { hits: [], rest: [], after_dd: false },
+            aorte.ScanError.MissingValue { .. } => aorte.Found { hits: [], rest: [], after_dd: false },
+        }
+        let count = found.count(ft, "count")
+        let tls = found.flag(ft, "tls")
+        if count == 999 && tls {
+            return 1
+        }
+        y += 1
+    }
+    let f1 = std.perf.now_ns()
+    out.push("fast_scan_ns=${per_call(f1 - f0, iterations)}")
+
     let m0 = std.perf.now_ns()
     let a: u64 = 0
     let total: u64 = 0

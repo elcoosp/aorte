@@ -55,8 +55,21 @@ let man = aorte.man_prepared(cmd)
 ```
 
 Measured (release, arm64): `parse_prepared` 470 ns/call vs `parse` 532 ns;
-`man_prepared` 0.67 µs vs `man_page` 2.86 µs (4.3×). The rest of the cost is
-inside `std.cli` — see `bench/CLAIMS.md` for the breakdown and the ceiling.
+`man_prepared` 0.67 µs vs `man_page` 2.86 µs (4.3×).
+
+When that is not enough, aorte has its own matcher:
+
+```blood
+let table = aorte.fast(aorte.spec_for<Greet>(ext), ext)   // built once
+let found = aorte.scan(table, argv)?                      // 80 ns, 3 allocs
+let count = found.uint(table, "count", 1)
+let tls   = found.flag_or(table, "tls", false)
+let names = found.rest                                    // positionals, in order
+```
+
+80 ns per 3-token argv — 6× faster than `parse_prepared`, because it skips the
+`cli.Spec` clone and `cli.Matches` that `std.cli` forces on every call. It is
+opt-in: `aorte.parse` remains the drop-in path. See `bench/CLAIMS.md`.
 
 ## Dogfood
 

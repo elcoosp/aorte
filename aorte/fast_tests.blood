@@ -1,0 +1,150 @@
+namespace aorte
+
+@derive(cli.Command)
+pub struct FastServe {
+    @cli.Command(short: "p", help: "Listen port")
+    port: u16 = 8080,
+    @cli.Command(long: "tls", help: "Enable TLS")
+    tls: bool = false,
+    @cli.Command(positional: true, help: "Files to serve")
+    files: Vec<str>,
+}
+
+fn fast_serve() -> Fast {
+    fast(cli.describe<FastServe>("serve"), Ext.new("serve"))
+}
+
+test "the fast table maps spellings to fields" {
+    let f = fast_serve()
+    assert f.flags.len() == 2
+    assert f.flags[0].field == "port"
+    assert f.flags[0].long == "--port"
+    assert f.flags[0].short == "-p"
+    assert f.flags[0].takes_value
+    assert f.flags[1].field == "tls"
+    assert !f.flags[1].takes_value
+    assert f.has_rest
+}
+
+test "long option with a separate value" {
+    let f = fast_serve()
+    let argv: Vec<str> = ["--port", "9000", "a.txt"]
+    let found = scan(f.clone(), argv)?
+    assert (found.text(f.clone(), "port") ?? "") == "9000"
+    assert found.rest.len() == 1
+    assert found.rest[0] == "a.txt"
+}
+
+test "long option with an attached value" {
+    let f = fast_serve()
+    let argv: Vec<str> = ["--port=9000"]
+    let found = scan(f.clone(), argv)?
+    assert (found.text(f.clone(), "port") ?? "") == "9000"
+}
+
+test "short cluster and attached value" {
+    let f = fast_serve()
+    let argv: Vec<str> = ["-p9000"]
+    let found = scan(f.clone(), argv)?
+    assert (found.text(f.clone(), "port") ?? "") == "9000"
+    let argv2: Vec<str> = ["--tls", "-p", "80"]
+    let found2 = scan(f.clone(), argv2)?
+    assert found2.flag(f.clone(), "tls")
+    assert (found2.text(f.clone(), "port") ?? "") == "80"
+}
+
+test "double dash sends everything to rest" {
+    let f = fast_serve()
+    let argv: Vec<str> = ["--", "--not-a-flag", "-p"]
+    let found = scan(f.clone(), argv)?
+    assert found.after_dd
+    assert found.rest.len() == 2
+    assert found.count(f.clone(), "port") == 0
+}
+
+test "unknown flags and missing values are refused" {
+    let f = fast_serve()
+    let argv: Vec<str> = ["--nope"]
+    let bad = try {
+        let found = scan(f.clone(), argv)?
+        let _ = found
+        "ok"
+    } catch {
+        ScanError.UnknownFlag { token } => "unknown:${token}",
+        ScanError.MissingValue { flag } => "missing:${flag}",
+    }
+    assert bad == "unknown:--nope"
+    let argv2: Vec<str> = ["--port"]
+    let bad2 = try {
+        let found = scan(f.clone(), argv2)?
+        let _ = found
+        "ok"
+    } catch {
+        ScanError.UnknownFlag { token } => "unknown:${token}",
+        ScanError.MissingValue { flag } => "missing:${flag}",
+    }
+    assert bad2 == "missing:--port"
+}
+
+test "the fast scan agrees with std on accept vs reject" {
+    let f = fast_serve()
+    let ext = Ext.new("serve")
+    let cases: Vec<Vec<str>> = [
+        ["--port", "80"],
+        ["-p", "80"],
+        ["--port=80"],
+        ["-p80"],
+        ["--tls", "file"],
+        ["--nope"],
+        ["--port"],
+        ["--", "--nope"],
+        ["file1", "file2"],
+        ["-tp", "8080"],
+    ]
+    assert cases.len() == 10
+    let i: u64 = 0
+    while i < cases.len() {
+        let argv = cases[i].clone()
+        let fast_ok = try {
+            let found = scan(f.clone(), argv.clone())?
+            let _ = found
+            "ok"
+        } catch {
+            ScanError.UnknownFlag { .. } => "err",
+            ScanError.MissingValue { .. } => "err",
+        }
+        let std_ok = run_case<FastServe>(ext.clone(), argv)
+        let std_class = if std_ok == "ok" { "ok" } else { "err" }
+        assert fast_ok == std_class
+        i += 1
+    }
+}
+
+test "typed accessors read values with fallbacks" {
+    let f = fast_serve()
+    let argv: Vec<str> = ["-p", "9000"]
+    let found = scan(f.clone(), argv)?
+    assert found.uint(f.clone(), "port", 8080) == 9000
+    let empty: Vec<str> = []
+    let found2 = scan(f.clone(), empty)?
+    assert found2.uint(f.clone(), "port", 8080) == 8080
+    assert !found2.flag_or(f.clone(), "tls", false)
+    let argv2: Vec<str> = ["--tls"]
+    let found3 = scan(f.clone(), argv2)?
+    assert found3.flag_or(f, "tls", false)
+}
+
+@budget(max_heap_allocs: 3)
+fn scan_budget(f: Fast, argv: Vec<str>) -> u64 {
+    let found = scan(f.clone(), argv) catch {
+        ScanError.UnknownFlag { .. } => aorte.Found { hits: [], rest: [], after_dd: false },
+        ScanError.MissingValue { .. } => aorte.Found { hits: [], rest: [], after_dd: false },
+    }
+    found.uint(f.clone(), "port", 0) + found.count(f, "tls")
+}
+
+test "fast scan stays within its allocation budget" {
+    let f = fast_serve()
+    let argv: Vec<str> = ["-p", "9000", "--tls"]
+    assert scan_budget(f, argv) == 9001
+}

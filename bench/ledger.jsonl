@@ -11,3 +11,5 @@
 {"scenario": "S1", "metric": "parse_prepared_ns_per_call", "value": 470, "budget": 180, "toolchain": "blood 0.0.23", "date": "2026-12-26", "host": "mac-mini-2.home (arm64)", "note": "50k iters, release build, min of 2 runs"}
 {"scenario": "S7", "metric": "man_page_ns", "value": 2860, "budget": 2000000, "toolchain": "blood 0.0.23", "date": "2026-12-26", "host": "mac-mini-2.home (arm64)", "note": "50k iters, release build, min of 2 runs"}
 {"scenario": "S7", "metric": "man_prepared_ns", "value": 672, "budget": 2000000, "toolchain": "blood 0.0.23", "date": "2026-12-26", "host": "mac-mini-2.home (arm64)", "note": "50k iters, release build, min of 2 runs"}
+{"scenario": "S1", "metric": "fast_scan_ns", "value": 80, "budget": 180, "toolchain": "blood 0.0.23", "date": "2026-12-26", "host": "mac-mini-2.home (arm64)", "note": "aorte.scan on a fast table, 3-token argv; min of 2 runs"}
+{"scenario": "S1", "metric": "fast_scan_heap_allocs", "value": 3, "budget": 180, "toolchain": "blood 0.0.23", "date": "2026-12-26", "host": "mac-mini-2.home (arm64)", "note": "aorte.scan on a fast table, 3-token argv; min of 2 runs"}

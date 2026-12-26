@@ -4,7 +4,7 @@
 updated: 2026-12-26
 toolchain: blood 0.0.23
 phase: R1–R6
-tests: 100 passing (+4 in clot)
+tests: 109 passing (+4 in clot)
 lint: clean (0 warnings)
 ```
 
@@ -59,6 +59,16 @@ lint: clean (0 warnings)
   spec clone 131 ns, `cli.matches` 401 ns, decode ~60 ns — all inside std.cli.
 - Ceiling documented: `cli.Spec` is `move`-only and opaque, `cli.Matches`/`Hit`
   are sealed, so a >4× parse win needs a compiler-side deriver (ADR-0004).
+
+## Fast path (broke the ceiling)
+
+- `aorte/fast.blood`: own scanner `aorte.fast` / `aorte.scan` / `aorte.Found`
+  with typed accessors. Bench: **80 ns** per 3-token argv (vs 470 prepared,
+  530 parse) and **3 heap allocs** (vs 10), pinned by `@budget(3)`.
+- Differential parity with `aorte.parse` on a 10-case argv matrix (flags,
+  `--name=value`, clusters, `--`, unknown, missing value).
+- Reference implementation read at `~/.capy/work/blood-ref/std/cli/*` (matches,
+  parse, hits) to confirm the ceiling is the `move`-only spec + sealed `Matches`.
 
 ## Open
 

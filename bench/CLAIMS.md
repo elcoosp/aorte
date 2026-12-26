@@ -12,8 +12,22 @@ mac-mini-2.home (arm64), blood 0.0.23, release build (`blood build bench.main`),
 | S1 | `cli.matches` (clone + match) | — | 401 ns | — |
 | S1 | `aorte.parse<Ping>` (3-token argv) | ≤ 180 | **532 ns** (~177 ns/token) | open |
 | S1 | `aorte.parse_prepared<Ping>` (spec built once) | ≤ 180 | **470 ns** (12% faster) | open |
+| S1 | `aorte.scan<Ping>` (aorte's own matcher, opt-in) | ≤ 180 | **80 ns** (~27 ns/token) | **met** |
+| S1 | heap allocs, `aorte.scan<Ping>` | 0 | **3** | open (hits + rest + one spill) |
 | S7 | `aorte.man_page` (spec → man) | ≤ 2 ms | 2.86 µs | met |
 | S7 | `aorte.man_prepared` (prepared → man) | ≤ 2 ms | **0.67 µs** (4.3× faster) | met |
+
+## Breaking std's ceiling
+
+`std.cli` cannot go below ~470 ns because `cli.Spec` is `move`-only and
+`cli.Matches` is sealed. aorte's answer is its own matcher,
+`aorte.fast.blood`: `aorte.fast(spec, ext)` builds a tiny table once (spellings →
+field names), and `aorte.scan(table, argv)` parses into an `aorte.Found` you read
+with `uint`, `flag_or`, `text`, `words`, `count` — **80 ns per 3-token argv**,
+6× faster than `parse_prepared`, 3 heap allocs instead of 10, and its
+accept/reject decisions are differential-tested against std (`aorte.fast_tests`,
+10 argv cases). It is opt-in: the fast path maps argv to values, the caller
+builds the struct; `aorte.parse` stays the drop-in path.
 
 ## Where the time goes
 

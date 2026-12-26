@@ -40,12 +40,21 @@ pub fn main() -> u8 needs { std.sys.Env, std.sys.Stdio, std.sys.Fs } {
     if std.sys.Env.var("PORT") is .Some(v) {
         env.push(("PORT", v))
     }
-    let file_text = if std.sys.Fs.exists("serve.toml") {
-        std.sys.Fs.read_text("serve.toml") catch {
-            std.sys.IoError { .. } => "",
+    let file_text = try {
+        if std.sys.Fs.exists("serve.toml")? {
+            std.sys.Fs.read_text("serve.toml")?
+        } else {
+            ""
         }
-    } else {
-        ""
+    } catch {
+        std.sys.IoError { .. } => {
+            std.sys.Stdio.eprintln("serve.toml unreadable; continuing without it")
+            ""
+        },
+        std.Malformed { .. } => {
+            std.sys.Stdio.eprintln("serve.toml is not valid UTF-8; ignoring it")
+            ""
+        },
     }
     let rows = layered(args, env, file_text)
     let lines = aorte.explain_rows(rows)

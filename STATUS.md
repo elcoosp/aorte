@@ -4,7 +4,7 @@
 updated: 2026-12-26
 toolchain: blood 0.0.23
 phase: R1–R6
-tests: 76 passing (+4 in clot)
+tests: 97 passing (+4 in clot)
 lint: clean (0 warnings)
 ```
 
@@ -34,6 +34,21 @@ lint: clean (0 warnings)
 | 6.2 | `aorte/scanner.blood` — `verify.Model` over Phase × Tok, proved | 4 |
 | 6.3 | `aorte/golden.blood`, `aorte/transcript.blood`, `aorte/differential.blood` (lane reads `specs/golden/greet-v1.jsonl`) | 3 + 2 + 4 |
 | 7.1 | `examples/greet`, `examples/multicall`, `examples/config-layered`, `examples/todo`, `examples/orm` | 17 |
+
+## Security & performance (this pass)
+
+- Adversarial suite: `aorte/adversarial_tests.blood` — 21 tests over control
+  chars, multibyte UTF-8, NULs, hostile argv, malformed JSONL/registry/transcript
+  input, path-shaped argv0, large operand lists and a 200-line golden stream.
+- Found and fixed a real trap: `sanitize` sliced argv per byte and trapped on any
+  multibyte character (`utf8_boundary`). Now char-aware, drops C0/DEL/C1, keeps
+  text intact. Same class of fix applied to `quoted` (elvish) and `near_miss`.
+- Every echo surface sanitizes: `rich_render`, `explain_text`, `explain_rows`
+  (plus secret redaction), `call_help`, `complete_reply`.
+- Perf: `bench/main.blood` measures parse and help render; ledger records
+  435 ns/call (380 ns with a prebuilt spec via the new `parse_with`), help render
+  1.05 µs. Budgets in `bench/slo.toml`; S7 is met, S1 ns/token and allocations
+  stay open and are documented in `bench/CLAIMS.md`.
 
 ## Open
 

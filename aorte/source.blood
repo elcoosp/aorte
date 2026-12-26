@@ -88,7 +88,7 @@ pub fn explain_rows(rows: Vec<Resolved>) -> Vec<str> {
     let i: u64 = 0
     while i < rows.len() {
         let r = rows[i]
-        let shown = if r.secret { "[redacted]".clone() } else { sanitize(r.value.clone()) }
+        let shown = if r.secret { "[redacted]" } else { sanitize(r.value.clone()) }
         let mut_line = "${r.field} = ${shown}   <- ${origin_text(r.from.clone())}"
         let j: u64 = 0
         while j < r.shadowed.len() {

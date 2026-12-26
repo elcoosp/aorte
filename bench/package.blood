@@ -1,0 +1,10 @@
+/// aorte's bench harness: parse, help render, completion candidates.
+Package {
+    name: "bench"
+    version: "0.1.0"
+    entry: "bench.main"
+    caps: [.Env, .Stdio, .Fs, .Tty]
+    deps: [
+        Dep { name: "aorte", caps: [.Env, .Fs, .Stdio, .Tty] }
+    ]
+}

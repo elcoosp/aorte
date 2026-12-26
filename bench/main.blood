@@ -1,0 +1,68 @@
+namespace bench
+
+@derive(cli.Command)
+pub struct Ping {
+    @cli.Command(short: "n", help: "How many pings")
+    count: u64 = 1,
+    @cli.Command(long: "tls", help: "Ping over TLS")
+    tls: bool = false,
+}
+
+fn ping_ext() -> aorte.Ext {
+    aorte.Ext.new("ping").about("Ping a host").version("0.1.0").bind_env("count", "ping.count", "PING_COUNT")
+}
+
+fn fmt_ns(total: u64, iters: u64) -> str {
+    if iters == 0 {
+        return "0"
+    }
+    "${total / iters}"
+}
+
+pub fn main() -> u8 needs { std.sys.Env, std.sys.Stdio } {
+    let iterations: u64 = 20000
+    let spec = cli.describe<Ping>("ping")
+
+    let t0 = std.perf.now_ns()
+    let i: u64 = 0
+    while i < iterations {
+        let p = aorte.parse<Ping>(ping_ext(), ["-n", "2", "--tls"]) ?? Ping { count: 0, tls: false }
+        if p.count == 999 {
+            std.sys.Stdio.write_out("unreachable\n") catch {
+                std.sys.IoError { .. } => return 1,
+            }
+        }
+        i += 1
+    }
+    let t1 = std.perf.now_ns()
+
+    let h0 = std.perf.now_ns()
+    let j: u64 = 0
+    let total: u64 = 0
+    let help_spec = spec.clone()
+    while j < iterations {
+        let text = cli.help(help_spec.clone(), cli.ROOT_CMD, cli.HelpLevel.All)
+        total += text.len()
+        j += 1
+    }
+    let h1 = std.perf.now_ns()
+
+    let s0 = std.perf.now_ns()
+    let k: u64 = 0
+    while k < iterations {
+        let p = cli.parse_spec<Ping>(spec.clone(), ["-n", "2", "--tls"]) ?? Ping { count: 0, tls: false }
+        if p.count == 999 {
+            std.sys.Stdio.write_out("unreachable\n") catch {
+                std.sys.IoError { .. } => return 1,
+            }
+        }
+        k += 1
+    }
+    let s1 = std.perf.now_ns()
+
+    let line = "prespec_ns_each=${fmt_ns(s1 - s0, iterations)} iterations=${iterations} parse_total_ns=${t1 - t0} parse_ns_each=${fmt_ns(t1 - t0, iterations)} help_total_ns=${h1 - h0} help_ns_each=${fmt_ns(h1 - h0, iterations)} help_bytes=${total / iterations}\n"
+    std.sys.Stdio.write_out(line) catch {
+        std.sys.IoError { .. } => return 1,
+    }
+    0
+}

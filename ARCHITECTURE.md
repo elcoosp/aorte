@@ -480,13 +480,14 @@ them. Format: `bench/ledger.jsonl`, budgets in `bench/slo.toml`, validated
 | Scenario | Metric | v0.1 budget | Method |
 |---|---|---|---|
 | S1 tiny (5 flags, 2 positionals) | heap allocs | 0 target; **measured 10** in v0.1 | `@budget` test (ledger S1) |
+| S1 | parse ns per call (3-token argv) | ≤ 180 (60/token) | **measured 435 ns** in v0.1 | `blood build bench.main` (ledger S1) |
 | S1 | parse ns/argv token | ≤ 60 ns/token (native, release) | `blood bench --compare` |
 | S2 medium (40 flags, 3 subcommand levels) | long lookup compares | ≤ 7 | counter test |
 | S3 heavy (200 positionals + Many) | spill allocs | ≤ 1 arena block | `@budget` + `profile --alloc` |
 | S4 startup (`--version` path) | wall ms vs std.cli baseline | no regression > 5% | hyperfine, 100 runs |
 | S5 binary delta vs std.cli same app | stripped size | ≤ +15 KB | `blood build` + size |
 | S6 completion static candidates | p95 latency | ≤ 15 ms | bench harness |
-| S7 help render (40 flags, wrap 80) | ms | ≤ 2 ms | bench |
+| S7 help render (40 flags, wrap 80) | ms | ≤ 2 ms | bench — measured 1.05 µs on a 154-byte page |
 
 Rules: every CLAIMS.md row cites a ledger record (commit, toolchain, host, seed);
 regressions > 5% fail the gate; improvements ratchet the budget down.

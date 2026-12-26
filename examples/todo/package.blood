@@ -1,0 +1,9 @@
+Package {
+    name: "todo"
+    version: "0.1.0"
+    entry: "todo.main"
+    caps: [.Env, .Stdio, .Fs, .Tty]
+    deps: [
+        Dep { name: "aorte", caps: [.Env, .Fs, .Stdio, .Tty] },
+    ]
+}

@@ -1,0 +1,17 @@
+namespace aorte
+
+const TRANSCRIPT: str = "# greet\n\n```console\n$ greet -n 2 ana\nhello, ana\nhello, ana\n```\n\nSome prose.\n\n```console\n$ greet bob\nhello, bob\n```\n"
+
+test "parses console blocks" {
+    let cases = transcript_cases(TRANSCRIPT)
+    assert cases.len() == 2
+    assert cases[0].command == "greet -n 2 ana"
+    assert cases[0].expected == "hello, ana\nhello, ana"
+    assert cases[1].command == "greet bob"
+    assert cases[1].expected == "hello, bob"
+}
+
+test "a transcript with no console blocks yields no cases" {
+    let cases = transcript_cases("# just a title\n\ntext\n")
+    assert cases.len() == 0
+}

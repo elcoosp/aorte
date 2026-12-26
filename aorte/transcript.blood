@@ -1,0 +1,49 @@
+namespace aorte
+
+/// One \`$ command\` plus the output lines that follow it in a console fence.
+pub struct TranscriptCase {
+    pub command: str,
+    pub expected: str,
+}
+
+/// Parse trycmd-style \`\`\`console blocks out of a markdown transcript.
+pub fn transcript_cases(text: str) -> Vec<TranscriptCase> {
+    let out: Vec<TranscriptCase> = []
+    let lines = text.lines()
+    let inside = false
+    let command: str = ""
+    let expected: Vec<str> = []
+    let i: u64 = 0
+    while i < lines.len() {
+        let line = lines[i]
+        let t = line.trim()
+        if t == "```console" || t == "```sh" {
+            inside = true
+        } else if t == "```" {
+            if inside && command.len() > 0 {
+                out.push(TranscriptCase {
+                    command: command.clone(),
+                    expected: std.text.join(expected.clone(), "\n").trim().clone(),
+                })
+                command = ""
+                expected.clear()
+            }
+            inside = false
+        } else if inside {
+            if t.starts_with("$ ") {
+                if command.len() > 0 {
+                    out.push(TranscriptCase {
+                        command: command.clone(),
+                        expected: std.text.join(expected.clone(), "\n").trim().clone(),
+                    })
+                    expected.clear()
+                }
+                command = t[2..t.len()].trim().clone()
+            } else if command.len() > 0 {
+                expected.push(t.clone())
+            }
+        }
+        i += 1
+    }
+    out
+}

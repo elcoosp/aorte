@@ -1,0 +1,37 @@
+namespace aorte
+
+@derive(cli.Command)
+pub struct DiffGreet {
+    @cli.Command(short: "n", help: "How many times to greet")
+    count: u64 = 1,
+    @cli.Command(positional: true, help: "Who to greet")
+    names: Vec<str>,
+}
+
+const CORPUS: str = "{\"schema\": \"argv-golden-v1\", \"spec\": \"greet-v1\", \"argv\": [\"-n\", \"2\", \"ana\"], \"expect\": {\"ok\": {\"count\": 2}, \"err\": null}, \"origin\": \"seed\"}\n{\"schema\": \"argv-golden-v1\", \"spec\": \"greet-v1\", \"argv\": [\"ana\", \"bob\"], \"expect\": {\"ok\": {\"count\": 1}, \"err\": null}, \"origin\": \"seed\"}\n{\"schema\": \"argv-golden-v1\", \"spec\": \"greet-v1\", \"argv\": [\"--nope\"], \"expect\": {\"ok\": null, \"err\": {\"kind\": \"UnknownFlag\"}}, \"origin\": \"seed\"}\n"
+
+test "golden corpus matches aorte.parse" {
+    let recs = parse_golden(CORPUS)
+    let bad = check_golden<DiffGreet>(Ext.new("greet"), recs)
+    assert bad.len() == 0
+}
+
+test "a wrong expectation is reported" {
+    let recs: Vec<GoldenRecord> = [GoldenRecord {
+        spec: "greet-v1",
+        argv: ["--nope"],
+        expect_ok: true,
+        err_kind: "",
+        origin: "synthetic",
+    }]
+    let bad = check_golden<DiffGreet>(Ext.new("greet"), recs)
+    assert bad.len() == 1
+    assert bad[0].contains("expected ok, got UnknownFlag")
+}
+
+test "usage outcomes name the variant" {
+    let ext = Ext.new("greet")
+    assert run_case<DiffGreet>(ext.clone(), ["ana"]) == "ok"
+    assert run_case<DiffGreet>(ext.clone(), ["--nope"]) == "UnknownFlag"
+    assert run_case<DiffGreet>(ext, ["-n", "x"]) == "InvalidValue"
+}

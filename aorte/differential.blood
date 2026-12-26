@@ -1,0 +1,58 @@
+namespace aorte
+
+/// The ParseError variant name, as the golden schema spells it.
+pub fn error_kind(err: cli.ParseError) -> str {
+    match err {
+        cli.ParseError.UnknownFlag { .. } => "UnknownFlag",
+        cli.ParseError.UnknownSubcommand { .. } => "UnknownSubcommand",
+        cli.ParseError.UnexpectedArgument { .. } => "UnexpectedArgument",
+        cli.ParseError.UnexpectedValue { .. } => "UnexpectedValue",
+        cli.ParseError.MissingValue { .. } => "MissingValue",
+        cli.ParseError.InvalidValue { .. } => "InvalidValue",
+        cli.ParseError.Duplicate { .. } => "Duplicate",
+        cli.ParseError.MissingRequired { .. } => "MissingRequired",
+        cli.ParseError.MissingSubcommand { .. } => "MissingSubcommand",
+        cli.ParseError.Conflict { .. } => "Conflict",
+        cli.ParseError.MissingDependency { .. } => "MissingDependency",
+        cli.ParseError.Custom { .. } => "Custom",
+    }
+}
+
+/// The outcome class of one usage: "ok" for a successful parse, else the
+/// variant name (or Help / Version / Completion).
+pub fn usage_outcome(u: cli.Usage) -> str {
+    match u.kind {
+        cli.UsageKind.Help { .. } => "Help",
+        cli.UsageKind.Version => "Version",
+        cli.UsageKind.Completion { .. } => "Completion",
+        cli.UsageKind.Error { err } => error_kind(err),
+    }
+}
+
+/// Parse `argv` with aorte and classify the outcome.
+pub fn run_case<T: cli.Command>(ext: Ext, argv: Vec<str>) -> str {
+    try {
+        let v = parse<T>(ext, argv)?
+        let _ = v
+        "ok"
+    } catch {
+        u => usage_outcome(u),
+    }
+}
+
+/// Run every golden record through `aorte.parse<T>`; return one line per
+/// divergence (empty means the corpus matches).
+pub fn check_golden<T: cli.Command>(ext: Ext, records: Vec<GoldenRecord>) -> Vec<str> {
+    let out: Vec<str> = []
+    let i: u64 = 0
+    while i < records.len() {
+        let r = records[i]
+        let got = run_case<T>(ext.clone(), r.argv.clone())
+        let want = if r.expect_ok { "ok" } else { r.err_kind.clone() }
+        if got != want {
+            out.push("${r.spec} (${r.origin}): [${std.text.join(r.argv.clone(), " ")}] expected ${want}, got ${got}")
+        }
+        i += 1
+    }
+    out
+}

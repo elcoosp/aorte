@@ -1,0 +1,77 @@
+namespace config_layered
+
+/// `serve [--port N]`: port from CLI, env PORT, serve.toml, or 8080.
+@derive(cli.Command)
+pub struct Serve {
+    @cli.Command(short: "p", help: "Listen port")
+    port: u16 = 8080,
+    @cli.Command(long: "tls", help: "Enable TLS")
+    tls: bool = false,
+}
+
+/// The aorte metadata: one bind per layered field.
+pub fn ext() -> aorte.Ext {
+    aorte.Ext.new("serve")
+        .about("Serve files over HTTP")
+        .bind_env("port", "serve.port", "PORT")
+        .bind("tls", "serve.tls")
+}
+
+/// Resolve every bound field across Cli > Env > File > Default.
+pub fn layered(args: Vec<str>, env: Vec<(str, str)>, file_text: str) -> Vec<aorte.Resolved> {
+    let cli: Vec<(str, str)> = []
+    let i: u64 = 0
+    while i + 1 < args.len() {
+        if args[i] == "--port" || args[i] == "-p" {
+            cli.push(("port", args[i + 1].clone()))
+        }
+        if args[i] == "--tls" {
+            cli.push(("tls", "true"))
+        }
+        i += 1
+    }
+    let files = aorte.load_file_values(file_text, "serve.toml")
+    aorte.resolve(ext().binds, cli, env, files)
+}
+
+pub fn main() -> u8 needs { std.sys.Env, std.sys.Stdio, std.sys.Fs } {
+    let args = std.os.args()
+    let env: Vec<(str, str)> = []
+    if std.sys.Env.var("PORT") is .Some(v) {
+        env.push(("PORT", v))
+    }
+    let file_text = std.sys.Fs.read_text("serve.toml") catch {
+        _ => "",
+    }
+    let rows = layered(args, env, file_text)
+    let lines = aorte.explain_rows(rows)
+    std.sys.Stdio.write_out("${std.text.join(lines, "\n")}\n") catch {
+        std.sys.IoError { .. } => return 1,
+    }
+    0
+}
+
+test "cli beats env beats file" {
+    let args: Vec<str> = ["--port", "9000"]
+    let env: Vec<(str, str)> = [("PORT", "8000")]
+    let rows = layered(args, env, "serve.port = 7000\n")
+    assert rows[0].value == "9000"
+    assert aorte.origin_text(rows[0].from.clone()) == "cli port"
+    assert rows[0].shadowed.len() == 2
+}
+
+test "env beats file" {
+    let args: Vec<str> = []
+    let env: Vec<(str, str)> = [("PORT", "8000")]
+    let rows = layered(args, env, "serve.port = 7000\n")
+    assert rows[0].value == "8000"
+    assert aorte.origin_text(rows[0].from.clone()) == "env PORT"
+}
+
+test "file fills what nothing else sets" {
+    let args: Vec<str> = []
+    let env: Vec<(str, str)> = []
+    let rows = layered(args, env, "serve.port = 7000\n")
+    assert rows[0].value == "7000"
+    assert aorte.origin_text(rows[0].from.clone()) == "file file:serve.port"
+}

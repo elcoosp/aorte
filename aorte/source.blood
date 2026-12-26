@@ -61,11 +61,11 @@ pub fn resolve(
         if mut_origin is .None {
             if file_hit is .Some(v) {
                 mut_value = v
-                mut_origin = .Some(Origin.File { path: "file".clone(), key: b.key.clone() })
+                mut_origin = .Some(Origin.File { path: "file", key: b.key.clone() })
             }
         } else if file_hit is .Some(v) {
             let _ = v
-            shadowed.push(Origin.File { path: "file".clone(), key: b.key.clone() })
+            shadowed.push(Origin.File { path: "file", key: b.key.clone() })
         }
         if mut_origin is .None {
             mut_origin = .Some(Origin.Default)

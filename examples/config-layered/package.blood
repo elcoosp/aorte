@@ -1,0 +1,9 @@
+Package {
+    name: "config_layered"
+    version: "0.1.0"
+    entry: "config_layered.main"
+    caps: [.Env, .Stdio, .Fs, .Tty]
+    deps: [
+        Dep { name: "aorte", caps: [.Env, .Fs, .Stdio, .Tty] },
+    ]
+}

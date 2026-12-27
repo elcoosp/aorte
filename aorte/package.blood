@@ -4,8 +4,6 @@ Package {
     caps: [.Env, .Stdio, .Tty, .Fs]
     deps: [
         Dep { name: "config", source: .Blood, caps: [.Env, .Fs] },
-    ]
-    test_deps: [
         Dep { name: "verify", source: .Blood },
     ]
 }

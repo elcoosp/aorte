@@ -144,14 +144,14 @@ tool --aorte-as rm file
 
 ## How it works
 
-```
-@derive(cli.Command) ──► cli.Spec ──► cli.help(spec, root, .All)
-                                            │
-                                     aorte.CommandDoc  (options, arguments, subcommands)
-                                            │
-        man · markdown · completion · explain · diagram · diagnostics
-
-cli.Spec ──► aorte.fast_table ──► aorte.scan(table, argv, scratch)  57 ns · 0 allocs
+```mermaid
+flowchart TD
+    A["@derive(cli.Command)"] --> B["cli.Spec"]
+    B --> C["cli.help(spec, root, .All)"]
+    C --> D["aorte.CommandDoc"]
+    D --> E["man · markdown · completion · explain · diagram · diagnostics"]
+    B --> F["aorte.fast_table"]
+    F --> G["aorte.scan(table, argv, scratch)<br/>57 ns · 0 allocs"]
 ```
 
 `aorte.CommandDoc` is parsed from the public help surface because `cli.Arg`'s

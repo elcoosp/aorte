@@ -177,3 +177,8 @@ examples, config binds, aliases, relations, negations, delimiters.
 - [bench/CLAIMS.md](bench/CLAIMS.md) — the numbers and their ledger records
 - [examples/](examples) — greet, todo, multicall, config-layered, orm
 - [docs/launch.md](docs/launch.md) — the pitch and release notes
+
+## License
+
+Dual-licensed under either of [MIT](LICENSE-MIT) or
+[Apache-2.0](LICENSE-APACHE), at your option.

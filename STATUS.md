@@ -104,3 +104,12 @@ lint: clean (0 warnings)
   no second command table, 4 tests, lint clean. The `clot.cli` parser itself was
   left alone: its error strings are a frozen contract in `adversarial_tests.blood`.
   Launch copy is in `docs/launch.md`.
+
+## Fuzzing (coag dogfood)
+
+- `fuzz/` is a workspace member driving five coag targets (completion, man_roff, provenance,
+  config_file, argv) with coag 0.1.0 pinned by tag in `fuzz/package.lock`; `fuzz/ledger/*.jsonl`
+  is the reference run (seed 0xC0A9_0001, 1024 execs, 2 workers) and `blood test -k gate` ratchets
+  against it. Swarm: 8 seeds × 5 targets × 2M execs, 0 failures.
+- The properties found two defects, fixed in 986f5cf: `roff_escape` escaped only the first line's
+  leading dot, and `load_file_values` accepted a keyless `= value` line.

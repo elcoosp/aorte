@@ -36,7 +36,7 @@ fn ratchet<T: coag.campaign.Target>(
 }
 
 /// The CI gate: one short campaign per target, over the same seed every run.
-test "gate: completion candidates, man roff, provenance, config file, argv scanner" {
+test "gate: completion candidates, man roff, provenance, config file, scan vs cli, bytes totality, determinism" {
     provide { std.sys.SystemFs } {
         provide { std.sys.Clock.Live } {
             provide { std.sys.SystemEnv } {
@@ -47,7 +47,9 @@ test "gate: completion candidates, man roff, provenance, config file, argv scann
                     let _ = dbg(gate<ManRoffTarget>(root.clone(), "man_roff")?)
                     let _ = dbg(gate<ProvenanceTarget>(root.clone(), "provenance")?)
                     let _ = dbg(gate<ConfigFileTarget>(root.clone(), "config_file")?)
-                    let _ = dbg(gate<ArgvTarget>(root.clone(), "argv")?)
+                    let _ = dbg(gate<ScanVsCliTarget>(root.clone(), "scan_vs_cli")?)
+                    let _ = dbg(gate<BytesTotalTarget>(root.clone(), "bytes_total")?)
+                    let _ = dbg(gate<DeterminismTarget>(root.clone(), "determinism")?)
                     assert true
                 }
             }
@@ -67,10 +69,83 @@ test "gate: the committed ledger is not regressed" {
                     let _ = dbg(ratchet<ManRoffTarget>(root.clone(), "man_roff")?)
                     let _ = dbg(ratchet<ProvenanceTarget>(root.clone(), "provenance")?)
                     let _ = dbg(ratchet<ConfigFileTarget>(root.clone(), "config_file")?)
-                    let _ = dbg(ratchet<ArgvTarget>(root.clone(), "argv")?)
+                    let _ = dbg(ratchet<ScanVsCliTarget>(root.clone(), "scan_vs_cli")?)
+                    let _ = dbg(ratchet<BytesTotalTarget>(root.clone(), "bytes_total")?)
+                    let _ = dbg(ratchet<DeterminismTarget>(root.clone(), "determinism")?)
                     assert true
                 }
             }
         }
     }
+}
+
+test "scan-vs-cli fixed structured cases agree with std.cli" {
+    let cases: Vec<Vec<str>> = [
+        ["-tv"],
+        ["-tvc", "cfg"],
+        ["-tc9"],
+        ["--no-tls"],
+        ["--tls", "--no-tls"],
+        ["--config", "a", "--config", "b"],
+        ["--config="],
+        ["--config=abc"],
+        ["-"],
+        ["-5"],
+        ["--config", "-7"],
+        ["--", "--tls", "-c", "x"],
+        ["--trace"],
+        ["--trace", "--tls"],
+        ["--verbose", "--tls"],
+        ["--nope"],
+        ["-tvc"],
+    ]
+    let i: u64 = 0
+    while i < cases.len() {
+        let bad = check_scan_arg(cases[i].clone())
+        if bad is .Some(why) {
+            assert "divergence: ${why}" == ""
+        }
+        i += 1u64
+    }
+    assert true
+}
+
+test "scan-vs-cli deep subcommand descent agrees with std.cli" {
+    let cases: Vec<Vec<str>> = [
+        ["group", "sub", "add"],
+        ["--tls", "group", "--verbose", "sub", "add", "--force", "--name", "x"],
+        ["group", "sub", "purge", "--all"],
+        ["group", "sub", "add", "--name"],
+        ["group", "sub", "add", "--name", "a", "--name", "b"],
+    ]
+    let i: u64 = 0
+    while i < cases.len() {
+        let bad = check_tree_arg(cases[i].clone())
+        if bad is .Some(why) {
+            assert "divergence: ${why}" == ""
+        }
+        i += 1u64
+    }
+    assert true
+}
+
+test "bytes totality refuses malformed short and long tokens with a typed ScanError" {
+    let cases: Vec<Vec<str>> = [
+        [std.text.from_utf8_lossy([45u8, 255u8])],
+        [std.text.from_utf8_lossy([45u8, 45u8, 255u8])],
+        ["-é"],
+        ["-☕"],
+        ["-té"],
+        ["--é"],
+        [std.text.from_utf8_lossy([45u8, 0u8])],
+    ]
+    let i: u64 = 0
+    while i < cases.len() {
+        let bad = check_bytes_arg(cases[i].clone())
+        if bad is .Some(why) {
+            assert "not total: ${why}" == ""
+        }
+        i += 1u64
+    }
+    assert true
 }

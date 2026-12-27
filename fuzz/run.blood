@@ -83,8 +83,14 @@ pub fn main() -> u8 needs { std.sys.Env, std.sys.Stdio, std.sys.Fs, std.sys.Cloc
     if target == "all" || target == "config_file" {
         bad += report<ConfigFileTarget>(root.clone(), "config_file", seed, execs, workers)
     }
-    if target == "all" || target == "argv" {
-        bad += report<ArgvTarget>(root.clone(), "argv", seed, execs, workers)
+    if target == "all" || target == "scan_vs_cli" {
+        bad += report<ScanVsCliTarget>(root.clone(), "scan_vs_cli", seed, execs, workers)
+    }
+    if target == "all" || target == "bytes_total" {
+        bad += report<BytesTotalTarget>(root.clone(), "bytes_total", seed, execs, workers)
+    }
+    if target == "all" || target == "determinism" {
+        bad += report<DeterminismTarget>(root.clone(), "determinism", seed, execs, workers)
     }
     if bad > 0u64 { 1u8 } else { 0u8 }
 }

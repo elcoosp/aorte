@@ -1,0 +1,1 @@
+{"schema_version":1,"campaign":"provenance","run":"2026-12-27T20:10:34.195839Z","execs":1024,"exec_per_s":249667,"edges":8,"edge_buckets":4,"milestones":0,"corpus":{"entries":34,"minimised":9,"bytes":4452},"fitness":{"mode":"fast","mean_energy":1.1962616822429906,"explore_ratio":0.7},"verdict":"Sampled","failures":[]}

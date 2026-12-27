@@ -27,6 +27,44 @@ fn fail_id(op: str, kind: str) -> verify.FailureId {
     verify.FailureId.in_suite("aorte-fuzz", op, verify.FailureKind.Custom(kind.clone()))
 }
 
+/// A `u64` bucketed into the 0..=8 classes the edge map records.
+fn class8(n: u64) -> u8 {
+    if n == 0u64 {
+        0u8
+    } else if n == 1u64 {
+        1u8
+    } else if n == 2u64 {
+        2u8
+    } else if n == 3u64 {
+        3u8
+    } else if n == 4u64 {
+        4u8
+    } else if n == 5u64 {
+        5u8
+    } else if n == 6u64 {
+        6u8
+    } else if n == 7u64 {
+        7u8
+    } else {
+        8u8
+    }
+}
+
+/// The three layer bits of one field, as one 0..=7 bucket.
+fn layer_bits(cli_hit: bool, env_hit: bool, file_hit: bool) -> u8 {
+    let n: u64 = 0u64
+    if cli_hit {
+        n += 1u64
+    }
+    if env_hit {
+        n += 2u64
+    }
+    if file_hit {
+        n += 4u64
+    }
+    class8(n)
+}
+
 fn same_words(a: Vec<str>, b: Vec<str>) -> bool {
     if a.len() != b.len() {
         return false
@@ -73,7 +111,7 @@ impl coag.campaign.Target for CompletionTarget {
             let k: u64 = tape.uint_span(0u64, w.len())
             w[0..k].clone()
         } else if roll == 2u64 {
-            "-".clone()
+            "-"
         } else {
             tape.ascii(4u64)
         }
@@ -109,16 +147,21 @@ impl coag.campaign.Target for CompletionTarget {
             }
             j += 1
         }
-        coag.campaign.Coverage.pass()
+        let edges: Vec<coag.corpus.EdgeBucket> = [
+            coag.corpus.EdgeBucket { slot: 1u32, bucket: class8(roll) },
+            coag.corpus.EdgeBucket { slot: 2u32, bucket: class8(got.len()) },
+        ]
+        coag.campaign.Coverage.hit(edges)
     }
 }
 
-/// A shrunken multi-line sentence: the first real line is harmless, the second starts with a dot.
-fn dotted_payload(tail: str, multi: bool) -> str {
+/// A shrunken multi-line sentence: the first real line is harmless, the second starts with a dot
+/// and carries a marker no generated macro uses, so a raw copy is unambiguous.
+fn dotted_payload(marker: str, multi: bool) -> str {
     if multi {
-        "header\n.${tail}"
+        "header\n${marker}"
     } else {
-        ".${tail}"
+        marker.clone()
     }
 }
 
@@ -132,11 +175,12 @@ impl coag.campaign.Target for ManRoffTarget {
     fn run(mut tape: std.Tape, mut ctx: coag.campaign.Ctx) -> coag.campaign.Coverage {
         let multi: bool = tape.bool()
         let tail: str = tape.ascii(8u64)
-        let safe: str = if tail.starts_with(".") || tail.contains("\n") { "tail".clone() } else { tail.clone() }
-        let payload: str = dotted_payload(safe.clone(), multi)
+        let safe: str = if tail.len() == 0u64 || tail.starts_with(".") || tail.contains("\n") { "tail" } else { tail.clone() }
+        let marker: str = ".aorte_probe_${safe}"
+        let payload: str = dotted_payload(marker.clone(), multi)
         let ext: aorte.Ext = aorte.Ext.new("serve").about(payload.clone())
         let page: str = aorte.man_from_doc(serve_doc(), ext)
-        let probe: str = "\n.${safe}"
+        let probe: str = "\n${marker}"
         if page.contains(probe.clone()) {
             return coag.campaign.Coverage.fail(
                 fail_id("man_roff", "raw-request-line"),
@@ -146,7 +190,11 @@ impl coag.campaign.Target for ManRoffTarget {
         if page.len() == 0u64 {
             return coag.campaign.Coverage.fail(fail_id("man_roff", "empty-page"), "man page was empty")
         }
-        coag.campaign.Coverage.pass()
+        let edges: Vec<coag.corpus.EdgeBucket> = [
+            coag.corpus.EdgeBucket { slot: 1u32, bucket: if multi { 1u8 } else { 0u8 } },
+            coag.corpus.EdgeBucket { slot: 2u32, bucket: class8(safe.len()) },
+        ]
+        coag.campaign.Coverage.hit(edges)
     }
 }
 
@@ -254,7 +302,12 @@ impl coag.campaign.Target for ProvenanceTarget {
                 "secret field rendered as '${explained[2]}'",
             )
         }
-        coag.campaign.Coverage.pass()
+        let edges: Vec<coag.corpus.EdgeBucket> = [
+            coag.corpus.EdgeBucket { slot: 1u32, bucket: layer_bits(cli_hit[0], env_hit[0], file_hit[0]) },
+            coag.corpus.EdgeBucket { slot: 2u32, bucket: layer_bits(cli_hit[1], env_hit[1], file_hit[1]) },
+            coag.corpus.EdgeBucket { slot: 3u32, bucket: layer_bits(cli_hit[2], env_hit[2], file_hit[2]) },
+        ]
+        coag.campaign.Coverage.hit(edges)
     }
 }
 
@@ -293,7 +346,10 @@ impl coag.campaign.Target for ConfigFileTarget {
         while k < lines.len() {
             let t = lines[k].trim()
             if t.len() > 0u64 && !t.starts_with("#") && t.contains("=") {
-                want += 1u64
+                let at: u64 = t.find("=") ?? 0u64
+                if t[0..at].trim().len() > 0u64 {
+                    want += 1u64
+                }
             }
             k += 1u64
         }
@@ -327,7 +383,11 @@ impl coag.campaign.Target for ConfigFileTarget {
             }
             j += 1u64
         }
-        coag.campaign.Coverage.pass()
+        let edges: Vec<coag.corpus.EdgeBucket> = [
+            coag.corpus.EdgeBucket { slot: 1u32, bucket: class8(n) },
+            coag.corpus.EdgeBucket { slot: 2u32, bucket: class8(pairs.len()) },
+        ]
+        coag.campaign.Coverage.hit(edges)
     }
 }
 
@@ -353,30 +413,29 @@ impl coag.campaign.Target for ArgvTarget {
                 "'${first}' then '${second}'",
             )
         }
-        coag.campaign.Coverage.pass()
+        let edges: Vec<coag.corpus.EdgeBucket> = [
+            coag.corpus.EdgeBucket { slot: 1u32, bucket: class8(argv.len()) },
+            coag.corpus.EdgeBucket { slot: 2u32, bucket: class8(first.len()) },
+        ]
+        coag.campaign.Coverage.hit(edges)
     }
 }
 
-/// One campaign over `T`, with its corpus and ledger under `root`.
+/// One campaign over `T`: its corpus stays under `.coag/`, its ledger row goes to `ledger`.
 pub fn campaign<T: coag.campaign.Target>(
-    root: str,
+    ledger: str,
     name: str,
     seed: u64,
     execs: u64,
     workers: u64,
 ) -> coag.campaign.Run needs { std.tasks.Tasks, std.sys.Fs, std.sys.Clock, std.sys.Env } fails { coag.campaign.Error } {
     coag.campaign.run<T>(coag.campaign.Options {
-        name: name,
+        name: name.clone(),
         seed: seed,
         workers: workers,
         max_execs: execs,
         stop_on_failure: true,
-        corpus: coag.corpus.Options { dir: "${root}/${name}-corpus", max_entries: 4096u64 },
-        ledger: "${root}/${name}.jsonl",
+        corpus: coag.corpus.Options { dir: ".coag/${name}-corpus", max_entries: 4096u64 },
+        ledger: ledger.clone(),
     })?
-}
-
-/// The CI gate: 1024 execs, two workers, the same seed every run.
-pub fn gate_run<T: coag.campaign.Target>(root: str, name: str, seed: u64) -> coag.campaign.Run needs { std.tasks.Tasks, std.sys.Fs, std.sys.Clock, std.sys.Env } fails { coag.campaign.Error } {
-    campaign<T>(root, name, seed, 1024u64, 2u64)?
 }

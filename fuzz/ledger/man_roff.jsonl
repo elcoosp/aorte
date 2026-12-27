@@ -1,0 +1,1 @@
+{"schema_version":1,"campaign":"man_roff","run":"2026-12-27T20:10:34.190193Z","execs":1024,"exec_per_s":124002,"edges":2,"edge_buckets":2,"milestones":0,"corpus":{"entries":12,"minimised":3,"bytes":1181},"fitness":{"mode":"fast","mean_energy":1.0343434343434343,"explore_ratio":0.7},"verdict":"Sampled","failures":[]}

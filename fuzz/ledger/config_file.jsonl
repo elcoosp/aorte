@@ -1,0 +1,1 @@
+{"schema_version":1,"campaign":"config_file","run":"2026-12-27T20:10:34.19799Z","execs":1024,"exec_per_s":830018,"edges":2,"edge_buckets":2,"milestones":0,"corpus":{"entries":5,"minimised":3,"bytes":1043},"fitness":{"mode":"fast","mean_energy":1.0301810865191148,"explore_ratio":0.7},"verdict":"Sampled","failures":[]}

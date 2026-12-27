@@ -1,0 +1,92 @@
+namespace aorte.fuzz
+
+fn env_u64(name: str, fallback: u64) -> u64 needs { std.sys.Env } {
+    match std.sys.Env.var_non_empty(name) {
+        .Some(v) => std.num.parse_u64(v) ?? fallback,
+        .None => fallback,
+    }
+}
+
+fn env_str(name: str, fallback: str) -> str needs { std.sys.Env } {
+    match std.sys.Env.var_non_empty(name) {
+        .Some(v) => v,
+        .None => fallback.clone(),
+    }
+}
+
+/// Writes one line: 0 when it landed, 1 when stdout refused it.
+fn say(line: str) -> u64 needs { std.sys.Stdio } {
+    std.sys.Stdio.write_out("${line}\n") catch {
+        std.sys.IoError { .. } => return 1u64,
+    }
+    0u64
+}
+
+fn report<T: coag.campaign.Target>(
+    root: str,
+    name: str,
+    seed: u64,
+    execs: u64,
+    workers: u64,
+) -> u64 needs { std.tasks.Tasks, std.sys.Fs, std.sys.Clock, std.sys.Env, std.sys.Stdio } {
+    let run: coag.campaign.Run = try {
+        campaign<T>("${root}/${name}.jsonl", name.clone(), seed, execs, workers)?
+    } catch {
+        coag.campaign.Error.Store { why } => {
+            say("${name} error store: ${why}")
+            return 1u64
+        },
+        coag.campaign.Error.Ledger { why } => {
+            say("${name} error ledger: ${why}")
+            return 1u64
+        },
+        coag.campaign.Error.InvalidOptions { why } => {
+            say("${name} error options: ${why}")
+            return 1u64
+        },
+    }
+    say("${name} execs=${run.stats.execs} exec_s=${run.stats.exec_per_s} edges=${run.stats.novel_edges} failures=${run.failures.len()} verdict=${run.ledger.verdict}")
+    let i: u64 = 0
+    while i < run.failures.len() {
+        let w = run.failures[i]
+        say("  FAIL ${verify.FailureId.text(w.id)} :: ${w.detail} :: ${w.token}")
+        i += 1u64
+    }
+    if run.failures.len() > 0u64 { 1u64 } else { 0u64 }
+}
+
+/// Runs the targets named by `FUZZ_TARGET` (default `all`) at `FUZZ_EXECS` execs per target,
+/// `FUZZ_WORKERS` workers and `FUZZ_SEED`, writing `${FUZZ_ROOT}/<target>.jsonl` per run.
+pub fn main() -> u8 needs { std.sys.Env, std.sys.Stdio, std.sys.Fs, std.sys.Clock } {
+    provide { std.tasks.Tasks = std.tasks.PoolTasks } {
+    let root: str = env_str("FUZZ_ROOT", "fuzz/ledger")
+    let seed: u64 = env_u64("FUZZ_SEED", 0xC0A9_0001u64)
+    let execs: u64 = env_u64("FUZZ_EXECS", 4096u64)
+    let workers: u64 = env_u64("FUZZ_WORKERS", 4u64)
+    let target: str = env_str("FUZZ_TARGET", "all")
+    std.sys.Fs.make_dir_all(root.clone()) catch {
+        std.sys.IoError { .. } => {
+            let _ = say("cannot create ${root}")
+            return 1u8
+        },
+    }
+    let bad: u64 = 0u64
+    if target == "all" || target == "completion" {
+        bad += report<CompletionTarget>(root.clone(), "completion", seed, execs, workers)
+    }
+    if target == "all" || target == "man_roff" {
+        bad += report<ManRoffTarget>(root.clone(), "man_roff", seed, execs, workers)
+    }
+    if target == "all" || target == "provenance" {
+        bad += report<ProvenanceTarget>(root.clone(), "provenance", seed, execs, workers)
+    }
+    if target == "all" || target == "config_file" {
+        bad += report<ConfigFileTarget>(root.clone(), "config_file", seed, execs, workers)
+    }
+    if target == "all" || target == "argv" {
+        bad += report<ArgvTarget>(root.clone(), "argv", seed, execs, workers)
+    }
+    if bad > 0u64 { 1u8 } else { 0u8 }
+}
+}
+

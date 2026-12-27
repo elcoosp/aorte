@@ -169,6 +169,40 @@ examples, config binds, aliases, relations, negations, delimiters.
   is bounded by `std.cli`. No argfiles, by design.
 - **Issues and questions:** [GitHub issues](https://github.com/elcoosp/aorte/issues).
 
+## Fuzzing
+
+`fuzz/` is a workspace member that drives aorte with
+[coag](https://github.com/elcoosp/coag) (`0.1.0`, pinned by tag in
+`fuzz/package.lock`). Five targets, one per property family:
+
+| Target | Family | Property |
+|---|---|---|
+| `completion` | `shells.candidates_for` | candidates are exactly the doc spellings that start with the prefix, sorted and inside the prefix |
+| `man_roff` | `man.man_from_doc` | a dot-leading line in any rendered value cannot reach the page as a raw roff request |
+| `provenance` | `source.resolve`, `source.explain_rows` | the fixed precedence Cli > Env > File > Default, its shadowed layers, and the secret redaction |
+| `config_file` | `source.load_file_values` | the line discipline (blank, comment, keyless) and the key/value shape |
+| `argv` | `argv_for`, `differential.run_case` | a doc-shaped argv never traps the parser and two runs agree |
+
+```bash
+blood test -k gate                  # the CI gate: 1024 execs per target + the ledger ratchet
+blood build aorte.fuzz.main -o ./fuzz-run
+FUZZ_EXECS=2000000 FUZZ_WORKERS=8 FUZZ_SEED=3232301065 ./fuzz-run
+```
+
+`fuzz/ledger/*.jsonl` is the reference run at `FUZZ_SEED=3232301057`, 1024 execs,
+2 workers — the seed and width the gate test uses. The gate test runs the same
+campaign and fails on any `coag.report.ratchet` regression of `edges`,
+`edge_buckets` or `milestones`.
+
+Last run: **8 seeds × 5 targets × 2,000,000 execs (80,000,000 executions), 0
+failures**; the gate itself at 1024 execs per target, 0 failures.
+
+The properties found two defects in aorte, both fixed in
+[986f5cf](https://github.com/elcoosp/aorte/commit/986f5cf): `roff_escape`
+escaped a leading dot on the first line only (a multi-line value could inject a
+roff request line) and no longer rewrites inner dots, and `load_file_values`
+accepted a line with nothing before the `=` as a binding with an empty key.
+
 ## Learn more
 
 - [ARCHITECTURE.md](ARCHITECTURE.md) — ground truth, design, ADRs

@@ -2,7 +2,16 @@ namespace aorte
 
 /// Escape a value for a markdown table cell.
 fn cell(text: str) -> str {
-    text.replace("|", "\\|").replace("\n", " ")
+    text.replace("|", "\\|").replace("\n", " ").replace("`", "\\`")
+}
+
+/// A backtick fence longer than any run inside `text`.
+fn fence(text: str) -> str {
+    let marker = "```"
+    while text.contains(marker) {
+        marker.push("`")
+    }
+    marker
 }
 
 /// A markdown page for the command described by `spec` and `ext`.
@@ -23,13 +32,15 @@ pub fn markdown_from_doc(doc: CommandDoc, move ext: Ext) -> str {
     }
     out.push("## Usage")
     out.push("")
-    out.push("```")
-    if doc.usage.len() > 0 {
-        out.push(doc.usage.clone())
+    let usage = if doc.usage.len() > 0 {
+        doc.usage.clone()
     } else {
-        out.push(ext.name.clone())
+        ext.name.clone()
     }
-    out.push("```")
+    let usage_fence = fence(usage)
+    out.push(usage_fence.clone())
+    out.push(usage)
+    out.push(usage_fence)
     out.push("")
     if about.len() > 0 {
         out.push("## Description")
@@ -45,7 +56,7 @@ pub fn markdown_from_doc(doc: CommandDoc, move ext: Ext) -> str {
         let i: u64 = 0
         while i < doc.options.len() {
             let o = doc.options[i]
-            out.push("| ${cell(flag_column(o.clone()))} | ${cell(o.value.clone())} | ${cell(o.help.clone())} | ${cell(o.default.clone())} | ${cell(o.env.clone())} |")
+            out.push("| ${cell(flag_column(o))} | ${cell(o.value)} | ${cell(o.help)} | ${cell(o.default)} | ${cell(o.env)} |")
             i += 1
         }
         out.push("")
@@ -55,7 +66,7 @@ pub fn markdown_from_doc(doc: CommandDoc, move ext: Ext) -> str {
         out.push("")
         let j: u64 = 0
         while j < doc.arguments.len() {
-            out.push("- \\`${doc.arguments[j].value}\\` — ${cell(doc.arguments[j].help.clone())}")
+            out.push("- \\`${cell(doc.arguments[j].value.clone())}\\` — ${cell(doc.arguments[j].help.clone())}")
             j += 1
         }
         out.push("")
@@ -65,12 +76,12 @@ pub fn markdown_from_doc(doc: CommandDoc, move ext: Ext) -> str {
         out.push("")
         let k: u64 = 0
         while k < doc.commands.len() {
-            out.push("- \\`${doc.commands[k].value}\\` — ${cell(doc.commands[k].help.clone())}")
+            out.push("- \\`${cell(doc.commands[k].value.clone())}\\` — ${cell(doc.commands[k].help.clone())}")
             k += 1
         }
         out.push("")
     }
-    let envs = env_vars(doc.clone(), ext.clone())
+    let envs = env_vars(doc, ext)
     if envs.len() > 0 {
         out.push("## Environment")
         out.push("")
@@ -78,7 +89,7 @@ pub fn markdown_from_doc(doc: CommandDoc, move ext: Ext) -> str {
         out.push("|---|---|")
         let m: u64 = 0
         while m < envs.len() {
-            out.push("| \\`${envs[m].0}\\` | ${cell(envs[m].1.clone())} |")
+            out.push("| \\`${cell(envs[m].0.clone())}\\` | ${cell(envs[m].1.clone())} |")
             m += 1
         }
         out.push("")
@@ -101,14 +112,16 @@ pub fn markdown_from_doc(doc: CommandDoc, move ext: Ext) -> str {
                 out.push("### ${ex.title}")
                 out.push("")
             }
-            out.push("```sh")
+            let cmd_fence = fence(ex.command)
+            out.push("${cmd_fence}sh")
             out.push(ex.command.clone())
-            out.push("```")
+            out.push(cmd_fence)
             if ex.output.len() > 0 {
                 out.push("")
-                out.push("```")
+                let out_fence = fence(ex.output)
+                out.push(out_fence.clone())
                 out.push(ex.output.clone())
-                out.push("```")
+                out.push(out_fence)
             }
             out.push("")
             n += 1

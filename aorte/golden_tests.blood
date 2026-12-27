@@ -30,3 +30,33 @@ test "encode round-trips a record" {
     assert again[0].expect_ok
     assert again[0].spec == "greet-v1"
 }
+
+test "encode quotes hostile strings and round-trips" {
+    let rec: GoldenRecord = GoldenRecord {
+        spec: "s\"p\\ec",
+        argv: ["a\"b", "c\\d", "line\nbreak", "tab\there", "café"],
+        expect_ok: false,
+        err_kind: "Bad\"Kind",
+        origin: "orig\nline",
+    }
+    let line = encode_golden(rec)
+    let again = parse_golden("${line}\n")
+    assert again.len() == 1
+    assert again[0].spec == rec.spec
+    assert again[0].argv.len() == rec.argv.len()
+    assert again[0].argv[0] == "a\"b"
+    assert again[0].argv[1] == "c\\d"
+    assert again[0].argv[2] == "line\nbreak"
+    assert again[0].argv[3] == "tab\there"
+    assert again[0].argv[4] == "café"
+    assert !again[0].expect_ok
+    assert again[0].err_kind == "Bad\"Kind"
+    assert again[0].origin == "orig\nline"
+}
+
+test "malformed lines are counted not silently dropped" {
+    let text = "\nnot json\n${SAMPLE}{\"spec\": 3}\n"
+    let report = parse_golden_counted(text)
+    assert report.records.len() == 2
+    assert report.malformed == 2
+}

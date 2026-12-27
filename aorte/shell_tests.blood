@@ -72,3 +72,33 @@ test "unknown shell is empty" {
     let spec = cli.describe<Serve>("serve")
     assert shell_script(spec, Ext.new("serve"), "tcsh") == ""
 }
+
+@derive(cli.Command, Copy)
+pub struct Sharp {
+    @cli.Command(long: "sharp", help: "C# compiler")
+    sharp: bool = false,
+}
+
+test "powershell escapes a quote in the command name" {
+    let spec = cli.describe<Sharp>("sharp")
+    let s = shell_script(spec, Ext.new("a'b"), "powershell")
+    assert s.contains("-CommandName 'a''b'")
+}
+
+test "elvish escapes a hostile command name" {
+    let spec = cli.describe<Sharp>("sharp")
+    let s = shell_script(spec, Ext.new("a]b"), "elvish")
+    assert s.contains("arg-completer['a]b']")
+}
+
+test "nushell escapes a quote in the extern name" {
+    let spec = cli.describe<Sharp>("sharp")
+    let s = shell_script(spec, Ext.new("a\"b"), "nushell")
+    assert s.contains("export extern \"a\\\"b\"")
+}
+
+test "nushell keeps the hash in help text" {
+    let spec = cli.describe<Sharp>("sharp")
+    let s = shell_script(spec, Ext.new("sharp"), "nushell")
+    assert s.contains("# C# compiler")
+}

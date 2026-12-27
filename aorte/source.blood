@@ -124,9 +124,11 @@ pub fn load_file_values(text: str, label: str) -> Vec<(str, str)> {
                 NotFound { .. } => 0
             }
             let key = t[0..at].trim().clone()
-            let value = t[at + 1..t.len()].trim().replace("\"", "")
-            let _ = label
-            out.push((key, value))
+            if key.len() > 0 {
+                let value = t[at + 1..t.len()].trim().replace("\"", "")
+                let _ = label
+                out.push((key, value))
+            }
         }
         i += 1
     }

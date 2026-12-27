@@ -44,10 +44,16 @@ fn parse_record(line: str) -> Option<GoldenRecord> {
     }
 }
 
-/// Parse a JSONL stream of \`argv-golden-v1\` records, skipping blank lines and
-/// any line that does not decode.
-pub fn parse_golden(text: str) -> Vec<GoldenRecord> {
+/// The decoded records plus the count of non-blank lines that did not decode.
+pub struct GoldenReport {
+    pub records: Vec<GoldenRecord>,
+    pub malformed: u64,
+}
+
+/// Parse a JSONL stream, counting malformed lines instead of dropping them silently.
+pub fn parse_golden_counted(text: str) -> GoldenReport {
     let out: Vec<GoldenRecord> = []
+    let malformed: u64 = 0
     let lines = text.lines()
     let i: u64 = 0
     while i < lines.len() {
@@ -55,11 +61,19 @@ pub fn parse_golden(text: str) -> Vec<GoldenRecord> {
         if t.len() > 0 {
             if parse_record(t) is .Some(rec) {
                 out.push(rec)
+            } else {
+                malformed += 1
             }
         }
         i += 1
     }
-    out
+    GoldenReport { records: out, malformed: malformed }
+}
+
+/// Parse a JSONL stream of \`argv-golden-v1\` records, skipping blank lines and
+/// any line that does not decode.
+pub fn parse_golden(text: str) -> Vec<GoldenRecord> {
+    parse_golden_counted(text).records
 }
 
 /// Encode one record back to a single JSON line.
@@ -70,13 +84,13 @@ pub fn encode_golden(r: GoldenRecord) -> str {
         if i > 0 {
             argv.push(", ")
         }
-        argv.push("\"${r.argv[i]}\"")
+        argv.push(std.json.encode(r.argv[i]))
         i += 1
     }
     let expect = if r.expect_ok {
         "{\"ok\": {}, \"err\": null}"
     } else {
-        "{\"ok\": null, \"err\": {\"kind\": \"${r.err_kind}\"}}"
+        "{\"ok\": null, \"err\": {\"kind\": ${std.json.encode(r.err_kind)}}}"
     }
-    "{\"schema\": \"argv-golden-v1\", \"spec\": \"${r.spec}\", \"argv\": [${argv}], \"expect\": ${expect}, \"origin\": \"${r.origin}\"}"
+    "{\"schema\": \"argv-golden-v1\", \"spec\": ${std.json.encode(r.spec)}, \"argv\": [${argv}], \"expect\": ${expect}, \"origin\": ${std.json.encode(r.origin)}}"
 }

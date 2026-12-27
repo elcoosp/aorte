@@ -113,3 +113,24 @@ lint: clean (0 warnings)
   against it. Swarm: 8 seeds × 5 targets × 2M execs, 0 failures.
 - The properties found two defects, fixed in 986f5cf: `roff_escape` escaped only the first line's
   leading dot, and `load_file_values` accepted a keyless `= value` line.
+
+## Audit wave R8 (swarm)
+
+- S1: `scan` sliced a multibyte short cluster by byte and trapped; now refuses any non-ASCII byte in a
+  short cluster with `ScanError.UnknownFlag` before slicing (932d783, repro tests in adversarial_tests).
+- S2: `FastTable` carries policy bits (required, arity, last_wins, positionals, requires_subcommand,
+  relations); `scan` enforces them, `parse_fast` auto-validates relations, `aorte/parity_tests.blood`
+  compares accepts, values and error kinds with std.cli (fe6a02a).
+- S3/S6: `roff_escape` guards a leading `'` too and every interpolated roff field is escaped; shell
+  script names escaped; nushell stops mutating help text; markdown backticks/fences; golden JSON via
+  `std.json.encode` with a malformed-line count (d22c8b1).
+- S8b/c/d/e: `provenance_note` matches the option's bind; `--aorte-suggest` stops at `--` and is
+  gated on `ext.explain`; `rich_render` carets are unicode-aware on sanitized text; `sanitize` drops
+  bidi and zero-width; `multicall` `base_name` handles `\` and trailing separators and
+  `resolve_call_args` strips consumed tokens (e25e717).
+- S5: coag targets `scan_vs_cli`, `bytes_total`, `determinism` replace the std-only argv target
+  (1f5524d); the gate runs one worker so the ratchet baseline is stable.
+- `verify` is a real dependency so an external consumer can build aorte; verified from an empty
+  directory at a413e0e (pkg lock -> check -> test).
+- Open from the audit: S4 (Redacted), S7 (real TOML + file path provenance), D1 run_layered, D2-D8,
+  P1-P7, S8a/h/i.

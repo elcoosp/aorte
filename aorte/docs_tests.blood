@@ -82,3 +82,24 @@ test "env_vars collects option env names and binds" {
     assert envs[0].0 == "PORT"
     assert envs[1].0 == "SERVE_PORT"
 }
+
+test "man page escapes a dot at the start of every line of a value" {
+    let spec = cli.describe<ServeDoc>("serve")
+    let page = man_page(spec, Ext.new("serve").about("first line\n.SH INJECTED"))
+    assert !page.contains("\n.SH INJECTED")
+    assert page.contains("first line\n\\&.SH INJECTED")
+}
+
+test "man page escapes only the leading dot" {
+    let spec = cli.describe<ServeDoc>("serve")
+    let page = man_page(spec, Ext.new("serve").about(".SH NAME"))
+    assert page.contains("\\&.SH NAME")
+    assert !page.contains(".S\\&.H")
+}
+
+test "config lines without a key are skipped" {
+    let pairs = load_file_values("= value\nport = 8080\n# c\n\n", "app.conf")
+    assert pairs.len() == 1u64
+    assert pairs[0].0 == "port"
+    assert pairs[0].1 == "8080"
+}

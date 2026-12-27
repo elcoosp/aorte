@@ -113,6 +113,31 @@ let g   = aorte.parse_prepared<Greet>(cmd, argv)?
 let man = aorte.man_prepared(cmd)
 ```
 
+**Subcommands on one enum, one entry point**
+
+```blood
+@derive(cli.Command)
+pub enum Cmd {
+    Check { format: str = "tty", out: str = "" },
+    Extract { locale: str = "en" },
+    Doctor,
+}
+
+pub fn main() -> u8 needs { std.sys.Env, std.sys.Stdio } {
+    aorte.run<Cmd>(ext()) { c => match c {
+        Cmd.Check { format, out } => check(format, out),
+        Cmd.Extract { locale } => extract(locale),
+        Cmd.Doctor => doctor(),
+    } }
+}
+```
+
+`aorte.run` reads the process args, dispatches the subcommand, answers `--help` and
+`--version`, and exits `2` on a usage refusal — the body's `u8` is the exit code.
+Annotate a variant field with `@cli.Command(short: "o", long: "out", help: "…")` to pick
+its spelling. For a per-subcommand `Ext`, build one in the match arm and take its help
+surface from `aorte.parse_help(cli.help(aorte.spec_for<Cmd>(ext), cli.ROOT_CMD, cli.HelpLevel.All), "tool")`.
+
 **Config layers with provenance**
 
 ```blood

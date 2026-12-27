@@ -161,9 +161,9 @@ examples, config binds, aliases, relations, negations, delimiters.
 
 ## Status
 
-- **Maturity:** v0.1.0, pre-alpha, pinned to Blood 0.0.23. `std.cli` is the
+- **Maturity:** v0.1.0, pre-alpha, pinned to Blood 0.0.25. `std.cli` is the
   semantic reference; the differential lane is the referee.
-- **Platforms:** macOS 15+ arm64 and Linux (whatever Blood 0.0.23 builds on).
+- **Platforms:** macOS 15+ arm64 and Linux (whatever Blood 0.0.25 builds on).
 - **Known limits:** the zero-alloc fast path covers flat commands and
   subcommands — no env fallback, `arity > 1`, or grouped options; `aorte.parse`
   is bounded by `std.cli`. No argfiles, by design.

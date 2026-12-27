@@ -92,7 +92,7 @@ initializers. **aorte reuses all of it.**
 
 ---
 
-## 2. Ground truth (verified 2026-12-26 against installed blood 0.0.23)
+## 2. Ground truth (verified 2026-12-26 on blood 0.0.23, re-verified on 0.0.25 2026-12-27)
 
 ### 2.1 Facts verified by spike (code run, not read)
 
@@ -119,7 +119,7 @@ initializers. **aorte reuses all of it.**
 | `Map`/`Set` unseeded | No hash maps on argv |
 | `main() -> u8` is the exit status; `blood test` exits 2 on zero matches | Exit-code convention §7.7 |
 | `blood bench --compare`, `blood profile --alloc` | Native perf tooling |
-| Toolchain pinning: `blood toolchain use 0.0.23`, `--frozen` | ADR-0013 |
+| Toolchain pinning: `blood toolchain use 0.0.25`, `--frozen` | ADR-0013 |
 
 ### 2.3 Feasibility questions (resolved)
 
@@ -637,7 +637,7 @@ dispatch, `--aorte-as` override.
   emitted from the same spec; sanitization mandatory.
 - **0011 — AOR-xxxx registry, append-only.** Codes never reused.
 - **0012 — Abbreviations OFF by default.** GNU interspersed default.
-- **0013 — Pre-alpha pinning.** Toolchain 0.0.23 pinned; `--frozen` CI; upgrades
+- **0013 — Pre-alpha pinning.** Toolchain 0.0.25 pinned; `--frozen` CI; upgrades
   via `blood rewrite --to` + `api-diff.txt`.
 - **0014 — Golden vectors cross languages, code never.**
 - **0015 — Upstream-first.** std bugs → PRs with vectors; never patch std locally.
@@ -706,7 +706,7 @@ fixtures loaded into MemFs; `provenance` is optional.
 
 ```sh
 export PATH="$HOME/.blood/bin:$PATH"
-blood --version                      # 0.0.23
+blood --version                      # 0.0.25
 blood check && blood lint && blood test
 blood build aorte.examples.greet.main -o ./greet
 ```

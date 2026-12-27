@@ -7,7 +7,7 @@ machine-readable ratchet; this file is the human view.
 doc-id: aorte-roadmap
 version: 0.2.0
 date: 2026-12-26
-toolchain: blood 0.0.23
+toolchain: blood 0.0.25
 ```
 
 Session slicing rule: each agent session takes 1–3 contiguous WIs. Recon is
@@ -21,7 +21,7 @@ and `STATUS.md` in the same commit. Finish gate once at the end:
 
 | WI | Title | Exit evidence |
 |---|---|---|
-| 0.1 | Repo bootstrap: `package.blood`, workspace, `blood-lint.json`, toolchain pin 0.0.23 | `blood check` green |
+| 0.1 | Repo bootstrap: `package.blood`, workspace, `blood-lint.json`, toolchain pin 0.0.25 | `blood check` green |
 | 0.2 | Feasibility spikes (done in recon): const tables, `@derive(Copy)`+`str`, external deriver, `cli.help` shape | ADR-0004 / ADR-0009 recorded |
 | 0.3 | `argv-golden-v1` schema + registry seed + bench skeleton | schema file present; registry parses as TOML |
 

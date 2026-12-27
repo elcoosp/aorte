@@ -8,7 +8,7 @@ fn gate<T: coag.campaign.Target>(
     root: str,
     name: str,
 ) -> str needs { std.tasks.Tasks, std.sys.Fs, std.sys.Clock, std.sys.Env } fails { coag.campaign.Error } {
-    let run: coag.campaign.Run = campaign<T>("${root}/${name}.jsonl", name.clone(), GATE_SEED, 1024u64, 2u64)?
+    let run: coag.campaign.Run = campaign<T>("${root}/${name}.jsonl", "${root}-${name}-corpus", name.clone(), GATE_SEED, 1024u64, 1u64)?
     if run.failures.len() > 0u64 {
         let w = run.failures[0]
         let _ = dbg("WITNESS ${name}: ${w.detail} :: ${w.token}")
@@ -23,7 +23,7 @@ fn ratchet<T: coag.campaign.Target>(
     root: str,
     name: str,
 ) -> str needs { std.tasks.Tasks, std.sys.Fs, std.sys.Clock, std.sys.Env } fails { coag.campaign.Error, std.Malformed, std.json.Bad, std.sys.IoError, coag.report.Error } {
-    let _: coag.campaign.Run = campaign<T>("${root}/${name}.jsonl", name.clone(), GATE_SEED, 1024u64, 2u64)?
+    let _: coag.campaign.Run = campaign<T>("${root}/${name}.jsonl", "${root}-${name}-corpus", name.clone(), GATE_SEED, 1024u64, 1u64)?
     let verdict: coag.report.Verdict = coag.report.ratchet("fuzz/ledger/${name}.jsonl", "${root}/${name}.jsonl")?
     match verdict {
         coag.report.Verdict.Pass => "ratchet ${name} pass",

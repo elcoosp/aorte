@@ -260,6 +260,12 @@ fn scan_error_kind(argv: Vec<str>, table: aorte.FastTable) -> str {
         aorte.ScanError.MissingValue { .. } => "MissingValue",
         aorte.ScanError.Duplicate { .. } => "Duplicate",
         aorte.ScanError.Overflow { .. } => "Overflow",
+        aorte.ScanError.UnexpectedArgument { .. } => "UnexpectedArgument",
+        aorte.ScanError.UnknownSubcommand { .. } => "UnknownSubcommand",
+        aorte.ScanError.MissingRequired { .. } => "MissingRequired",
+        aorte.ScanError.MissingSubcommand { .. } => "MissingSubcommand",
+        aorte.ScanError.MissingDependency { .. } => "MissingDependency",
+        aorte.ScanError.Conflict { .. } => "Conflict",
     }
 }
 
@@ -282,6 +288,12 @@ fn scan_verdict(ext: aorte.Ext, table: aorte.FastTable, argv: Vec<str>) -> str {
         aorte.ScanError.MissingValue { .. } => "MissingValue",
         aorte.ScanError.Duplicate { .. } => "Duplicate",
         aorte.ScanError.Overflow { .. } => "Overflow",
+        aorte.ScanError.UnexpectedArgument { .. } => "UnexpectedArgument",
+        aorte.ScanError.UnknownSubcommand { .. } => "UnknownSubcommand",
+        aorte.ScanError.MissingRequired { .. } => "MissingRequired",
+        aorte.ScanError.MissingSubcommand { .. } => "MissingSubcommand",
+        aorte.ScanError.MissingDependency { .. } => "MissingDependency",
+        aorte.ScanError.Conflict { .. } => "Conflict",
     }
 }
 
@@ -313,6 +325,12 @@ pub fn check_scan_arg(argv: Vec<str>) -> Option<str> {
         aorte.ScanError.MissingValue { .. } => return .Some("argv [${std.text.join(argv, "|")}]: second scan failed"),
         aorte.ScanError.Duplicate { .. } => return .Some("argv [${std.text.join(argv, "|")}]: second scan failed"),
         aorte.ScanError.Overflow { .. } => return .Some("argv [${std.text.join(argv, "|")}]: second scan failed"),
+        aorte.ScanError.UnexpectedArgument { .. } => return .Some("argv [${std.text.join(argv, "|")}]: second scan failed"),
+        aorte.ScanError.UnknownSubcommand { .. } => return .Some("argv [${std.text.join(argv, "|")}]: second scan failed"),
+        aorte.ScanError.MissingRequired { .. } => return .Some("argv [${std.text.join(argv, "|")}]: second scan failed"),
+        aorte.ScanError.MissingSubcommand { .. } => return .Some("argv [${std.text.join(argv, "|")}]: second scan failed"),
+        aorte.ScanError.MissingDependency { .. } => return .Some("argv [${std.text.join(argv, "|")}]: second scan failed"),
+        aorte.ScanError.Conflict { .. } => return .Some("argv [${std.text.join(argv, "|")}]: second scan failed"),
     }
     let cfg: str = s.text(table, argv.clone(), "config") ?? ""
     let got: str = "tls=${s.flag(table, "tls")} verbose=${s.flag(table, "verbose")} trace=${s.flag(table, "trace")} config='${cfg}' files=${show_words(s.rest(argv.clone()))}"
@@ -376,6 +394,12 @@ pub fn check_tree_arg(argv: Vec<str>) -> Option<str> {
         aorte.ScanError.MissingValue { .. } => return .Some("tree argv [${std.text.join(argv, "|")}]: second scan failed"),
         aorte.ScanError.Duplicate { .. } => return .Some("tree argv [${std.text.join(argv, "|")}]: second scan failed"),
         aorte.ScanError.Overflow { .. } => return .Some("tree argv [${std.text.join(argv, "|")}]: second scan failed"),
+        aorte.ScanError.UnexpectedArgument { .. } => return .Some("tree argv [${std.text.join(argv, "|")}]: second scan failed"),
+        aorte.ScanError.UnknownSubcommand { .. } => return .Some("tree argv [${std.text.join(argv, "|")}]: second scan failed"),
+        aorte.ScanError.MissingRequired { .. } => return .Some("tree argv [${std.text.join(argv, "|")}]: second scan failed"),
+        aorte.ScanError.MissingSubcommand { .. } => return .Some("tree argv [${std.text.join(argv, "|")}]: second scan failed"),
+        aorte.ScanError.MissingDependency { .. } => return .Some("tree argv [${std.text.join(argv, "|")}]: second scan failed"),
+        aorte.ScanError.Conflict { .. } => return .Some("tree argv [${std.text.join(argv, "|")}]: second scan failed"),
     }
     let got: str = tree_scan_facts(s, table, argv.clone())
     let want: str = tree_facts(t)
@@ -474,6 +498,12 @@ pub fn check_bytes_arg(argv: Vec<str>) -> Option<str> {
         aorte.ScanError.MissingValue { .. } => "MissingValue",
         aorte.ScanError.Duplicate { .. } => "Duplicate",
         aorte.ScanError.Overflow { .. } => "Overflow",
+        aorte.ScanError.UnexpectedArgument { .. } => "UnexpectedArgument",
+        aorte.ScanError.UnknownSubcommand { .. } => "UnknownSubcommand",
+        aorte.ScanError.MissingRequired { .. } => "MissingRequired",
+        aorte.ScanError.MissingSubcommand { .. } => "MissingSubcommand",
+        aorte.ScanError.MissingDependency { .. } => "MissingDependency",
+        aorte.ScanError.Conflict { .. } => "Conflict",
     }
     if scanned == "ok" || parsed == "ok" {
         return .Some("raw argv [${std.text.join(argv, "|")}]: scan=${scanned} parse_fast=${parsed}")
@@ -938,6 +968,7 @@ impl coag.campaign.Target for DeterminismTarget {
 /// One campaign over `T`: its corpus stays under `.coag/`, its ledger row goes to `ledger`.
 pub fn campaign<T: coag.campaign.Target>(
     ledger: str,
+    corpus_dir: str,
     name: str,
     seed: u64,
     execs: u64,
@@ -949,7 +980,7 @@ pub fn campaign<T: coag.campaign.Target>(
         workers: workers,
         max_execs: execs,
         stop_on_failure: true,
-        corpus: coag.corpus.Options { dir: ".coag/${name}-corpus", max_entries: 4096u64 },
+        corpus: coag.corpus.Options { dir: corpus_dir.clone(), max_entries: 4096u64 },
         ledger: ledger.clone(),
     })?
 }

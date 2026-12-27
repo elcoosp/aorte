@@ -30,7 +30,7 @@ fn report<T: coag.campaign.Target>(
     workers: u64,
 ) -> u64 needs { std.tasks.Tasks, std.sys.Fs, std.sys.Clock, std.sys.Env, std.sys.Stdio } {
     let run: coag.campaign.Run = try {
-        campaign<T>("${root}/${name}.jsonl", name.clone(), seed, execs, workers)?
+        campaign<T>("${root}/${name}.jsonl", ".coag/${name}-corpus", name.clone(), seed, execs, workers)?
     } catch {
         coag.campaign.Error.Store { why } => {
             say("${name} error store: ${why}")

@@ -26,7 +26,7 @@ mac-mini-2.home (arm64), blood 0.0.25 (was also measured on 0.0.23), release bui
 field names), and `aorte.scan(table, argv, mut scratch)` parses into a caller-owned
 `aorte.Scratch` — hits are `(flag index, argv index)` pairs, so no text is
 copied — and accessors (`uint`, `flag`, `text`, `words`, `rest`, `sub`) read it.
-**57 ns per 3-token argv, zero heap allocations**, 9× faster than `aorte.parse`.
+**45 ns per 3-token argv, zero heap allocations**, 14× faster than `aorte.parse` (654 ns).
 The table is built once (24 µs) and covers subcommands (with Ext aliases),
 `--no-<flag>` negation, `require`/`conflict` relations and delimiters.
 

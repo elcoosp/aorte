@@ -151,7 +151,7 @@ flowchart TD
     C --> D["aorte.CommandDoc"]
     D --> E["man · markdown · completion · explain · diagram · diagnostics"]
     B --> F["aorte.fast_table"]
-    F --> G["aorte.scan(table, argv, scratch)<br/>57 ns · 0 allocs"]
+    F --> G["aorte.scan(table, argv, scratch)<br/>45 ns · 0 allocs"]
 ```
 
 `aorte.CommandDoc` is parsed from the public help surface because `cli.Arg`'s

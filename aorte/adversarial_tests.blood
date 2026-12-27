@@ -170,3 +170,37 @@ test "a long operand list does not trap the parser" {
     let outcome = run_case<AdvServe>(Ext.new("serve"), many)
     assert outcome.len() > 0
 }
+
+test "scan refuses a multibyte short cluster instead of trapping" {
+    let table = fast_table(adv_spec(), Ext.new("serve"))
+    let s = Scratch.new()
+    let out = try {
+        let _ = scan(table, ["-é"], mut s)?
+        "ok"
+    } catch {
+        ScanError.UnknownFlag { .. } => "refused",
+        _ => ?,
+    }
+    assert out == "refused"
+}
+
+test "scan refuses an emoji short cluster" {
+    let table = fast_table(adv_spec(), Ext.new("serve"))
+    let s = Scratch.new()
+    let out = try {
+        let _ = scan(table, ["-☕"], mut s)?
+        "ok"
+    } catch {
+        ScanError.UnknownFlag { .. } => "refused",
+        _ => ?,
+    }
+    assert out == "refused"
+}
+
+test "scan keeps an ASCII short with its value after the multibyte guard" {
+    let table = fast_table(adv_spec(), Ext.new("serve"))
+    let s = Scratch.new()
+    let argv: Vec<str> = ["-p80"]
+    let _ = scan(table, argv, mut s)?
+    assert Scratch.uint(s, table, argv, "port", 0u64) == 80u64
+}

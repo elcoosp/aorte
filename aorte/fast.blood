@@ -308,6 +308,9 @@ pub fn scan(table: FastTable, argv: Vec<str>, mut s: Scratch) -> u32 fails { Sca
         } else if tok.starts_with("-") && tok.len() > 1 {
             let mut_i: u64 = 1
             while mut_i < tok.len() {
+                if tok.byte(mut_i) >= 128 {
+                    fail ScanError.UnknownFlag { token: tok.clone() }
+                }
                 let c = tok[mut_i..mut_i + 1].clone()
                 let idx = flag_index_short(table, s.node, "-${c}")
                 if idx < 0 {

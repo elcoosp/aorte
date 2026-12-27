@@ -3,7 +3,9 @@ namespace aorte
 test "base_name keeps the last segment" {
     assert base_name("/usr/local/bin/add") == "add"
     assert base_name("add") == "add"
-    assert base_name("/a/b/") == ""
+    assert base_name("/a/b/") == "b"
+    assert base_name("C:\\Users\\me\\add.exe") == "add.exe"
+    assert base_name("C:\\Users\\me\\") == "me"
 }
 
 test "argv0 symlink selects the call" {
@@ -45,6 +47,31 @@ test "unknown argv0 resolves to none" {
     assert resolve_call(calls, "/tmp/other", a).is_none()
     let b: Vec<str> = ["--aorte-as", "nope"]
     assert resolve_call(calls, "/tmp/tool", b).is_none()
+}
+
+test "resolve_call_args strips the tokens dispatch consumed" {
+    let calls: Vec<str> = ["add", "rm"]
+    let via_as: Vec<str> = ["--aorte-as", "rm", "x"]
+    let a = resolve_call_args(calls, "/tmp/tool", via_as)
+    assert a.is_some()
+    if a is .Some(call) {
+        assert call.name == "rm"
+        assert call.args.len() == 1
+        assert call.args[0] == "x"
+    }
+    let via_first: Vec<str> = ["rm", "x", "y"]
+    let b = resolve_call_args(calls, "/tmp/tool", via_first)
+    if b is .Some(call) {
+        assert call.name == "rm"
+        assert call.args.len() == 2
+        assert call.args[0] == "x"
+    }
+    let via_argv0: Vec<str> = ["x"]
+    let c = resolve_call_args(calls, "/tmp/farm/add", via_argv0)
+    if c is .Some(call) {
+        assert call.name == "add"
+        assert call.args.len() == 1
+    }
 }
 
 test "call_help lists every call" {

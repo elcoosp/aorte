@@ -31,12 +31,47 @@ test "rich render echoes the line and points the caret" {
     assert text.contains("--nope")
 }
 
+test "rich render counts carets and columns in characters" {
+    let spec = cli.describe<DiagServe>("serve")
+    let err = cli.ParseError.UnknownFlag { cmd: cli.ROOT_CMD, flag: "--nope", suggestion: .None }
+    let argv: Vec<str> = ["serve", "café", "--nope"]
+    let text = rich_render(err, spec, argv)
+    let lines = text.lines()
+    assert lines[0] == "$ serve café --nope"
+    assert lines[1] == "           ^^^^^^"
+}
+
+test "rich render finds the offending token, not a substring" {
+    let spec = cli.describe<DiagServe>("serve")
+    let err = cli.ParseError.UnknownFlag { cmd: cli.ROOT_CMD, flag: "-p", suggestion: .None }
+    let argv: Vec<str> = ["serve", "--port", "-p"]
+    let text = rich_render(err, spec, argv)
+    let lines = text.lines()
+    assert lines[1] == "             ^^"
+}
+
+test "rich render matches a token after sanitizing it" {
+    let spec = cli.describe<DiagServe>("serve")
+    let err = cli.ParseError.UnknownFlag { cmd: cli.ROOT_CMD, flag: "--no\tpe", suggestion: .None }
+    let argv: Vec<str> = ["serve", "--no\tpe"]
+    let text = rich_render(err, spec, argv)
+    let lines = text.lines()
+    assert lines[0] == "$ serve --nope"
+    assert lines[1] == "      ^^^^^^"
+}
+
 test "rich render strips control characters from the echo" {
     let spec = cli.describe<DiagServe>("serve")
     let err = cli.ParseError.Custom { cmd: cli.ROOT_CMD, message: "bad" }
     let argv: Vec<str> = ["serve", "a\tb"]
     let text = rich_render(err, spec, argv)
     assert text.contains("$ serve ab")
+}
+
+test "sanitize drops bidi, zero-width and line separators" {
+    let s = "a\u{202e}b\u{200b}c\u{200d}d\u{2028}e\u{2029}f\u{feff}g"
+    assert sanitize(s) == "abcdefg"
+    assert sanitize("a\u{2066}b\u{2069}c") == "abc"
 }
 
 test "registry parses codes, kinds and severities" {

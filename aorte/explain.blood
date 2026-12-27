@@ -21,13 +21,25 @@ pub fn explain_text(ext: Ext, doc: CommandDoc, argv: Vec<str>) -> str {
     std.text.join(out, "\n")
 }
 
+/// The field name behind a long or short spelling.
+fn field_of(spelling: str) -> str {
+    if spelling.starts_with("--") {
+        return spelling[2..spelling.len()].clone()
+    }
+    if spelling.starts_with("-") {
+        return spelling[1..spelling.len()].clone()
+    }
+    spelling.clone()
+}
+
 /// The provenance note for one field, from the ext bindings.
 fn provenance_note(ext: Ext, spelling: str) -> str {
+    let field = field_of(spelling)
     let out: str = ""
     let i: u64 = 0
     while i < ext.binds.len() {
         let b = ext.binds[i]
-        if out.len() == 0 {
+        if b.field == field && out.len() == 0 {
             let env = if b.env.len() > 0 { b.env.clone() } else { "unset" }
             out = "  ← config ${b.key} (env ${env})"
         }

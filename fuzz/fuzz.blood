@@ -23,6 +23,520 @@ pub fn serve_doc() -> aorte.CommandDoc {
     aorte.parse_help(cli.help(serve_spec(), cli.ROOT_CMD, cli.HelpLevel.All), "serve")
 }
 
+/// The structured command the scan-vs-cli target drives: only `str`/`bool` options so the
+/// fast scanner and std.parser agree on accept/reject without a value-decoding difference.
+@derive(cli.Command)
+pub struct FuzzScan {
+    @cli.Command(short: "t", long: "tls", negate: "--no-tls", help: "Enable TLS")
+    tls: bool = false,
+    @cli.Command(short: "v", long: "verbose", conflicts: "tls", help: "Verbose output")
+    verbose: bool = false,
+    @cli.Command(short: "c", long: "config", help: "Config file")
+    config: str = "",
+    @cli.Command(long: "trace", require: "tls", help: "Trace")
+    trace: bool = false,
+    @cli.Command(positional: true, help: "Files to serve")
+    files: Vec<str>,
+}
+
+fn scan_ext() -> aorte.Ext {
+    aorte.Ext.new("scan").negate("tls").require("trace", "tls").conflict("verbose", "tls")
+}
+
+impl aorte.FromFound for FuzzScan {
+    fn from_found(s: aorte.Scratch, table: aorte.FastTable, argv: Vec<str>) -> FuzzScan {
+        FuzzScan {
+            tls: s.flag(table, "tls"),
+            verbose: s.flag(table, "verbose"),
+            config: s.text(table, argv.clone(), "config") ?? "",
+            trace: s.flag(table, "trace"),
+            files: s.rest(argv),
+        }
+    }
+}
+
+/// Three levels of subcommands with `str`/`bool` options at each level.
+@derive(cli.Command)
+pub enum ScanLeaf {
+    Add { force: bool = false, name: str = "" },
+    Purge { all: bool = false },
+}
+
+@derive(cli.Command)
+pub enum ScanGroup {
+    Sub { sub: ScanLeaf, verbose: bool = false },
+}
+
+@derive(cli.Command)
+pub enum ScanTree {
+    Group { group: ScanGroup, tls: bool = false },
+    Bare { label: str = "" },
+}
+
+/// One generated argv plus the class bits that argv actually exercises.
+pub struct ScanProbe {
+    pub argv: Vec<str>,
+    pub classes: u64,
+}
+
+const CLS_SHORT: u64 = 1u64
+const CLS_NEG: u64 = 2u64
+const CLS_DUP: u64 = 4u64
+const CLS_EQ: u64 = 8u64
+const CLS_EMPTY_EQ: u64 = 16u64
+const CLS_LONE: u64 = 32u64
+const CLS_NEGNUM: u64 = 64u64
+const CLS_DDASH: u64 = 128u64
+const CLS_DEEP: u64 = 256u64
+
+const CLS_RAW: u64 = 1u64
+const CLS_NONASCII: u64 = 2u64
+const CLS_LONG_BYTE: u64 = 4u64
+const CLS_CONTROL: u64 = 8u64
+
+fn empty_scan() -> FuzzScan {
+    FuzzScan { tls: false, verbose: false, config: "", trace: false, files: [] }
+}
+
+fn scan_value(mut tape: std.Tape) -> str {
+    let tail: str = tape.ascii(4u64)
+    if tail.len() == 0u64 {
+        return "v"
+    }
+    "v${tail}"
+}
+
+/// Structured argv covering every scanner class the audit names, plus ordinary mixes.
+pub fn gen_scan_probe(mut tape: std.Tape) -> ScanProbe {
+    let argv: Vec<str> = []
+    let bits: u64 = 0u64
+    let shape: u64 = tape.pick(12u64)
+    if shape == 0u64 {
+        let r: u64 = tape.pick(5u64)
+        let val: str = scan_value(mut tape)
+        if r == 0u64 {
+            argv.push("-tv")
+        } else if r == 1u64 {
+            argv.push("-vt")
+        } else if r == 2u64 {
+            argv.push("-tvc")
+            argv.push(val.clone())
+        } else if r == 3u64 {
+            argv.push("-vtc")
+            argv.push(val.clone())
+        } else {
+            argv.push("-tc${val}")
+        }
+        bits |= CLS_SHORT
+    } else if shape == 1u64 {
+        let r: u64 = tape.pick(3u64)
+        if r == 0u64 {
+            argv.push("--no-tls")
+        } else if r == 1u64 {
+            argv.push("--tls")
+            argv.push("--no-tls")
+        } else {
+            argv.push("--no-tls")
+            argv.push("--tls")
+        }
+        bits |= CLS_NEG
+    } else if shape == 2u64 {
+        let r: u64 = tape.pick(3u64)
+        if r == 0u64 {
+            argv.push("--config")
+            argv.push("one")
+            argv.push("--config")
+            argv.push("two")
+        } else if r == 1u64 {
+            argv.push("-c")
+            argv.push("one")
+            argv.push("--config")
+            argv.push("two")
+        } else {
+            argv.push("--config=one")
+            argv.push("--config=two")
+        }
+        bits |= CLS_DUP
+    } else if shape == 3u64 {
+        argv.push("--config=${scan_value(mut tape)}")
+        bits |= CLS_EQ
+    } else if shape == 4u64 {
+        argv.push("--config=")
+        bits |= CLS_EQ | CLS_EMPTY_EQ
+    } else if shape == 5u64 {
+        argv.push("-")
+        bits |= CLS_LONE
+    } else if shape == 6u64 {
+        let r: u64 = tape.pick(2u64)
+        if r == 0u64 {
+            argv.push("-5")
+        } else {
+            argv.push("--config")
+            argv.push("-7")
+        }
+        bits |= CLS_NEGNUM
+    } else if shape == 7u64 {
+        argv.push("--")
+        argv.push("--tls")
+        argv.push("-c")
+        argv.push("x")
+        bits |= CLS_DDASH
+    } else if shape == 8u64 {
+        let r: u64 = tape.pick(3u64)
+        if r == 0u64 {
+            argv.push("--trace")
+        } else if r == 1u64 {
+            argv.push("--trace")
+            argv.push("--tls")
+        } else {
+            argv.push("--verbose")
+            argv.push("--tls")
+        }
+    } else if shape == 9u64 {
+        argv.push("-tvc")
+        bits |= CLS_SHORT
+    } else if shape == 10u64 {
+        let r: u64 = tape.pick(2u64)
+        if r == 0u64 {
+            argv.push("--nope")
+        } else {
+            argv.push("-q")
+        }
+    } else {
+        argv.push("--tls")
+        argv.push("--verbose")
+        argv.push("--config=${scan_value(mut tape)}")
+        argv.push("pos")
+        bits |= CLS_EQ
+    }
+    ScanProbe { argv: argv, classes: bits }
+}
+
+/// A full three-level descent, sometimes with options at each level.
+pub fn gen_tree_probe(mut tape: std.Tape) -> ScanProbe {
+    let argv: Vec<str> = []
+    if tape.bool() {
+        argv.push("--tls")
+    }
+    argv.push("group")
+    if tape.bool() {
+        argv.push("--verbose")
+    }
+    argv.push("sub")
+    let leaf: str = if tape.pick(2u64) == 0u64 { "add" } else { "purge" }
+    argv.push(leaf.clone())
+    if leaf == "add" {
+        let r: u64 = tape.pick(5u64)
+        if r == 0u64 {
+            argv.push("--force")
+        } else if r == 1u64 {
+            argv.push("--name")
+            argv.push(scan_value(mut tape))
+        } else if r == 2u64 {
+            argv.push("--force")
+            argv.push("--name")
+            argv.push(scan_value(mut tape))
+        } else if r == 3u64 {
+            argv.push("--name")
+        } else {
+            argv.push("--name")
+            argv.push("a")
+            argv.push("--name")
+            argv.push("b")
+        }
+    } else if tape.bool() {
+        argv.push("--all")
+    }
+    ScanProbe { argv: argv, classes: CLS_DEEP }
+}
+
+fn scan_error_kind(argv: Vec<str>, table: aorte.FastTable) -> str {
+    try {
+        let s = aorte.Scratch.new()
+        let _ = aorte.scan(table, argv, mut s)?
+        "ok"
+    } catch {
+        aorte.ScanError.UnknownFlag { .. } => "UnknownFlag",
+        aorte.ScanError.MissingValue { .. } => "MissingValue",
+        aorte.ScanError.Duplicate { .. } => "Duplicate",
+        aorte.ScanError.Overflow { .. } => "Overflow",
+    }
+}
+
+fn scan_verdict(ext: aorte.Ext, table: aorte.FastTable, argv: Vec<str>) -> str {
+    try {
+        let s = aorte.Scratch.new()
+        let _ = aorte.scan(table, argv, mut s)?
+        let bad = aorte.validate(s, table, ext)
+        if bad.len() == 0u64 {
+            "ok"
+        } else if bad[0].kind == "require" {
+            "MissingDependency"
+        } else if bad[0].kind == "conflict" {
+            "Conflict"
+        } else {
+            "Custom"
+        }
+    } catch {
+        aorte.ScanError.UnknownFlag { .. } => "UnknownFlag",
+        aorte.ScanError.MissingValue { .. } => "MissingValue",
+        aorte.ScanError.Duplicate { .. } => "Duplicate",
+        aorte.ScanError.Overflow { .. } => "Overflow",
+    }
+}
+
+/// Differential check of `argv` against std.cli: accept/reject, error kind and parsed values.
+pub fn check_scan_arg(argv: Vec<str>) -> Option<str> {
+    let ext: aorte.Ext = scan_ext()
+    let table: aorte.FastTable = aorte.fast_table(cli.describe<FuzzScan>("scan"), ext.clone())
+    let fast: str = scan_verdict(ext.clone(), table, argv.clone())
+    let cli_kind: str = aorte.run_case<FuzzScan>(ext.clone(), argv.clone())
+    if fast != cli_kind {
+        return .Some("argv [${std.text.join(argv.clone(), "|")}]: fast=${fast} cli=${cli_kind}")
+    }
+    if fast != "ok" {
+        return .None
+    }
+    let parsed: Option<FuzzScan> = try {
+        let p = aorte.parse<FuzzScan>(ext.clone(), argv.clone())?
+        .Some(p)
+    } catch {
+        cli.Usage { .. } => .None,
+    }
+    if parsed is .None {
+        return .Some("argv [${std.text.join(argv, "|")}]: aorte.parse failed after ok")
+    }
+    let p = parsed ?? empty_scan()
+    let s = aorte.Scratch.new()
+    let _ = aorte.scan(table, argv.clone(), mut s) catch {
+        aorte.ScanError.UnknownFlag { .. } => return .Some("argv [${std.text.join(argv, "|")}]: second scan failed"),
+        aorte.ScanError.MissingValue { .. } => return .Some("argv [${std.text.join(argv, "|")}]: second scan failed"),
+        aorte.ScanError.Duplicate { .. } => return .Some("argv [${std.text.join(argv, "|")}]: second scan failed"),
+        aorte.ScanError.Overflow { .. } => return .Some("argv [${std.text.join(argv, "|")}]: second scan failed"),
+    }
+    let cfg: str = s.text(table, argv.clone(), "config") ?? ""
+    let got: str = "tls=${s.flag(table, "tls")} verbose=${s.flag(table, "verbose")} trace=${s.flag(table, "trace")} config='${cfg}' files=${show_words(s.rest(argv.clone()))}"
+    let want: str = "tls=${p.tls} verbose=${p.verbose} trace=${p.trace} config='${p.config}' files=${show_words(p.files.clone())}"
+    if got != want {
+        return .Some("argv [${std.text.join(argv, "|")}]: values fast ${got} cli ${want}")
+    }
+    .None
+}
+
+fn tree_facts(t: ScanTree) -> str {
+    match t {
+        ScanTree.Group { group, tls } => match group {
+            ScanGroup.Sub { sub, verbose } => {
+                let leaf: str = match sub {
+                    ScanLeaf.Add { force, name } => "add:${force}:${name}",
+                    ScanLeaf.Purge { all } => "purge:${all}",
+                }
+                "group:${tls}:${verbose}:${leaf}"
+            },
+        },
+        ScanTree.Bare { label } => "bare:${label}",
+    }
+}
+
+fn tree_scan_facts(s: aorte.Scratch, table: aorte.FastTable, argv: Vec<str>) -> str {
+    let leaf: str = s.sub(table)
+    let leaf_facts: str = if leaf == "add" {
+        "add:${s.flag(table, "force")}:${s.text(table, argv, "name") ?? ""}"
+    } else {
+        "purge:${s.flag(table, "all")}"
+    }
+    "group:${s.flag(table, "tls")}:${s.flag(table, "verbose")}:${leaf_facts}"
+}
+
+/// Differential check of a deep subcommand argv against std.cli.
+pub fn check_tree_arg(argv: Vec<str>) -> Option<str> {
+    let ext: aorte.Ext = aorte.Ext.new("tree")
+    let table: aorte.FastTable = aorte.fast_table(cli.describe<ScanTree>("tree"), ext.clone())
+    let fast: str = scan_error_kind(argv.clone(), table.clone())
+    let cli_kind: str = aorte.run_case<ScanTree>(ext.clone(), argv.clone())
+    if fast != cli_kind {
+        return .Some("tree argv [${std.text.join(argv.clone(), "|")}]: fast=${fast} cli=${cli_kind}")
+    }
+    if fast != "ok" {
+        return .None
+    }
+    let parsed: Option<ScanTree> = try {
+        let t = aorte.parse<ScanTree>(ext.clone(), argv.clone())?
+        .Some(t)
+    } catch {
+        cli.Usage { .. } => .None,
+    }
+    if parsed is .None {
+        return .Some("tree argv [${std.text.join(argv, "|")}]: aorte.parse failed after ok")
+    }
+    let t = parsed ?? ScanTree.Bare { label: "" }
+    let s = aorte.Scratch.new()
+    let _ = aorte.scan(table, argv.clone(), mut s) catch {
+        aorte.ScanError.UnknownFlag { .. } => return .Some("tree argv [${std.text.join(argv, "|")}]: second scan failed"),
+        aorte.ScanError.MissingValue { .. } => return .Some("tree argv [${std.text.join(argv, "|")}]: second scan failed"),
+        aorte.ScanError.Duplicate { .. } => return .Some("tree argv [${std.text.join(argv, "|")}]: second scan failed"),
+        aorte.ScanError.Overflow { .. } => return .Some("tree argv [${std.text.join(argv, "|")}]: second scan failed"),
+    }
+    let got: str = tree_scan_facts(s, table, argv.clone())
+    let want: str = tree_facts(t)
+    if got != want {
+        return .Some("tree argv [${std.text.join(argv, "|")}]: values fast ${got} cli ${want}")
+    }
+    .None
+}
+
+fn class_edge(mut edges: Vec<coag.corpus.EdgeBucket>, slot: u32, on: bool, mut count: u64) {
+    if on {
+        edges.push(coag.corpus.EdgeBucket { slot: slot, bucket: 1u8 })
+        count += 1u64
+    }
+}
+
+fn lossy_token(bytes: [u8]) -> str {
+    std.text.from_utf8_lossy(bytes)
+}
+
+/// Raw argv bytes (including invalid UTF-8 decoded lossily, since `str` is UTF-8) and
+/// non-ASCII short clusters must come back as a typed ScanError, never a trap.
+pub fn gen_bytes_probe(mut tape: std.Tape) -> ScanProbe {
+    let argv: Vec<str> = []
+    let bits: u64 = 0u64
+    let shape: u64 = tape.pick(7u64)
+    if shape == 0u64 {
+        let raw: [u8] = if tape.pick(3u64) == 0u64 {
+            [45u8, 255u8]
+        } else if tape.pick(2u64) == 0u64 {
+            [45u8, 128u8]
+        } else {
+            [45u8, 195u8]
+        }
+        argv.push(lossy_token(raw))
+        bits |= CLS_RAW
+    } else if shape == 1u64 {
+        let raw: [u8] = if tape.pick(2u64) == 0u64 {
+            [45u8, 45u8, 255u8]
+        } else {
+            [45u8, 45u8, 192u8, 175u8]
+        }
+        argv.push(lossy_token(raw))
+        bits |= CLS_RAW | CLS_LONG_BYTE
+    } else if shape == 2u64 {
+        let raw: [u8] = [45u8, 45u8, 110u8, 111u8, 45u8, 255u8]
+        argv.push(lossy_token(raw))
+        bits |= CLS_RAW | CLS_LONG_BYTE
+    } else if shape == 3u64 {
+        let r: u64 = tape.pick(4u64)
+        if r == 0u64 {
+            argv.push("-é")
+        } else if r == 1u64 {
+            argv.push("-☕")
+        } else if r == 2u64 {
+            argv.push("-té")
+        } else {
+            argv.push("-t☕")
+        }
+        bits |= CLS_NONASCII
+    } else if shape == 4u64 {
+        let r: u64 = tape.pick(2u64)
+        if r == 0u64 {
+            argv.push("--é")
+        } else {
+            argv.push("--no-☕")
+        }
+        bits |= CLS_NONASCII | CLS_LONG_BYTE
+    } else if shape == 5u64 {
+        let raw: [u8] = if tape.pick(2u64) == 0u64 {
+            [45u8, 0u8]
+        } else {
+            [45u8, 55u8, 0u8]
+        }
+        argv.push(lossy_token(raw))
+        bits |= CLS_CONTROL
+    } else {
+        argv.push("--tls")
+        argv.push("-\u{fffd}")
+        bits |= CLS_RAW
+    }
+    ScanProbe { argv: argv, classes: bits }
+}
+
+/// Checks that `scan` and `parse_fast` both return a typed ScanError on raw bytes.
+pub fn check_bytes_arg(argv: Vec<str>) -> Option<str> {
+    let ext: aorte.Ext = aorte.Ext.new("scan")
+    let table: aorte.FastTable = aorte.fast_table(cli.describe<FuzzScan>("scan"), ext)
+    let scanned: str = scan_error_kind(argv.clone(), table.clone())
+    let parsed: str = try {
+        let v = aorte.parse_fast<FuzzScan>(table, argv.clone())?
+        let _ = v
+        "ok"
+    } catch {
+        aorte.ScanError.UnknownFlag { .. } => "UnknownFlag",
+        aorte.ScanError.MissingValue { .. } => "MissingValue",
+        aorte.ScanError.Duplicate { .. } => "Duplicate",
+        aorte.ScanError.Overflow { .. } => "Overflow",
+    }
+    if scanned == "ok" || parsed == "ok" {
+        return .Some("raw argv [${std.text.join(argv, "|")}]: scan=${scanned} parse_fast=${parsed}")
+    }
+    if scanned != parsed {
+        return .Some("raw argv [${std.text.join(argv, "|")}]: scan=${scanned} parse_fast=${parsed}")
+    }
+    .None
+}
+
+/// The structured argv differential: `aorte.fast.scan` + `aorte.validate` and `aorte.parse`
+/// against std.cli's accept/reject, error kind and parsed values.
+@derive(Copy)
+pub struct ScanVsCliTarget {}
+
+impl coag.campaign.Target for ScanVsCliTarget {
+    fn name() -> str { "aorte.scan_vs_cli" }
+    fn run(mut tape: std.Tape, mut ctx: coag.campaign.Ctx) -> coag.campaign.Coverage {
+        let deep: bool = tape.pick(8u64) == 0u64
+        let probe: ScanProbe = if deep { gen_tree_probe(mut tape) } else { gen_scan_probe(mut tape) }
+        let bad: Option<str> = if deep { check_tree_arg(probe.argv.clone()) } else { check_scan_arg(probe.argv.clone()) }
+        if bad is .Some(why) {
+            return coag.campaign.Coverage.fail(fail_id("scan_vs_cli", "divergence"), why)
+        }
+        let edges: Vec<coag.corpus.EdgeBucket> = []
+        let count: u64 = 0u64
+        class_edge(mut edges, 2u32, (probe.classes & CLS_SHORT) != 0u64, mut count)
+        class_edge(mut edges, 3u32, (probe.classes & CLS_NEG) != 0u64, mut count)
+        class_edge(mut edges, 4u32, (probe.classes & CLS_DUP) != 0u64, mut count)
+        class_edge(mut edges, 5u32, (probe.classes & CLS_EQ) != 0u64, mut count)
+        class_edge(mut edges, 6u32, (probe.classes & CLS_EMPTY_EQ) != 0u64, mut count)
+        class_edge(mut edges, 7u32, (probe.classes & CLS_LONE) != 0u64, mut count)
+        class_edge(mut edges, 8u32, (probe.classes & CLS_NEGNUM) != 0u64, mut count)
+        class_edge(mut edges, 9u32, (probe.classes & CLS_DDASH) != 0u64, mut count)
+        class_edge(mut edges, 10u32, (probe.classes & CLS_DEEP) != 0u64, mut count)
+        edges.push(coag.corpus.EdgeBucket { slot: 1u32, bucket: class8(count) })
+        coag.campaign.Coverage.hit(edges)
+    }
+}
+
+/// Byte totality: raw argv bytes and non-ASCII short clusters on the fast scanner.
+@derive(Copy)
+pub struct BytesTotalTarget {}
+
+impl coag.campaign.Target for BytesTotalTarget {
+    fn name() -> str { "aorte.bytes_total" }
+    fn run(mut tape: std.Tape, mut ctx: coag.campaign.Ctx) -> coag.campaign.Coverage {
+        let probe: ScanProbe = gen_bytes_probe(mut tape)
+        let bad: Option<str> = check_bytes_arg(probe.argv.clone())
+        if bad is .Some(why) {
+            return coag.campaign.Coverage.fail(fail_id("bytes_total", "not-total"), why)
+        }
+        let edges: Vec<coag.corpus.EdgeBucket> = []
+        let count: u64 = 0u64
+        class_edge(mut edges, 2u32, (probe.classes & CLS_RAW) != 0u64, mut count)
+        class_edge(mut edges, 3u32, (probe.classes & CLS_NONASCII) != 0u64, mut count)
+        class_edge(mut edges, 4u32, (probe.classes & CLS_LONG_BYTE) != 0u64, mut count)
+        class_edge(mut edges, 5u32, (probe.classes & CLS_CONTROL) != 0u64, mut count)
+        edges.push(coag.corpus.EdgeBucket { slot: 1u32, bucket: class8(count) })
+        coag.campaign.Coverage.hit(edges)
+    }
+}
+
 fn fail_id(op: str, kind: str) -> verify.FailureId {
     verify.FailureId.in_suite("aorte-fuzz", op, verify.FailureKind.Custom(kind.clone()))
 }
@@ -391,13 +905,13 @@ impl coag.campaign.Target for ConfigFileTarget {
     }
 }
 
-/// The argv scanner through the public surface: a doc-shaped argv must never trap the parser and
-/// two runs of the same argv must agree, which is what the differential lane reports on.
+/// Determinism only: a doc-shaped argv is fed to `aorte.run_case` (std.cli parsing) twice and
+/// the two outcome strings must agree. This does not exercise the fast scanner.
 @derive(Copy)
-pub struct ArgvTarget {}
+pub struct DeterminismTarget {}
 
-impl coag.campaign.Target for ArgvTarget {
-    fn name() -> str { "aorte.argv" }
+impl coag.campaign.Target for DeterminismTarget {
+    fn name() -> str { "aorte.determinism" }
     fn run(mut tape: std.Tape, mut ctx: coag.campaign.Ctx) -> coag.campaign.Coverage {
         let doc: aorte.CommandDoc = serve_doc()
         let argv: Vec<str> = aorte.argv_for(doc, mut tape, 5u64)
@@ -405,11 +919,11 @@ impl coag.campaign.Target for ArgvTarget {
         let first: str = aorte.run_case<FuzzServe>(ext.clone(), argv.clone())
         let second: str = aorte.run_case<FuzzServe>(ext, argv.clone())
         if first.len() == 0u64 {
-            return coag.campaign.Coverage.fail(fail_id("argv", "empty-outcome"), "run_case returned no outcome")
+            return coag.campaign.Coverage.fail(fail_id("determinism", "empty-outcome"), "run_case returned no outcome")
         }
         if first != second {
             return coag.campaign.Coverage.fail(
-                fail_id("argv", "nondeterministic"),
+                fail_id("determinism", "nondeterministic"),
                 "'${first}' then '${second}'",
             )
         }

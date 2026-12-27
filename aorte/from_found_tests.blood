@@ -42,6 +42,12 @@ test "parse_fast rejects an unknown flag" {
         ScanError.MissingValue { flag } => "missing:${flag}",
         ScanError.Duplicate { flag } => "duplicate:${flag}",
         ScanError.Overflow { slot } => "overflow:${slot}",
+        ScanError.UnexpectedArgument { token } => "unexpected:${token}",
+        ScanError.UnknownSubcommand { token } => "subcommand:${token}",
+        ScanError.MissingRequired { field } => "required:${field}",
+        ScanError.MissingSubcommand { .. } => "subcommand-missing",
+        ScanError.MissingDependency { field, other } => "dependency:${field}",
+        ScanError.Conflict { field, other } => "conflict:${field}",
     }
     assert out == "unknown:--nope"
 }

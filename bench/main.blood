@@ -106,6 +106,12 @@ pub fn main() -> u8 needs { std.sys.Env, std.sys.Stdio } {
             aorte.ScanError.MissingValue { .. } => 0u32,
             aorte.ScanError.Duplicate { .. } => 0u32,
             aorte.ScanError.Overflow { .. } => 0u32,
+            aorte.ScanError.UnexpectedArgument { .. } => 0u32,
+            aorte.ScanError.UnknownSubcommand { .. } => 0u32,
+            aorte.ScanError.MissingRequired { .. } => 0u32,
+            aorte.ScanError.MissingSubcommand { .. } => 0u32,
+            aorte.ScanError.MissingDependency { .. } => 0u32,
+            aorte.ScanError.Conflict { .. } => 0u32,
         }
         let count = found.count(ft, "count")
         let tls = found.flag(ft, "tls")

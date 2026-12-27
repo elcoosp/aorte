@@ -1,0 +1,342 @@
+namespace aorte
+
+@derive(cli.Command)
+pub struct ParityServe {
+    @cli.Command(short: "p", long: "port", help: "Port")
+    port: u16 = 8080,
+    @cli.Command(short: "a", long: "aflag", help: "A flag")
+    aflag: bool = false,
+    @cli.Command(short: "b", long: "bflag", help: "B flag")
+    bflag: bool = false,
+    @cli.Command(long: "tls", help: "Enable TLS")
+    tls: bool = false,
+    @cli.Command(positional: true, help: "Files to serve")
+    files: Vec<str>,
+}
+
+impl FromFound for ParityServe {
+    fn from_found(s: Scratch, table: FastTable, argv: Vec<str>) -> ParityServe {
+        ParityServe {
+            port: s.uint(table.clone(), argv.clone(), "port", 8080).to_u16(),
+            aflag: s.flag(table.clone(), "aflag"),
+            bflag: s.flag(table.clone(), "bflag"),
+            tls: s.flag(table.clone(), "tls"),
+            files: s.rest(argv),
+        }
+    }
+}
+
+@derive(cli.Command)
+pub struct ParityName {
+    @cli.Command(long: "name", help: "Required name")
+    name: str,
+    @cli.Command(short: "v", help: "Verbose")
+    verbose: bool = false,
+}
+
+impl FromFound for ParityName {
+    fn from_found(s: Scratch, table: FastTable, argv: Vec<str>) -> ParityName {
+        ParityName {
+            name: s.text(table.clone(), argv.clone(), "name") ?? "",
+            verbose: s.flag(table, "verbose"),
+        }
+    }
+}
+
+@derive(cli.Command)
+pub struct ParityPair {
+    @cli.Command(long: "pair", arity: 2, help: "Pair")
+    pair: (str, str),
+    @cli.Command(short: "v", help: "Verbose")
+    verbose: bool = false,
+}
+
+impl FromFound for ParityPair {
+    fn from_found(s: Scratch, table: FastTable, argv: Vec<str>) -> ParityPair {
+        let first = s.text(table.clone(), argv.clone(), "pair") ?? ""
+        let extra = s.extras(table.clone(), argv.clone(), "pair")
+        let second = if extra.len() > 0 { extra[0].clone() } else { "" }
+        ParityPair {
+            pair: (first, second),
+            verbose: s.flag(table, "verbose"),
+        }
+    }
+}
+
+@derive(cli.Command)
+pub struct ParityPos {
+    @cli.Command(positional: true, help: "Source")
+    src: str,
+    @cli.Command(positional: true, help: "Rest")
+    rest: Vec<str>,
+}
+
+impl FromFound for ParityPos {
+    fn from_found(s: Scratch, table: FastTable, argv: Vec<str>) -> ParityPos {
+        let all = s.rest(argv)
+        let src = if all.len() > 0 { all[0].clone() } else { "" }
+        let tail: Vec<str> = []
+        let i: u64 = 1
+        while i < all.len() {
+            tail.push(all[i].clone())
+            i += 1
+        }
+        ParityPos { src: src, rest: tail }
+    }
+}
+
+@derive(cli.Command)
+pub struct ParityScalarPos {
+    @cli.Command(positional: true, help: "Only one")
+    only: str = "d",
+}
+
+@derive(cli.Command)
+pub enum ParityEnum {
+    Add { name: str = "", force: bool = false },
+    Rm { all: bool = false },
+}
+
+@derive(cli.Command)
+pub struct ParityLast {
+    @cli.Command(long: "tag", last_wins: true, help: "Tag")
+    tag: str = "d",
+}
+
+@derive(cli.Command)
+pub struct ParityHyphen {
+    @cli.Command(long: "num", help: "Number")
+    num: i64 = 0,
+    @cli.Command(positional: true, allow_hyphen_values: true, help: "Values")
+    vals: Vec<str>,
+}
+
+fn scan_kind(table: FastTable, argv: Vec<str>) -> str {
+    try {
+        let s = Scratch.new()
+        let _ = scan(table, argv, mut s)?
+        "ok"
+    } catch {
+        ScanError.UnknownFlag { .. } => "UnknownFlag",
+        ScanError.MissingValue { .. } => "MissingValue",
+        ScanError.Duplicate { .. } => "Duplicate",
+        ScanError.Overflow { .. } => "Overflow",
+        ScanError.UnexpectedArgument { .. } => "UnexpectedArgument",
+        ScanError.UnknownSubcommand { .. } => "UnknownSubcommand",
+        ScanError.MissingRequired { .. } => "MissingRequired",
+        ScanError.MissingSubcommand { .. } => "MissingSubcommand",
+        ScanError.MissingDependency { .. } => "MissingDependency",
+        ScanError.Conflict { .. } => "Conflict",
+    }
+}
+
+fn assert_kinds<T: cli.Command>(name: str, table: FastTable, cases: Vec<Vec<str>>) {
+    let i: u64 = 0
+    while i < cases.len() {
+        let argv = cases[i].clone()
+        let got = scan_kind(table.clone(), argv.clone())
+        let want = run_case<T>(Ext.new(name.clone()), argv.clone())
+        if got != want {
+            assert "MISMATCH ${name} [${std.text.join(argv, " ")}] fast=${got} std=${want}" == ""
+        }
+        i += 1
+    }
+}
+
+fn serve_table() -> FastTable {
+    fast_table(cli.describe<ParityServe>("parity-serve"), Ext.new("parity-serve"))
+}
+
+test "required options, unexpected operands and duplicate policy match std" {
+    let t = fast_table(cli.describe<ParityName>("parity-name"), Ext.new("parity-name"))
+    let cases: Vec<Vec<str>> = [
+        [],
+        ["--name", "x"],
+        ["--name"],
+        ["--name=x"],
+        ["--name", "x", "-v"],
+        ["--name", "x", "extra"],
+        ["--name", "x", "--name", "y"],
+        ["--nope"],
+    ]
+    assert_kinds<ParityName>("parity-name", t, cases)
+}
+
+test "required and repeated positionals match std" {
+    let t = fast_table(cli.describe<ParityPos>("parity-pos"), Ext.new("parity-pos"))
+    let cases: Vec<Vec<str>> = [
+        [],
+        ["a"],
+        ["a", "b"],
+        ["a", "b", "c"],
+        ["--", "a"],
+        ["--"],
+    ]
+    assert_kinds<ParityPos>("parity-pos", t, cases)
+    let scalar = fast_table(cli.describe<ParityScalarPos>("parity-scalar"), Ext.new("parity-scalar"))
+    let scalar_cases: Vec<Vec<str>> = [
+        [],
+        ["a"],
+        ["a", "b"],
+        ["--", "a", "b"],
+    ]
+    assert_kinds<ParityScalarPos>("parity-scalar", scalar, scalar_cases)
+}
+
+test "subcommands, missing subcommands and unknown subcommands match std" {
+    let t = fast_table(cli.describe<ParityEnum>("parity-enum"), Ext.new("parity-enum"))
+    let cases: Vec<Vec<str>> = [
+        [],
+        ["add"],
+        ["add", "--force"],
+        ["add", "extra"],
+        ["rm", "--all"],
+        ["nope"],
+    ]
+    assert_kinds<ParityEnum>("parity-enum", t, cases)
+}
+
+test "arity two options consume exact value words and match std" {
+    let t = fast_table(cli.describe<ParityPair>("parity-pair"), Ext.new("parity-pair"))
+    let cases: Vec<Vec<str>> = [
+        ["--pair", "a", "b"],
+        ["--pair=a", "b"],
+        ["--pair", "a"],
+        ["--pair", "a", "b", "c"],
+        ["--pair", "a", "b", "--pair", "c", "d"],
+    ]
+    assert_kinds<ParityPair>("parity-pair", t, cases)
+}
+
+test "grouped short options and values match std" {
+    let t = serve_table()
+    let cases: Vec<Vec<str>> = [
+        [],
+        ["-ab"],
+        ["-abp", "9000"],
+        ["-abp9000"],
+        ["-p", "80", "file"],
+        ["-p80", "--tls", "file1", "file2"],
+        ["-a", "-b", "--tls"],
+        ["--port=81", "one"],
+        ["-"],
+        ["--", "-a", "-b"],
+        ["--nope"],
+        ["-z"],
+    ]
+    assert_kinds<ParityServe>("parity-serve", t.clone(), cases)
+    let accepted: Vec<Vec<str>> = [
+        [],
+        ["-ab"],
+        ["-abp", "9000"],
+        ["-abp9000"],
+        ["-p80", "--tls", "file1", "file2"],
+        ["--port=81", "one"],
+    ]
+    let i: u64 = 0
+    while i < accepted.len() {
+        let argv = accepted[i].clone()
+        let fast = parse_fast<ParityServe>(t.clone(), argv.clone())?
+        let slow = parse<ParityServe>(Ext.new("parity-serve"), argv.clone())?
+        assert fast.port == slow.port
+        assert fast.aflag == slow.aflag
+        assert fast.bflag == slow.bflag
+        assert fast.tls == slow.tls
+        assert fast.files.len() == slow.files.len()
+        let j: u64 = 0
+        while j < fast.files.len() {
+            assert fast.files[j] == slow.files[j]
+            j += 1
+        }
+        i += 1
+    }
+}
+
+test "parse_fast value parity for required and arity options" {
+    let t = fast_table(cli.describe<ParityName>("parity-name"), Ext.new("parity-name"))
+    let fast = parse_fast<ParityName>(t, ["--name", "ana", "-v"])?
+    let slow = parse<ParityName>(Ext.new("parity-name"), ["--name", "ana", "-v"])?
+    assert fast.name == slow.name
+    assert fast.verbose == slow.verbose
+    let pt = fast_table(cli.describe<ParityPair>("parity-pair"), Ext.new("parity-pair"))
+    let fp = parse_fast<ParityPair>(pt, ["--pair=a", "b"])?
+    let sp = parse<ParityPair>(Ext.new("parity-pair"), ["--pair=a", "b"])?
+    assert fp.pair.0 == sp.pair.0
+    assert fp.pair.1 == sp.pair.1
+    let post = fast_table(cli.describe<ParityPos>("parity-pos"), Ext.new("parity-pos"))
+    let fpos = parse_fast<ParityPos>(post, ["x", "y", "z"])?
+    let spos = parse<ParityPos>(Ext.new("parity-pos"), ["x", "y", "z"])?
+    assert fpos.src == spos.src
+    assert fpos.rest.len() == spos.rest.len()
+    assert fpos.rest[0] == spos.rest[0]
+    assert fpos.rest[1] == spos.rest[1]
+}
+
+test "parse_fast auto-validates Ext relations" {
+    let ext = Ext.new("parity-serve").require("tls", "port")
+    let t = fast_table(cli.describe<ParityServe>("parity-serve"), ext)
+    let out = try {
+        let p = parse_fast<ParityServe>(t, ["--tls"])?
+        let _ = p
+        "ok"
+    } catch {
+        ScanError.MissingDependency { .. } => "MissingDependency",
+        ScanError.Conflict { .. } => "Conflict",
+        ScanError.UnknownFlag { .. } => "UnknownFlag",
+        ScanError.MissingValue { .. } => "MissingValue",
+        ScanError.Duplicate { .. } => "Duplicate",
+        ScanError.Overflow { .. } => "Overflow",
+        ScanError.UnexpectedArgument { .. } => "UnexpectedArgument",
+        ScanError.UnknownSubcommand { .. } => "UnknownSubcommand",
+        ScanError.MissingRequired { .. } => "MissingRequired",
+        ScanError.MissingSubcommand { .. } => "MissingSubcommand",
+    }
+    assert out == "MissingDependency"
+    let cext = Ext.new("parity-serve").conflict("port", "tls")
+    let ct = fast_table(cli.describe<ParityServe>("parity-serve"), cext)
+    let cout = try {
+        let p = parse_fast<ParityServe>(ct, ["--port", "80", "--tls"])?
+        let _ = p
+        "ok"
+    } catch {
+        ScanError.MissingDependency { .. } => "MissingDependency",
+        ScanError.Conflict { .. } => "Conflict",
+        ScanError.UnknownFlag { .. } => "UnknownFlag",
+        ScanError.MissingValue { .. } => "MissingValue",
+        ScanError.Duplicate { .. } => "Duplicate",
+        ScanError.Overflow { .. } => "Overflow",
+        ScanError.UnexpectedArgument { .. } => "UnexpectedArgument",
+        ScanError.UnknownSubcommand { .. } => "UnknownSubcommand",
+        ScanError.MissingRequired { .. } => "MissingRequired",
+        ScanError.MissingSubcommand { .. } => "MissingSubcommand",
+    }
+    assert cout == "Conflict"
+}
+
+test "optional policy bits match std when opted in" {
+    let lw = with_last_wins(fast_table(cli.describe<ParityLast>("parity-last"), Ext.new("parity-last")), "tag")
+    let ok = scan_kind(lw.clone(), ["--tag", "a", "--tag", "b"])
+    let want = run_case<ParityLast>(Ext.new("parity-last"), ["--tag", "a", "--tag", "b"])
+    assert ok == want
+    let s = Scratch.new()
+    let argv: Vec<str> = ["--tag", "a", "--tag", "b"]
+    let _ = scan(lw, argv.clone(), mut s)?
+    assert (s.text(lw, argv, "tag") ?? "") == "b"
+    let hyp = with_allow_hyphen_values(fast_table(cli.describe<ParityHyphen>("parity-hyphen"), Ext.new("parity-hyphen")), "parity-hyphen")
+    let cases: Vec<Vec<str>> = [
+        ["-1"],
+        ["--num", "-1"],
+        ["-1", "--num", "2"],
+        ["-z"],
+    ]
+    let i: u64 = 0
+    while i < cases.len() {
+        let argv = cases[i].clone()
+        let got = scan_kind(hyp.clone(), argv.clone())
+        let std_out = run_case<ParityHyphen>(Ext.new("parity-hyphen"), argv.clone())
+        if got != std_out {
+            assert "MISMATCH hyphen [${std.text.join(argv, " ")}] fast=${got} std=${std_out}" == ""
+        }
+        i += 1
+    }
+}

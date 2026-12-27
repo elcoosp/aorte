@@ -90,6 +90,12 @@ test "unknown flags and missing values are refused" {
         ScanError.MissingValue { flag } => "missing:${flag}",
         ScanError.Duplicate { flag } => "duplicate:${flag}",
         ScanError.Overflow { slot } => "overflow:${slot}",
+        ScanError.UnexpectedArgument { token } => "unexpected:${token}",
+        ScanError.UnknownSubcommand { token } => "subcommand:${token}",
+        ScanError.MissingRequired { field } => "required:${field}",
+        ScanError.MissingSubcommand { .. } => "subcommand-missing",
+        ScanError.MissingDependency { field, other } => "dependency:${field}",
+        ScanError.Conflict { field, other } => "conflict:${field}",
     }
     assert bad == "unknown:--nope"
     let argv2: Vec<str> = ["--port"]
@@ -102,20 +108,25 @@ test "unknown flags and missing values are refused" {
         ScanError.MissingValue { flag } => "missing:${flag}",
         ScanError.Duplicate { .. } => "duplicate",
         ScanError.Overflow { .. } => "overflow",
+        ScanError.UnexpectedArgument { .. } => "unexpected",
+        ScanError.UnknownSubcommand { .. } => "subcommand",
+        ScanError.MissingRequired { .. } => "required",
+        ScanError.MissingSubcommand { .. } => "subcommand-missing",
+        ScanError.MissingDependency { .. } => "dependency",
+        ScanError.Conflict { .. } => "conflict",
     }
     assert bad2 == "missing:--port"
 }
 
 test "subcommands descend and their flags apply" {
     let t = fast_cli()
-    let argv: Vec<str> = ["add", "--force", "x"]
+    let argv: Vec<str> = ["add", "--force", "--name", "x"]
     let s = Scratch.new()
     let _ = scan(t, argv, mut s)?
     assert s.sub(t) == "add"
     assert s.flag(t, "force")
-    assert s.text(t, argv, "name") is .None
-    let rest = s.rest(argv)
-    assert rest[0] == "x"
+    assert (s.text(t, argv, "name") ?? "") == "x"
+    assert s.rest(argv).len() == 0
 }
 
 test "a subcommand alias also descends" {
@@ -193,6 +204,12 @@ test "the fast scan agrees with std on accept vs reject" {
             ScanError.MissingValue { .. } => "err",
             ScanError.Duplicate { .. } => "err",
             ScanError.Overflow { .. } => "err",
+            ScanError.UnexpectedArgument { .. } => "err",
+            ScanError.UnknownSubcommand { .. } => "err",
+            ScanError.MissingRequired { .. } => "err",
+            ScanError.MissingSubcommand { .. } => "err",
+            ScanError.MissingDependency { .. } => "err",
+            ScanError.Conflict { .. } => "err",
         }
         let std_ok = run_case<FastServe>(ext.clone(), argv)
         let std_class = if std_ok == "ok" { "ok" } else { "err" }
@@ -209,6 +226,12 @@ fn scan_budget(t: FastTable, argv: Vec<str>) -> u64 {
         ScanError.MissingValue { .. } => 0u32,
         ScanError.Duplicate { .. } => 0u32,
         ScanError.Overflow { .. } => 0u32,
+        ScanError.UnexpectedArgument { .. } => 0u32,
+        ScanError.UnknownSubcommand { .. } => 0u32,
+        ScanError.MissingRequired { .. } => 0u32,
+        ScanError.MissingSubcommand { .. } => 0u32,
+        ScanError.MissingDependency { .. } => 0u32,
+        ScanError.Conflict { .. } => 0u32,
     }
     s.count(t, "port") + s.count(t, "tls") + s.uint(t, argv, "port", 0)
 }
@@ -238,6 +261,12 @@ test "the fast path agrees with std across the generated fuzz corpus" {
             ScanError.MissingValue { .. } => "err",
             ScanError.Duplicate { .. } => "err",
             ScanError.Overflow { .. } => "err",
+            ScanError.UnexpectedArgument { .. } => "err",
+            ScanError.UnknownSubcommand { .. } => "err",
+            ScanError.MissingRequired { .. } => "err",
+            ScanError.MissingSubcommand { .. } => "err",
+            ScanError.MissingDependency { .. } => "err",
+            ScanError.Conflict { .. } => "err",
         }
         let std_outcome = run_case<FastServe>(ext.clone(), argv.clone())
         let std_class = if std_outcome == "ok" { "ok" } else { "err" }

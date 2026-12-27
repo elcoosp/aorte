@@ -103,3 +103,71 @@ test "config lines without a key are skipped" {
     assert pairs[0].0 == "port"
     assert pairs[0].1 == "8080"
 }
+
+fn hostile_doc() -> CommandDoc {
+    CommandDoc {
+        name: "serve",
+        about: "Serve files",
+        usage: "serve [OPTIONS]",
+        arguments: [ArgumentDoc { value: "file\n.SH INJ", help: "a file" }],
+        options: [OptionDoc { short: "-p", long: "--port", value: "PORT", help: "Listen port", env: "PORT\n.SH ENV", default: "8080\n'DEF'" }],
+        commands: [ArgumentDoc { value: "sub", help: "a sub" }],
+    }
+}
+
+test "man page escapes a leading apostrophe on every line" {
+    let spec = cli.describe<ServeDoc>("serve")
+    let page = man_page(spec, Ext.new("serve").about("first\n'SH INJECTED"))
+    assert !page.contains("\n'SH INJECTED")
+    assert page.contains("\n\\&'SH INJECTED")
+}
+
+test "man page escapes interpolated title env default and usage fields" {
+    let ext = Ext.new("serve\n.SH TITLE")
+    let page = man_from_doc(hostile_doc(), ext)
+    assert !page.contains("\n.SH TITLE")
+    assert page.contains(".TH \"serve\n\\&.SH TITLE\" \"1\"")
+    assert page.contains("Environment: \\fIPORT\n\\&.SH ENV\\fR.")
+    assert page.contains("Default: \\fI8080\n\\&'DEF'\\fR.")
+}
+
+test "man page escapes example command and output" {
+    let ext = Ext.new("serve").example_with("evil", "cmd\n.SH EVIL", "out\n'SH OUT")
+    let page = man_from_doc(hostile_doc(), ext)
+    assert !page.contains("\n.SH EVIL")
+    assert !page.contains("\n'SH OUT")
+    assert page.contains("cmd\n\\&.SH EVIL")
+    assert page.contains("out\n\\&'SH OUT")
+}
+
+test "markdown table cell escapes backticks and pipes" {
+    assert cell("a`b|c\nd") == "a\\`b\\|c d"
+}
+
+test "markdown fences grow past backticks in content" {
+    let doc = CommandDoc {
+        name: "serve",
+        about: "",
+        usage: "serve ``` raw",
+        arguments: [],
+        options: [],
+        commands: [],
+    }
+    let page = markdown_from_doc(doc, Ext.new("serve"))
+    assert page.contains("````\nserve ``` raw\n````")
+}
+
+test "markdown example fences grow past backticks" {
+    let doc = CommandDoc {
+        name: "serve",
+        about: "",
+        usage: "serve",
+        arguments: [],
+        options: [],
+        commands: [],
+    }
+    let ext = Ext.new("serve").example_with("t", "echo ```", "out ```")
+    let page = markdown_from_doc(doc, ext)
+    assert page.contains("````sh\necho ```\n````")
+    assert page.contains("````\nout ```\n````")
+}

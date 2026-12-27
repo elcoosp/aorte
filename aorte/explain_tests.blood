@@ -1,0 +1,46 @@
+namespace aorte
+
+@derive(cli.Command, Copy)
+pub struct ExplainServe {
+    @cli.Command(short: "p", help: "Listen port")
+    port: u16 = 8080,
+    @cli.Command(long: "tls", help: "Enable TLS")
+    tls: bool = false,
+}
+
+fn explain_doc() -> CommandDoc {
+    let spec = cli.describe<ExplainServe>("serve")
+    parse_help(cli.help(spec, cli.ROOT_CMD, cli.HelpLevel.All), "serve")
+}
+
+fn line_with(text: str, needle: str) -> str {
+    let lines = text.lines()
+    let i: u64 = 0
+    while i < lines.len() {
+        if lines[i].contains(needle) {
+            return lines[i].clone()
+        }
+        i += 1
+    }
+    ""
+}
+
+test "provenance note names the bound key for each option" {
+    let ext = Ext.new("serve").bind("port", "serve.port").bind("tls", "serve.tls")
+    let text = explain_text(ext, explain_doc(), [])
+    assert text.contains("config serve.port")
+    assert text.contains("config serve.tls")
+    let tls_line = line_with(text, "--tls")
+    assert tls_line.contains("serve.tls")
+    assert !tls_line.contains("serve.port")
+}
+
+test "an unbound option has no provenance note" {
+    let ext = Ext.new("serve").bind("port", "serve.port")
+    let text = explain_text(ext, explain_doc(), [])
+    let port_line = line_with(text, "--port")
+    let tls_line = line_with(text, "--tls")
+    assert port_line.contains("config serve.port")
+    assert tls_line.len() > 0
+    assert !tls_line.contains("config")
+}

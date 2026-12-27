@@ -1,8 +1,30 @@
-# aorte
+<div align="center">
 
-The CLI experience layer for [Blood](https://github.com/anomalyco/blood): a strict
-superset of `std.cli`. Your existing `@derive(cli.Command)` type already works —
-aorte adds the layers std leaves out.
+<img src="https://cdn.jsdelivr.net/gh/elcoosp/aorte@main/docs/logo.png" width="300" alt="aorte logo">
+
+**The CLI experience layer for Blood — docs, completions, config provenance and a 57 ns zero-allocation argv scanner**
+
+Derive-first commands stay exactly as `std.cli` wrote them. aorte adds the layers std leaves out, and a fast path that beats `std.cli` by 9× without breaking a single test against it.
+
+[![release](https://img.shields.io/github/v/release/elcoosp/aorte?style=flat-square)](https://github.com/elcoosp/aorte/releases)
+[![license](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue?style=flat-square)](LICENSE-MIT)
+![blood](https://img.shields.io/badge/blood-0.0.23-red?style=flat-square)
+![tests](https://img.shields.io/badge/tests-118%20passing-brightgreen?style=flat-square)
+
+<p align="center"><a href="#quickstart">Quickstart</a> • <a href="#features">Features</a> • <a href="#the-fast-path">Fast path</a> • <a href="#usage">Usage</a> • <a href="#status">Status</a></p>
+
+</div>
+
+## Quickstart
+
+```sh
+export PATH="$HOME/.blood/bin:$PATH"     # blood 0.0.23, Clang 16+
+git clone https://github.com/elcoosp/aorte && cd aorte
+blood check && blood test                  # 118 tests
+blood build bench.main -o /tmp/aorte_bench && /tmp/aorte_bench
+```
+
+Your existing `@derive(cli.Command)` type already works — nothing to migrate:
 
 ```blood
 @derive(cli.Command)
@@ -17,50 +39,40 @@ pub fn main() -> u8 needs { std.sys.Env, std.sys.Stdio } {
     let ext = aorte.Ext.new("greet")
         .about("Greet people")
         .example("greet twice", "greet -n 2 ana")
-        .bind("count", "greet.count")
-    aorte.run<Greet>(ext, { g => greet(g) })
+        .bind_env("count", "greet.count", "GREET_COUNT")
+    aorte.run<Greet>(ext) { g => greet(g) }
 }
 ```
 
-## What aorte adds
+## Features
 
-| Layer | Module | What it does |
-|---|---|---|
-| Model | `aorte/model.blood` | parses `cli.help(spec, .All)` into `CommandDoc` (options, arguments, subcommands) |
-| Extension | `aorte/ext.blood` | `aorte.Ext`: examples, config binds, deprecations, providers, directives |
-| Entry | `aorte/parse.blood` | `aorte.parse`, `parse_bytes`, `run`, hidden `--aorte-*` directives |
-| Explain | `aorte/explain.blood` | `--aorte-explain` trace, `--aorte-diagram` text + mermaid |
-| Diagnostics | `aorte/diag.blood` | edit-distance suggestions, control-char sanitization |
-| Docs | `aorte/man.blood`, `aorte/markdown.blood` | roff man page + markdown tree from the same model |
-| Completion | `aorte/shells.blood` | powershell / elvish / nushell scripts + `__complete` protocol |
-| Sources | `aorte/source.blood` | Cli > Env > File > Default layering with provenance and redaction |
-| Multicall | `aorte/multicall.blood` | argv0 dispatch, `--aorte-as`, busybox first-arg mode |
-| Testing | `aorte/golden.blood`, `aorte/transcript.blood` | `argv-golden-v1` records, trycmd-style transcripts |
+- **Docs from the same spec** — `aorte.man_page` emits a roff man page and
+  `aorte.markdown_page` a markdown tree; both read the one model parsed from
+  `cli.help`, so they cannot drift from your flags.
+- **Six shells** — bash/zsh/fish through `std.cli`, plus powershell, elvish and
+  nushell emitters, and the `__complete` reply protocol for dynamic candidates.
+- **Config with provenance** — `Cli > Env > File > Default`, every value keeps
+  where it came from, secrets render `[redacted]`, and `--aorte-explain` prints
+  the chain.
+- **Multicall** — one binary, many names: argv0 dispatch, `--aorte-as`,
+  busybox first-argument mode.
+- **Diagnostics that teach** — edit-distance suggestions, rustc-style caret
+  errors, control-character sanitization on every echo, an append-only `AOR-`
+  registry.
+- **Tested claims** — `argv-golden-v1` records, trycmd-style transcripts, a
+  `pkg/verify` proof of the scanner phases, and a benchmark ledger instead of
+  adjectives.
+- **A fast path worth the name** — `aorte.scan` parses a 3-token argv in
+  **57 ns with zero heap allocations**, 9× faster than `aorte.parse`, with
+  subcommands, aliases, negation and relations.
 
-## Build and test
+## The fast path
 
-```sh
-export PATH="$HOME/.blood/bin:$PATH"   # blood 0.0.23
-blood check && blood lint && blood test
-```
-
-## Performance
-
-Prepare a command once, then parse or render from it:
-
-```blood
-let cmd = aorte.prepare<Greet>(ext())      // spec + model built once
-let g   = aorte.parse_prepared<Greet>(cmd, argv)?
-let man = aorte.man_prepared(cmd)
-```
-
-Measured (release, arm64): `parse_prepared` 470 ns/call vs `parse` 532 ns;
-`man_prepared` 0.67 µs vs `man_page` 2.86 µs (4.3×).
-
-When that is not enough, aorte has its own matcher:
+`std.cli` cannot go below ~470 ns a parse: `cli.Spec` is `move`-only and
+`cli.Matches` is sealed. aorte's answer is its own matcher.
 
 ```blood
-let table = aorte.fast_table(aorte.spec_for<Greet>(ext), ext)  // built once, 24 µs
+let table = aorte.fast_table(aorte.spec_for<Greet>(ext), ext)  // once, 24 µs
 let s = aorte.Scratch.new()
 let _ = aorte.scan(table, argv, mut s)?                        // 57 ns, 0 allocs
 let count = s.uint(table, argv, "count", 1)
@@ -68,26 +80,100 @@ let names = s.rest(argv)                                       // positionals
 let cmd   = s.sub(table)                                       // chosen subcommand
 ```
 
-Then either read the accessors or let `aorte.parse_fast<T>(table, argv)` decode
-your struct through the glue `tools/aorte-gen/gen.py` emits. The scanner covers
-subcommands (with Ext aliases), `--no-<flag>` negation, declared
-`require`/`conflict` relations and delimiters. It is opt-in: `aorte.parse`
-remains the drop-in path. See `bench/CLAIMS.md`.
+With `impl aorte.FromFound for Greet` — ten lines, or generated by
+`tools/aorte-gen/gen.py` from your struct source — it becomes one call:
 
-## Dogfood
+```blood
+let g = aorte.parse_fast<Greet>(table, argv)?
+```
 
-`clot` ships a `pkg/clot.aorte` package that renders its man page, markdown and
-completion candidates straight from `clot.cli.help_text()` — no second command
-table. `examples/orm` shows the same command surface driven by enum subcommands.
+Parity with `std.cli` is checked on a 10-case argv matrix and a 60-case
+generated fuzz corpus comparing accept/reject **and** the decoded values, and
+the zero-allocation claim is a `@budget(max_heap_allocs: 0)` test.
 
-## Design
+Measured on macOS arm64, release build, 50 000 iterations:
 
-Read [ARCHITECTURE.md](ARCHITECTURE.md) (ground truth, design, ADRs) and
-[ROADMAP.md](ROADMAP.md) (milestones and gates). `STATUS.md` is the handoff log.
+| path | ns / call | heap allocs |
+|---|---|---|
+| `aorte.parse` | 530 | 10 |
+| `aorte.parse_prepared` | 465 | 10 |
+| `aorte.scan` | **57** | **0** |
+| `aorte.man_page` → `man_prepared` | 2900 → **680** | — |
 
-## Honest claims
+The breakdown behind each number lives in [`bench/CLAIMS.md`](bench/CLAIMS.md)
+with its ledger record.
 
-`bench/CLAIMS.md` holds the only claims we make, each backed by a ledger record.
-Today: one measured row — `aorte.parse<Ping>` allocates 10 heap blocks (the spec
-rebuild and std's `Matches` copies), against a 0-alloc target that needs a frozen
-spec. Everything else is pending.
+## Usage
+
+**Prepare once, parse or render many times**
+
+```blood
+let cmd = aorte.prepare<Greet>(ext())          // spec + model built once
+let g   = aorte.parse_prepared<Greet>(cmd, argv)?
+let man = aorte.man_prepared(cmd)
+```
+
+**Config layers with provenance**
+
+```blood
+let ext = aorte.Ext.new("serve")
+    .bind_env("port", "serve.port", "PORT")
+    .bind_secret("token", "serve.token")
+let rows = aorte.resolve(ext.binds, cli_values, env_values, file_values)
+let lines = aorte.explain_rows(rows)           // secrets print [redacted]
+```
+
+**Multicall**
+
+```sh
+ln -s tool add && ln -s tool rm
+tool --aorte-as rm file
+```
+
+**Everything else**
+
+| Layer | Module |
+|---|---|
+| Model, metadata | `aorte/model.blood`, `aorte/ext.blood` |
+| Entry points, directives | `aorte/parse.blood`, `aorte/prepared.blood` |
+| Zero-alloc scanner, `FromFound` | `aorte/fast.blood`, `aorte/from_found.blood` |
+| Sources, multicall | `aorte/source.blood`, `aorte/multicall.blood` |
+| Docs, completion | `aorte/man.blood`, `aorte/markdown.blood`, `aorte/shells.blood` |
+| Diagnostics, explain | `aorte/diag.blood`, `aorte/explain.blood` |
+| Testing, proofs, bench | `aorte/golden.blood`, `aorte/transcript.blood`, `aorte/differential.blood`, `aorte/scanner.blood`, `bench/` |
+
+## How it works
+
+```
+@derive(cli.Command) ──► cli.Spec ──► cli.help(spec, root, .All)
+                                            │
+                                     aorte.CommandDoc  (options, arguments, subcommands)
+                                            │
+        man · markdown · completion · explain · diagram · diagnostics
+
+cli.Spec ──► aorte.fast_table ──► aorte.scan(table, argv, scratch)  57 ns · 0 allocs
+```
+
+`aorte.CommandDoc` is parsed from the public help surface because `cli.Arg`'s
+help, defaults and spellings are private to `std.cli`; the help-parity tests keep
+that bridge honest. `aorte.Ext` carries the metadata std has no place for —
+examples, config binds, aliases, relations, negations, delimiters.
+
+## Status
+
+- **Maturity:** v0.1.0, pre-alpha, pinned to Blood 0.0.23. `std.cli` is the
+  semantic reference; the differential lane is the referee.
+- **Platforms:** macOS 15+ arm64 and Linux (whatever Blood 0.0.23 builds on).
+- **Known limits:** the zero-alloc fast path covers flat commands and
+  subcommands — no env fallback, `arity > 1`, or grouped options; `aorte.parse`
+  is bounded by `std.cli`. No argfiles, by design.
+- **Issues and questions:** [GitHub issues](https://github.com/elcoosp/aorte/issues).
+
+## Learn more
+
+- [ARCHITECTURE.md](ARCHITECTURE.md) — ground truth, design, ADRs
+- [ROADMAP.md](ROADMAP.md) — milestones and gates
+- [STATUS.md](STATUS.md) — handoff log
+- [bench/CLAIMS.md](bench/CLAIMS.md) — the numbers and their ledger records
+- [examples/](examples) — greet, todo, multicall, config-layered, orm
+- [docs/launch.md](docs/launch.md) — the pitch and release notes

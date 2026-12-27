@@ -1,0 +1,84 @@
+{
+  "$schema": "https://raw.githubusercontent.com/hashgraph-online/awesome-blood/main/schema/blood-resource-v1.1.0.schema.json",
+  "specVersion": "1.1.0",
+  "name": "aorte",
+  "version": "0.1.0",
+  "kind": "package",
+  "summary": "CLI layer for Blood: a superset of std.cli with man pages, shell completions, config provenance, and a zero-allocation argv scanner.",
+  "url": "https://github.com/elcoosp/aorte",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/elcoosp/aorte"
+  },
+  "documentation": "https://github.com/elcoosp/aorte/blob/main/README.md",
+  "license": "MIT OR Apache-2.0",
+  "blood": {
+    "testedVersions": [
+      "0.0.25"
+    ],
+    "notes": "Tested against Blood 0.0.25, the toolchain pinned in workspace.blood. Blood is pre-alpha and makes no compatibility promise before 1.0."
+  },
+  "platforms": [
+    "linux",
+    "macos"
+  ],
+  "maturity": "alpha",
+  "topics": [
+    "cli",
+    "command-line",
+    "man-pages",
+    "shell-completions",
+    "config",
+    "argument-parsing"
+  ],
+  "maintainers": [
+    {
+      "github": "elcoosp"
+    }
+  ],
+  "usage": {
+    "summary": "Add aorte to a Blood workspace as a .Path dependency, then derive help, man pages and completions from one command table.",
+    "commands": [
+      {
+        "label": "Clone the repository",
+        "command": "git clone https://github.com/elcoosp/aorte"
+      },
+      {
+        "label": "Run the workspace gates",
+        "command": "blood check && blood lint && blood test"
+      },
+      {
+        "label": "Run an example",
+        "command": "blood run greet.main"
+      }
+    ]
+  },
+  "safety": {
+    "notes": [
+      "Blood and this library are pre-alpha software; review the boundaries before use in production.",
+      "aorte keeps std.cli's command and usage semantics as its contract; the differential lane runs both parsers over the same inputs and fails on any mismatch."
+    ]
+  },
+  "links": [
+    {
+      "label": "Documentation",
+      "url": "https://github.com/elcoosp/aorte/blob/main/README.md",
+      "kind": "documentation"
+    },
+    {
+      "label": "Architecture",
+      "url": "https://github.com/elcoosp/aorte/blob/main/ARCHITECTURE.md",
+      "kind": "documentation"
+    },
+    {
+      "label": "Benchmarks",
+      "url": "https://github.com/elcoosp/aorte/blob/main/bench/CLAIMS.md",
+      "kind": "documentation"
+    },
+    {
+      "label": "Source",
+      "url": "https://github.com/elcoosp/aorte",
+      "kind": "source"
+    }
+  ]
+}

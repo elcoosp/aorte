@@ -1,22 +1,22 @@
 # aorte — validated claims
 
 Every row cites a ledger record in `bench/ledger.jsonl`. Measured on
-mac-mini-2.home (arm64), blood 0.0.23, release build (`blood build bench.main`),
+mac-mini-2.home (arm64), blood 0.0.25 (was also measured on 0.0.23), release build (`blood build bench.main`),
 50 000 iterations per loop, min of two runs.
 
 | Scenario | Metric | Budget | Measured | Status |
 |---|---|---|---|---|
 | S1 | heap allocs, `aorte.parse<Ping>` | 0 | **10** (2 in `cli.describe`, 8 in spec clone + `Matches`) | open |
-| S1 | `cli.describe<Ping>` | — | 146 ns | — |
-| S1 | `cli.Spec` clone | — | 131 ns | — |
-| S1 | `cli.matches` (clone + match) | — | 401 ns | — |
-| S1 | `aorte.parse<Ping>` (3-token argv) | ≤ 180 | **532 ns** (~177 ns/token) | open |
-| S1 | `aorte.parse_prepared<Ping>` (spec built once) | ≤ 180 | **470 ns** (12% faster) | open |
-| S1 | `aorte.scan<Ping>` (own matcher, zero-alloc scratch) | ≤ 180 | **57 ns** (~19 ns/token) | **met** |
+| S1 | `cli.describe<Ping>` | — | 155 ns (0.0.25) | — |
+| S1 | `cli.Spec` clone | — | 134 ns (0.0.25) | — |
+| S1 | `cli.matches` (clone + match) | — | 515 ns (0.0.25) | — |
+| S1 | `aorte.parse<Ping>` (3-token argv) | ≤ 180 | **654 ns** (0.0.25; 530 on 0.0.23) | open |
+| S1 | `aorte.parse_prepared<Ping>` (spec built once) | ≤ 180 | **654 ns** (0.0.25; 465 on 0.0.23) | open |
+| S1 | `aorte.scan<Ping>` (own matcher, zero-alloc scratch) | ≤ 180 | **45 ns** (~15 ns/token) | **met** |
 | S1 | heap allocs, `aorte.scan<Ping>` | 0 | **0** (`@budget(0)` green) | **met** |
-| S1 | `aorte.fast_table` build (once per process) | — | 24 µs | — |
-| S7 | `aorte.man_page` (spec → man) | ≤ 2 ms | 2.86 µs | met |
-| S7 | `aorte.man_prepared` (prepared → man) | ≤ 2 ms | **0.67 µs** (4.3× faster) | met |
+| S1 | `aorte.fast_table` build (once per process) | — | 20 µs | — |
+| S7 | `aorte.man_page` (spec → man) | ≤ 2 ms | 3.3 µs (0.0.25) | met |
+| S7 | `aorte.man_prepared` (prepared → man) | ≤ 2 ms | **0.75 µs** (4.4× faster) | met |
 
 ## Breaking std's ceiling
 

@@ -1,6 +1,6 @@
 # aorte — agent protocol
 
-This is a Blood workspace. `blood` is at `~/.blood/bin/blood` (v0.0.23 pinned).
+This is a Blood workspace. `blood` is at `~/.blood/bin/blood` (v0.0.25 pinned).
 
 ## Read first
 - `ARCHITECTURE.md` §2 (verified ground truth), §12 (gates), §13 (ADRs).

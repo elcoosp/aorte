@@ -5,7 +5,7 @@ doc-id: aorte-architecture
 version: 0.2.0
 status: ACTIVE
 date: 2026-12-26
-language-pin: blood v0.0.23 (toolchain installed at ~/.blood/bin/blood)
+language-pin: blood v0.0.25 (was reconnoitred on v0.0.23; toolchain at ~/.blood/bin/blood)
 license: MIT OR Apache-2.0
 ratchet: STATUS.md + milestones/R*.md (front matter machine-readable)
 companion: ROADMAP.md, AGENTS.md, bench/CLAIMS.md

@@ -2,13 +2,13 @@
 
 <img src="https://cdn.jsdelivr.net/gh/elcoosp/aorte@main/docs/logo.png" width="300" alt="aorte logo">
 
-**The CLI experience layer for Blood — docs, completions, config provenance and a 57 ns zero-allocation argv scanner**
+**The CLI experience layer for Blood — docs, completions, config provenance and a 45 ns zero-allocation argv scanner**
 
 Derive-first commands stay exactly as `std.cli` wrote them. aorte adds the layers std leaves out, and a fast path that beats `std.cli` by 9× without breaking a single test against it.
 
 [![release](https://img.shields.io/github/v/release/elcoosp/aorte?style=flat-square)](https://github.com/elcoosp/aorte/releases)
 [![license](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue?style=flat-square)](LICENSE-MIT)
-![blood](https://img.shields.io/badge/blood-0.0.23-red?style=flat-square)
+![blood](https://img.shields.io/badge/blood-0.0.25-red?style=flat-square)
 ![tests](https://img.shields.io/badge/tests-118%20passing-brightgreen?style=flat-square)
 
 <p align="center"><a href="#quickstart">Quickstart</a> • <a href="#features">Features</a> • <a href="#the-fast-path">Fast path</a> • <a href="#usage">Usage</a> • <a href="#status">Status</a></p>
@@ -18,7 +18,7 @@ Derive-first commands stay exactly as `std.cli` wrote them. aorte adds the layer
 ## Quickstart
 
 ```sh
-export PATH="$HOME/.blood/bin:$PATH"     # blood 0.0.23, Clang 16+
+export PATH="$HOME/.blood/bin:$PATH"     # blood 0.0.25, Clang 16+
 git clone https://github.com/elcoosp/aorte && cd aorte
 blood check && blood test                  # 118 tests
 blood build bench.main -o /tmp/aorte_bench && /tmp/aorte_bench
@@ -63,7 +63,7 @@ pub fn main() -> u8 needs { std.sys.Env, std.sys.Stdio } {
   `pkg/verify` proof of the scanner phases, and a benchmark ledger instead of
   adjectives.
 - **A fast path worth the name** — `aorte.scan` parses a 3-token argv in
-  **57 ns with zero heap allocations**, 9× faster than `aorte.parse`, with
+  **45 ns with zero heap allocations**, 14× faster than `aorte.parse`, with
   subcommands, aliases, negation and relations.
 
 ## The fast path
@@ -72,9 +72,9 @@ pub fn main() -> u8 needs { std.sys.Env, std.sys.Stdio } {
 `cli.Matches` is sealed. aorte's answer is its own matcher.
 
 ```blood
-let table = aorte.fast_table(aorte.spec_for<Greet>(ext), ext)  // once, 24 µs
+let table = aorte.fast_table(aorte.spec_for<Greet>(ext), ext)  // once, 20 µs
 let s = aorte.Scratch.new()
-let _ = aorte.scan(table, argv, mut s)?                        // 57 ns, 0 allocs
+let _ = aorte.scan(table, argv, mut s)?                        // 45 ns, 0 allocs
 let count = s.uint(table, argv, "count", 1)
 let names = s.rest(argv)                                       // positionals
 let cmd   = s.sub(table)                                       // chosen subcommand
@@ -95,10 +95,10 @@ Measured on macOS arm64, release build, 50 000 iterations:
 
 | path | ns / call | heap allocs |
 |---|---|---|
-| `aorte.parse` | 530 | 10 |
-| `aorte.parse_prepared` | 465 | 10 |
-| `aorte.scan` | **57** | **0** |
-| `aorte.man_page` → `man_prepared` | 2900 → **680** | — |
+| `aorte.parse` | 654 | 10 |
+| `aorte.parse_prepared` | 654 | 10 |
+| `aorte.scan` | **45** | **0** |
+| `aorte.man_page` → `man_prepared` | 3300 → **750** | — |
 
 The breakdown behind each number lives in [`bench/CLAIMS.md`](bench/CLAIMS.md)
 with its ledger record.

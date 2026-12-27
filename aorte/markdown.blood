@@ -102,12 +102,12 @@ pub fn markdown_from_doc(doc: CommandDoc, move ext: Ext) -> str {
                 out.push("")
             }
             out.push("```sh")
-            out.push(ex.command)
+            out.push(ex.command.clone())
             out.push("```")
             if ex.output.len() > 0 {
                 out.push("")
                 out.push("```")
-                out.push(ex.output)
+                out.push(ex.output.clone())
                 out.push("```")
             }
             out.push("")

@@ -2,7 +2,7 @@
 
 ```yaml
 updated: 2026-12-26
-toolchain: blood 0.0.23
+toolchain: blood 0.0.25
 phase: R1–R6
 tests: 118 passing (+4 in clot)
 lint: clean (0 warnings)
@@ -82,6 +82,17 @@ lint: clean (0 warnings)
   vs 530 ns / 10 allocs for `aorte.parse`. Parity: 10-case matrix + 60-case
   generated fuzz corpus + value comparison against std.
 - `Ext` gained `require`, `conflict`, `negate`, `delimiter`, `alias`.
+
+## 0.0.25 upgrade (2026-12-27)
+
+- `workspace.blood` now pins `toolchain: "0.0.25"`; `blood pkg update` re-pinned
+  config/toml/verify. `blood rewrite --to 0.0.24 --from 0.0.23` previewed as 0
+  files.
+- One 0.0.25 fallout fixed: `markdown_from_doc` kept example field views in the
+  output vec (`view_escapes`); the two held fields are cloned now.
+- `blood check` ok, `blood lint` 0 warnings, 118 tests pass.
+- Bench on 0.0.25 (noisy shared machine, min of 4): `scan` 45 ns / 0 allocs,
+  `parse` 654 ns, `man_prepared` 750 ns.
 
 ## Open
 

@@ -28,6 +28,9 @@ fn has_flag(args: Vec<str>, flag: str) -> bool {
 fn flag_value(args: Vec<str>, flag: str) -> Option<str> {
     let i: u64 = 0
     while i + 1 < args.len() {
+        if args[i] == "--" {
+            return .None
+        }
         if args[i] == flag {
             return .Some(args[i + 1].clone())
         }
@@ -81,8 +84,10 @@ pub fn directive<T: cli.Command>(ext: Ext, args: Vec<str>) -> Option<cli.Usage> 
     if ext.explain && has_flag(args, DIAGRAM_FLAG) {
         return .Some(diagram_usage<T>(ext, args))
     }
-    if flag_value(args, SUGGEST_FLAG) is .Some(typo) {
-        return .Some(suggest_usage<T>(ext, typo))
+    if ext.explain {
+        if flag_value(args, SUGGEST_FLAG) is .Some(typo) {
+            return .Some(suggest_usage<T>(ext, typo))
+        }
     }
     .None
 }

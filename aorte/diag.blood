@@ -73,8 +73,58 @@ fn char_len(b: u8) -> u64 {
     4
 }
 
-/// Strip control characters (C0, DEL, C1) from user-echoed text (argv,
-/// candidates, paths) without splitting a multibyte sequence.
+/// Whether the bytes on `i..end` are UTF-8 continuation bytes.
+fn continuation_ok(text: str, i: u64, end: u64) -> bool {
+    let j: u64 = i + 1
+    while j < end {
+        let b = text.byte(j)
+        if b < 128 || b > 191 {
+            return false
+        }
+        j += 1
+    }
+    true
+}
+
+/// The code point of a validated UTF-8 sequence on `i..end`.
+fn codepoint_at(text: str, i: u64, end: u64) -> u64 {
+    let b = text.byte(i)
+    let width = end - i
+    if width == 2 {
+        return ((b.to_u64() - 192) << 6) + (text.byte(i + 1).to_u64() - 128)
+    }
+    if width == 3 {
+        return ((b.to_u64() - 224) << 12) + ((text.byte(i + 1).to_u64() - 128) << 6) + (text.byte(i + 2).to_u64() - 128)
+    }
+    if width == 4 {
+        return ((b.to_u64() - 240) << 18) + ((text.byte(i + 1).to_u64() - 128) << 12) + ((text.byte(i + 2).to_u64() - 128) << 6) + (text.byte(i + 3).to_u64() - 128)
+    }
+    b.to_u64()
+}
+
+/// Whether `cp` is a bidi control, zero-width joiner, or line separator.
+fn invisible(cp: u64) -> bool {
+    if cp == 0x061C || cp == 0xFEFF {
+        return true
+    }
+    if cp == 0x200B || cp == 0x200C || cp == 0x200D {
+        return true
+    }
+    if cp == 0x200E || cp == 0x200F {
+        return true
+    }
+    if cp == 0x2028 || cp == 0x2029 {
+        return true
+    }
+    if cp >= 0x202A && cp <= 0x202E {
+        return true
+    }
+    cp >= 0x2066 && cp <= 0x2069
+}
+
+/// Strip control characters (C0, DEL, C1) and invisible bidi/zero-width/line
+/// separators from user-echoed text (argv, candidates, paths) without splitting
+/// a multibyte sequence.
 pub fn sanitize(text: str) -> str {
     let out = ""
     let n = text.len()
@@ -85,7 +135,12 @@ pub fn sanitize(text: str) -> str {
         let end = if i + len <= n { i + len } else { n }
         let c0 = b < 32 || b == 127
         let c1 = b == 194 && end > i + 1 && text.byte(i + 1) >= 128 && text.byte(i + 1) <= 159
-        if !c0 && !c1 {
+        let hidden = if len >= 2 && end == i + len && continuation_ok(text, i, end) {
+            invisible(codepoint_at(text, i, end))
+        } else {
+            false
+        }
+        if !c0 && !c1 && !hidden {
             out.push(text[i..end])
         }
         i = end
@@ -109,6 +164,20 @@ pub fn offending_token(err: cli.ParseError) -> str {
         cli.ParseError.MissingDependency { flag, .. } => flag.clone(),
         cli.ParseError.Custom { .. } => "",
     }
+}
+
+/// Number of Unicode characters (not bytes) in `text`.
+fn char_count(text: str) -> u64 {
+    let n = text.len()
+    let i: u64 = 0
+    let count: u64 = 0
+    while i < n {
+        let len = char_len(text.byte(i))
+        let end = if i + len <= n { i + len } else { n }
+        i = end
+        count += 1
+    }
+    count
 }
 
 /// Repeat `^` `n` times.
@@ -136,7 +205,7 @@ fn blanks(n: u64) -> str {
 /// A rustc-style render: the echoed command line, a caret under the offending
 /// token, then std's own message. User tokens are sanitized before echo.
 pub fn rich_render(err: cli.ParseError, spec: cli.Spec, argv: Vec<str>) -> str {
-    let token = offending_token(err.clone())
+    let token = sanitize(offending_token(err.clone()))
     let shown: Vec<str> = []
     let i: u64 = 0
     while i < argv.len() {
@@ -145,15 +214,26 @@ pub fn rich_render(err: cli.ParseError, spec: cli.Spec, argv: Vec<str>) -> str {
     }
     let line = std.text.join(shown.clone(), " ")
     let col: u64 = 2
-    let width: u64 = {
-        if token.len() > 0 {
-            let at = line.find(token) catch {
-                NotFound { .. } => 0
+    let width: u64 = 0
+    if token.len() > 0 {
+        let before: u64 = 0
+        let j: u64 = 0
+        while j < shown.len() {
+            if shown[j] == token && width == 0 {
+                col = before
+                width = char_count(shown[j])
             }
-            col = at
-            token.len()
-        } else {
-            0
+            before += char_count(shown[j]) + 1
+            j += 1
+        }
+        if width == 0 {
+            let at = line.find(token) catch {
+                NotFound { .. } => line.len()
+            }
+            if at < line.len() {
+                col = char_count(line[0..at])
+                width = char_count(token)
+            }
         }
     }
     let out: Vec<str> = []

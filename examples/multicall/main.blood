@@ -20,29 +20,19 @@ fn rm(args: Vec<str>) -> u8 needs { std.sys.Stdio } {
     0
 }
 
-fn rest(args: Vec<str>) -> Vec<str> {
-    let out: Vec<str> = []
-    let i: u64 = 0
-    while i < args.len() {
-        out.push(args[i].clone())
-        i += 1
-    }
-    out
-}
-
 /// One binary, many names: `ln -s multicall add; ln -s multicall rm`.
 pub fn main() -> u8 needs { std.sys.Env, std.sys.Stdio, std.sys.Process } {
     let args = std.os.args()
     let argv0 = std.sys.Process.self_path() catch {
         std.sys.IoError { .. } => "multicall",
     }
-    let hit = aorte.resolve_call(calls(), argv0, args)
-    if hit is .Some(name) {
-        if name == "add" {
-            return add(rest(args))
+    let hit = aorte.resolve_call_args(calls(), argv0, args)
+    if hit is .Some(call) {
+        if call.name == "add" {
+            return add(call.args)
         }
-        if name == "rm" {
-            return rm(rest(args))
+        if call.name == "rm" {
+            return rm(call.args)
         }
     }
     let shown = aorte.call_help(calls(), "multicall")
@@ -60,4 +50,14 @@ test "busybox first-arg mode" {
     let args: Vec<str> = ["rm", "x"]
     let hit = aorte.resolve_call(calls(), "/usr/local/bin/multicall", args)
     assert hit.is_some()
+}
+
+test "dispatch strips the call token from the operands" {
+    let args: Vec<str> = ["--aorte-as", "rm", "x"]
+    let hit = aorte.resolve_call_args(calls(), "/usr/local/bin/multicall", args)
+    assert hit.is_some()
+    let call = hit ?? aorte.Call { name: "", args: [] }
+    assert call.name == "rm"
+    assert call.args.len() == 1
+    assert call.args[0] == "x"
 }

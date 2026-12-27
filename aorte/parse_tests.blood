@@ -50,10 +50,22 @@ test "diagram directive renders the tree" {
 }
 
 test "suggest directive ranks the nearest spelling" {
-    let ext = Ext.new("greet")
+    let ext = Ext.new("greet").with_explain()
     let d = directive<Greet>(ext, ["--aorte-suggest", "--cont"])
     let u = d ?? cli.refuse("none")
     assert u.message.contains("--count")
+}
+
+test "suggest directive needs ext.explain" {
+    let ext = Ext.new("greet")
+    let d = directive<Greet>(ext, ["--aorte-suggest", "--cont"])
+    assert d.is_none()
+}
+
+test "suggest directive ignores flags after the separator" {
+    let ext = Ext.new("greet").with_explain()
+    let d = directive<Greet>(ext, ["--", "--aorte-suggest", "--cont"])
+    assert d.is_none()
 }
 
 test "sanitize strips control characters" {

@@ -1,0 +1,382 @@
+namespace aorte.fuzz
+
+/// The command whose help surface every target parses, completes and re-renders.
+@derive(cli.Command)
+pub struct FuzzServe {
+    @cli.Command(short: "p", help: "Listen port")
+    port: u16 = 8080,
+    @cli.Command(long: "tls", help: "Enable TLS")
+    tls: bool = false,
+    @cli.Command(short: "c", long: "config", help: "Config file")
+    config: str = "",
+    @cli.Command(long: "verbose", help: "Verbose output")
+    verbose: bool = false,
+    @cli.Command(positional: true, help: "Files to serve")
+    files: Vec<str>,
+}
+
+pub fn serve_spec() -> cli.Spec {
+    cli.describe<FuzzServe>("serve")
+}
+
+pub fn serve_doc() -> aorte.CommandDoc {
+    aorte.parse_help(cli.help(serve_spec(), cli.ROOT_CMD, cli.HelpLevel.All), "serve")
+}
+
+fn fail_id(op: str, kind: str) -> verify.FailureId {
+    verify.FailureId.in_suite("aorte-fuzz", op, verify.FailureKind.Custom(kind.clone()))
+}
+
+fn same_words(a: Vec<str>, b: Vec<str>) -> bool {
+    if a.len() != b.len() {
+        return false
+    }
+    let i: u64 = 0
+    while i < a.len() {
+        if a[i] != b[i] {
+            return false
+        }
+        i += 1
+    }
+    true
+}
+
+fn show_words(words: Vec<str>) -> str {
+    let out: str = "["
+    let i: u64 = 0
+    while i < words.len() {
+        if i > 0u64 {
+            out.push(",")
+        }
+        out.push(words[i].clone())
+        i += 1
+    }
+    out.push("]")
+    out
+}
+
+/// `aorte.candidates_for` against the doc's own spelling list and the two completion invariants:
+/// every candidate starts with the prefix, and the list is sorted with the doc's own order gone.
+@derive(Copy)
+pub struct CompletionTarget {}
+
+impl coag.campaign.Target for CompletionTarget {
+    fn name() -> str { "aorte.completion" }
+    fn run(mut tape: std.Tape, mut ctx: coag.campaign.Ctx) -> coag.campaign.Coverage {
+        let doc: aorte.CommandDoc = serve_doc()
+        let names: Vec<str> = doc.names()
+        let roll: u64 = tape.pick(4u64)
+        let prefix: str = if roll == 0u64 {
+            ""
+        } else if roll == 1u64 && names.len() > 0u64 {
+            let w: str = names[tape.pick(names.len())].clone()
+            let k: u64 = tape.uint_span(0u64, w.len())
+            w[0..k].clone()
+        } else if roll == 2u64 {
+            "-".clone()
+        } else {
+            tape.ascii(4u64)
+        }
+        let got: Vec<str> = aorte.candidates_for(doc, prefix.clone())
+        let expected: Vec<str> = []
+        let i: u64 = 0
+        while i < names.len() {
+            if names[i].starts_with(prefix.clone()) {
+                expected.push(names[i].clone())
+            }
+            i += 1
+        }
+        expected.sort()
+        if !same_words(got.clone(), expected.clone()) {
+            return coag.campaign.Coverage.fail(
+                fail_id("completion", "candidates"),
+                "prefix '${prefix}' gave ${show_words(got)} want ${show_words(expected)}",
+            )
+        }
+        let j: u64 = 0
+        while j < got.len() {
+            if !got[j].starts_with(prefix.clone()) {
+                return coag.campaign.Coverage.fail(
+                    fail_id("completion", "outside-prefix"),
+                    "candidate '${got[j]}' does not start with '${prefix}'",
+                )
+            }
+            if j > 0u64 && got[j - 1u64] > got[j] {
+                return coag.campaign.Coverage.fail(
+                    fail_id("completion", "unsorted"),
+                    "'${got[j - 1u64]}' sorts after '${got[j]}'",
+                )
+            }
+            j += 1
+        }
+        coag.campaign.Coverage.pass()
+    }
+}
+
+/// A shrunken multi-line sentence: the first real line is harmless, the second starts with a dot.
+fn dotted_payload(tail: str, multi: bool) -> str {
+    if multi {
+        "header\n.${tail}"
+    } else {
+        ".${tail}"
+    }
+}
+
+/// The man page renderer: a dropped `\n.x` from any user string would be a raw roff request line,
+/// so the escape must hold per line and not only on the first one.
+@derive(Copy)
+pub struct ManRoffTarget {}
+
+impl coag.campaign.Target for ManRoffTarget {
+    fn name() -> str { "aorte.man_roff" }
+    fn run(mut tape: std.Tape, mut ctx: coag.campaign.Ctx) -> coag.campaign.Coverage {
+        let multi: bool = tape.bool()
+        let tail: str = tape.ascii(8u64)
+        let safe: str = if tail.starts_with(".") || tail.contains("\n") { "tail".clone() } else { tail.clone() }
+        let payload: str = dotted_payload(safe.clone(), multi)
+        let ext: aorte.Ext = aorte.Ext.new("serve").about(payload.clone())
+        let page: str = aorte.man_from_doc(serve_doc(), ext)
+        let probe: str = "\n.${safe}"
+        if page.contains(probe.clone()) {
+            return coag.campaign.Coverage.fail(
+                fail_id("man_roff", "raw-request-line"),
+                "about '${payload}' emitted the raw roff line '.${safe}'",
+            )
+        }
+        if page.len() == 0u64 {
+            return coag.campaign.Coverage.fail(fail_id("man_roff", "empty-page"), "man page was empty")
+        }
+        coag.campaign.Coverage.pass()
+    }
+}
+
+/// The source precedence: an independent oracle over Cli > Env > File > Default.
+@derive(Copy)
+pub struct ProvenanceTarget {}
+
+fn naive_rank(cli_hit: bool, env_hit: bool, file_hit: bool) -> u64 {
+    if cli_hit { 1u64 } else if env_hit { 2u64 } else if file_hit { 3u64 } else { 4u64 }
+}
+
+fn naive_shadowed(cli_hit: bool, env_hit: bool, file_hit: bool) -> u64 {
+    let n: u64 = 0
+    if cli_hit && env_hit {
+        n += 1u64
+    }
+    if (cli_hit || env_hit) && file_hit {
+        n += 1u64
+    }
+    n
+}
+
+impl coag.campaign.Target for ProvenanceTarget {
+    fn name() -> str { "aorte.provenance" }
+    fn run(mut tape: std.Tape, mut ctx: coag.campaign.Ctx) -> coag.campaign.Coverage {
+        let binds: Vec<aorte.Bind> = [
+            aorte.Bind { field: "port", key: "port", env: "APP_PORT", secret: false },
+            aorte.Bind { field: "tls", key: "tls", env: "APP_TLS", secret: false },
+            aorte.Bind { field: "config", key: "config", env: "", secret: true },
+        ]
+        let cli_hit: [bool; 3] = [tape.bool(), tape.bool(), tape.bool()]
+        let env_hit: [bool; 3] = [tape.bool(), tape.bool(), tape.bool()]
+        let file_hit: [bool; 3] = [tape.bool(), tape.bool(), tape.bool()]
+        let cli_values: Vec<(str, str)> = []
+        let env_values: Vec<(str, str)> = []
+        let file_values: Vec<(str, str)> = []
+        let i: u64 = 0
+        while i < 3u64 {
+            let b = binds[i]
+            if cli_hit[i] { cli_values.push((b.field.clone(), "cli-${i}")) }
+            if env_hit[i] {
+                let name = if b.env.len() > 0u64 { b.env.clone() } else { b.field.clone() }
+                env_values.push((name, "env-${i}"))
+            }
+            if file_hit[i] { file_values.push((b.key.clone(), "file-${i}")) }
+            i += 1u64
+        }
+        let rows: Vec<aorte.Resolved> = aorte.resolve(binds.clone(), cli_values.clone(), env_values.clone(), file_values.clone())
+        if rows.len() != 3u64 {
+            return coag.campaign.Coverage.fail(
+                fail_id("provenance", "row-count"),
+                "resolve returned ${rows.len()} rows for 3 binds",
+            )
+        }
+        let j: u64 = 0
+        while j < 3u64 {
+            let rank: u64 = naive_rank(cli_hit[j], env_hit[j], file_hit[j])
+            let want_value: str = if rank == 1u64 {
+                "cli-${j}"
+            } else if rank == 2u64 {
+                "env-${j}"
+            } else if rank == 3u64 {
+                "file-${j}"
+            } else {
+                ""
+            }
+            let r = rows[j]
+            let got_rank: u64 = match r.from {
+                aorte.Origin.Cli { flag } => 1u64,
+                aorte.Origin.Env { name } => 2u64,
+                aorte.Origin.File { path, key } => 3u64,
+                aorte.Origin.Default => 4u64,
+            }
+            if got_rank != rank {
+                return coag.campaign.Coverage.fail(
+                    fail_id("provenance", "precedence"),
+                    "field ${binds[j].field}: rank ${got_rank} want ${rank} (cli=${cli_hit[j]} env=${env_hit[j]} file=${file_hit[j]})",
+                )
+            }
+            if r.value != want_value {
+                return coag.campaign.Coverage.fail(
+                    fail_id("provenance", "value"),
+                    "field ${binds[j].field}: value '${r.value}' want '${want_value}'",
+                )
+            }
+            let want_shadowed: u64 = naive_shadowed(cli_hit[j], env_hit[j], file_hit[j])
+            if r.shadowed.len() != want_shadowed {
+                return coag.campaign.Coverage.fail(
+                    fail_id("provenance", "shadowed"),
+                    "field ${binds[j].field}: ${r.shadowed.len()} shadowed want ${want_shadowed}",
+                )
+            }
+            j += 1u64
+        }
+        let explained: Vec<str> = aorte.explain_rows(rows)
+        if explained.len() != 3u64 {
+            return coag.campaign.Coverage.fail(
+                fail_id("provenance", "explain-rows"),
+                "explain_rows returned ${explained.len()} rows for 3 fields",
+            )
+        }
+        if !explained[2].contains("[redacted]") {
+            return coag.campaign.Coverage.fail(
+                fail_id("provenance", "secret-leak"),
+                "secret field rendered as '${explained[2]}'",
+            )
+        }
+        coag.campaign.Coverage.pass()
+    }
+}
+
+/// `load_file_values`: the line discipline (blank, comment, `key = value`) and its two shape
+/// invariants — a key is never empty or padded, a value carries no quote.
+@derive(Copy)
+pub struct ConfigFileTarget {}
+
+impl coag.campaign.Target for ConfigFileTarget {
+    fn name() -> str { "aorte.config_file" }
+    fn run(mut tape: std.Tape, mut ctx: coag.campaign.Ctx) -> coag.campaign.Coverage {
+        let n: u64 = tape.uint_span(0u64, 4u64)
+        let text: str = ""
+        let i: u64 = 0
+        while i < n {
+            let roll: u64 = tape.pick(5u64)
+            let key: str = tape.ascii(4u64)
+            let value: str = tape.ascii(5u64)
+            if roll == 0u64 {
+                text.push("${key} = ${value}\n")
+            } else if roll == 1u64 {
+                text.push("# ${key}\n")
+            } else if roll == 2u64 {
+                text.push("\n")
+            } else if roll == 3u64 {
+                text.push("  ${key.trim()}   =   ${value}   \n")
+            } else {
+                text.push("${key}\n")
+            }
+            i += 1u64
+        }
+        let pairs: Vec<(str, str)> = aorte.load_file_values(text.clone(), "app.conf")
+        let lines = text.lines()
+        let want: u64 = 0
+        let k: u64 = 0
+        while k < lines.len() {
+            let t = lines[k].trim()
+            if t.len() > 0u64 && !t.starts_with("#") && t.contains("=") {
+                want += 1u64
+            }
+            k += 1u64
+        }
+        if pairs.len() != want {
+            return coag.campaign.Coverage.fail(
+                fail_id("config_file", "pair-count"),
+                "${pairs.len()} pairs want ${want} for ${text.len()} bytes",
+            )
+        }
+        let j: u64 = 0
+        while j < pairs.len() {
+            let key = pairs[j].0
+            let value = pairs[j].1
+            if key.len() == 0u64 {
+                return coag.campaign.Coverage.fail(
+                    fail_id("config_file", "empty-key"),
+                    "line without a key before '=' was accepted: '${text}'",
+                )
+            }
+            if key.trim() != key {
+                return coag.campaign.Coverage.fail(
+                    fail_id("config_file", "padded-key"),
+                    "key '${key}' kept surrounding whitespace",
+                )
+            }
+            if value.contains("\"") {
+                return coag.campaign.Coverage.fail(
+                    fail_id("config_file", "quoted-value"),
+                    "value '${value}' kept a quote",
+                )
+            }
+            j += 1u64
+        }
+        coag.campaign.Coverage.pass()
+    }
+}
+
+/// The argv scanner through the public surface: a doc-shaped argv must never trap the parser and
+/// two runs of the same argv must agree, which is what the differential lane reports on.
+@derive(Copy)
+pub struct ArgvTarget {}
+
+impl coag.campaign.Target for ArgvTarget {
+    fn name() -> str { "aorte.argv" }
+    fn run(mut tape: std.Tape, mut ctx: coag.campaign.Ctx) -> coag.campaign.Coverage {
+        let doc: aorte.CommandDoc = serve_doc()
+        let argv: Vec<str> = aorte.argv_for(doc, mut tape, 5u64)
+        let ext: aorte.Ext = aorte.Ext.new("serve")
+        let first: str = aorte.run_case<FuzzServe>(ext.clone(), argv.clone())
+        let second: str = aorte.run_case<FuzzServe>(ext, argv.clone())
+        if first.len() == 0u64 {
+            return coag.campaign.Coverage.fail(fail_id("argv", "empty-outcome"), "run_case returned no outcome")
+        }
+        if first != second {
+            return coag.campaign.Coverage.fail(
+                fail_id("argv", "nondeterministic"),
+                "'${first}' then '${second}'",
+            )
+        }
+        coag.campaign.Coverage.pass()
+    }
+}
+
+/// One campaign over `T`, with its corpus and ledger under `root`.
+pub fn campaign<T: coag.campaign.Target>(
+    root: str,
+    name: str,
+    seed: u64,
+    execs: u64,
+    workers: u64,
+) -> coag.campaign.Run needs { std.tasks.Tasks, std.sys.Fs, std.sys.Clock, std.sys.Env } fails { coag.campaign.Error } {
+    coag.campaign.run<T>(coag.campaign.Options {
+        name: name,
+        seed: seed,
+        workers: workers,
+        max_execs: execs,
+        stop_on_failure: true,
+        corpus: coag.corpus.Options { dir: "${root}/${name}-corpus", max_entries: 4096u64 },
+        ledger: "${root}/${name}.jsonl",
+    })?
+}
+
+/// The CI gate: 1024 execs, two workers, the same seed every run.
+pub fn gate_run<T: coag.campaign.Target>(root: str, name: str, seed: u64) -> coag.campaign.Run needs { std.tasks.Tasks, std.sys.Fs, std.sys.Clock, std.sys.Env } fails { coag.campaign.Error } {
+    campaign<T>(root, name, seed, 1024u64, 2u64)?
+}

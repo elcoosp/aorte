@@ -1,6 +1,73 @@
 Lock {
   deps: [
     LockedDep {
+      name: "coag.campaign"
+      url: "https://github.com/elcoosp/coag.git"
+      version: "0.1.0"
+      commit: "643aa706d015d690a68af283b04ad54857578958"
+      hash: "blake3:07e6f947ad446c8c75a8da9a0e792c567fb1a734aa3951257dfb668ab9370afe"
+      path: "campaign"
+      deps: ["coag.corpus", "coag.cov", "coag.fit", "coag.report", "verify"]
+      test_only: true
+    }
+    LockedDep {
+      name: "coag.corpus"
+      url: "https://github.com/elcoosp/coag.git"
+      version: "0.1.0"
+      commit: "643aa706d015d690a68af283b04ad54857578958"
+      hash: "blake3:8fde5215353a34019734b3158571ac5ea479466394b9cc9dd89e342fad165303"
+      path: "corpus"
+      test_only: true
+    }
+    LockedDep {
+      name: "coag.cov"
+      url: "https://github.com/elcoosp/coag.git"
+      version: "0.1.0"
+      commit: "643aa706d015d690a68af283b04ad54857578958"
+      hash: "blake3:33b79205575a7e4febc284472035c0681d9d9a21fef1409c6306c5d261fc9e21"
+      path: "cov"
+      test_only: true
+    }
+    LockedDep {
+      name: "coag.fit"
+      url: "https://github.com/elcoosp/coag.git"
+      version: "0.1.0"
+      commit: "643aa706d015d690a68af283b04ad54857578958"
+      hash: "blake3:f35e89cbce7f86411872fa39584e2d3f19110f697f70cc58c6aee6e037d76e3b"
+      path: "fit"
+      deps: ["coag.corpus", "coag.cov"]
+      test_only: true
+    }
+    LockedDep {
+      name: "coag.gram"
+      url: "https://github.com/elcoosp/coag.git"
+      version: "0.1.0"
+      commit: "643aa706d015d690a68af283b04ad54857578958"
+      hash: "blake3:e957a17dcb87b56f48fa733f9f3d38dd023178cd2a652cee330d958dbd608000"
+      path: "gram"
+      deps: ["coag.campaign", "coag.corpus", "coag.cov"]
+      test_only: true
+    }
+    LockedDep {
+      name: "coag.report"
+      url: "https://github.com/elcoosp/coag.git"
+      version: "0.1.0"
+      commit: "643aa706d015d690a68af283b04ad54857578958"
+      hash: "blake3:04c913426ed0f16add5ab855fbc45f461d9a4bd652dfedc7477ed2453b0ade45"
+      path: "report"
+      test_only: true
+    }
+    LockedDep {
+      name: "coag.sched"
+      url: "https://github.com/elcoosp/coag.git"
+      version: "0.1.0"
+      commit: "643aa706d015d690a68af283b04ad54857578958"
+      hash: "blake3:94d3de55092b78b54b39826ff9ad9db820c977aab95dff22b324c525f685cf0e"
+      path: "sched"
+      deps: ["verify"]
+      test_only: true
+    }
+    LockedDep {
       name: "config"
       url: "https://github.com/anomalyco/blood.git"
       version: "0.1.0"

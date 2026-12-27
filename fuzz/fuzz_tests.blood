@@ -1,0 +1,33 @@
+namespace aorte.fuzz
+
+/// Runs `T` through the gate and asserts a clean verdict, then prints the one-line summary.
+fn gate<T: coag.campaign.Target>(
+    root: str,
+    name: str,
+    seed: u64,
+) -> str needs { std.tasks.Tasks, std.sys.Fs, std.sys.Clock, std.sys.Env } fails { coag.campaign.Error } {
+    let run: coag.campaign.Run = gate_run<T>(root, name, seed)?
+    assert run.failures.len() == 0u64
+    assert run.stats.execs == 1024u64
+    "gate ${name} execs=${run.stats.execs} edges=${run.stats.novel_edges} failures=${run.failures.len()} verdict=${run.ledger.verdict}"
+}
+
+/// The CI gate: one short campaign per target, over the same seed every run.
+test "gate: completion candidates, man roff, provenance, config file, argv scanner" {
+    provide { std.sys.SystemFs } {
+        provide { std.sys.Clock.Live } {
+            provide { std.sys.SystemEnv } {
+                provide { std.tasks.Tasks = std.tasks.PoolTasks } {
+                    let root: str = ".coag/gate"
+                    std.sys.Fs.make_dir_all(root.clone())?
+                    let _ = dbg(gate<CompletionTarget>(root.clone(), "completion", 0xC0A9_0001u64)?)
+                    let _ = dbg(gate<ManRoffTarget>(root.clone(), "man_roff", 0xC0A9_0002u64)?)
+                    let _ = dbg(gate<ProvenanceTarget>(root.clone(), "provenance", 0xC0A9_0003u64)?)
+                    let _ = dbg(gate<ConfigFileTarget>(root.clone(), "config_file", 0xC0A9_0004u64)?)
+                    let _ = dbg(gate<ArgvTarget>(root.clone(), "argv", 0xC0A9_0005u64)?)
+                    assert true
+                }
+            }
+        }
+    }
+}

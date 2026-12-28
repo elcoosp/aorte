@@ -2,7 +2,7 @@ namespace aorte
 
 /// Escape a value for a markdown table cell.
 fn cell(text: str) -> str {
-    text.replace("|", "\\|").replace("\n", " ").replace("`", "\\`")
+    text.replace("\\", "\\\\").replace("|", "\\|").replace("\n", " ").replace("\r", " ").replace("`", "\\`")
 }
 
 /// A backtick fence longer than any run inside `text`.

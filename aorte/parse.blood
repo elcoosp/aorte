@@ -378,12 +378,13 @@ fn layered_args<T: cli.Command>(ext: Ext, args: Vec<str>, rows: Vec<Resolved>) -
             Origin.File { .. } => true,
             _ => false,
         }
-        if from_config && row.value.len() > 0 {
+        let actual = if from_config { row.clone().reveal() } else { "" }
+        if from_config && actual.len() > 0 {
             let (spelling, takes_value) = bind_option(doc.clone(), row.field.clone())
             if takes_value {
                 out.push(spelling)
-                out.push(row.value.clone())
-            } else if row.value == "true" || row.value == "1" || row.value == "yes" || row.value == "on" {
+                out.push(actual)
+            } else if actual == "true" || actual == "1" || actual == "yes" || actual == "on" {
                 out.push(spelling)
             }
         }

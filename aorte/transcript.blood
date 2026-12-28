@@ -18,6 +18,14 @@ pub fn transcript_cases(text: str) -> Vec<TranscriptCase> {
         let line = lines[i]
         let t = line.trim()
         if t == "```console" || t == "```sh" {
+            if inside && command.len() > 0 {
+                out.push(TranscriptCase {
+                    command: command.clone(),
+                    expected: std.text.join(expected.clone(), "\n").trim().clone(),
+                })
+            }
+            command = ""
+            expected.clear()
             inside = true
         } else if t == "```" {
             if inside && command.len() > 0 {

@@ -630,6 +630,9 @@ pub fn scan(table: FastTable, argv: Vec<str>, mut s: Scratch) -> u32 fails { Sca
                     let base = "--${name[5..name.len()]}"
                     let bidx = flag_index_long(table, s.node, base)
                     if bidx >= 0 && table.flags[bidx.to_u64()].negate {
+                        if eq < tok.len() {
+                            fail ScanError.UnknownFlag { token: name.clone() }
+                        }
                         push_hit(mut s, table, bidx, FALSE_ARG, 0u32)?
                     } else if hyphen_ok {
                         push_rest(mut s, i.to_u32())?

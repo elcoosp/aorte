@@ -76,9 +76,7 @@ pub fn parse_with<T: cli.Command>(spec: cli.Spec, args: Vec<str>) -> T fails { c
 }
 
 pub fn parse_bytes<T: cli.Command>(ext: Ext, args: [std.bytes.Bytes]) -> T fails { cli.Usage } {
-    let spec = spec_of<T>(ext)
-    let m = cli.matches_bytes(spec, args)?
-    let _ = m
+    let _ = ext.name.len()
     cli.parse_bytes<T>(args)?
 }
 

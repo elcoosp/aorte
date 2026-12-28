@@ -1,0 +1,23 @@
+namespace bench.startup_std
+
+/// The same 3-token Ping command as `bench.main`, parsed through std.cli only.
+@derive(cli.Command)
+pub struct Ping {
+    @cli.Command(short: "n", help: "How many pings")
+    count: u64 = 1,
+    @cli.Command(long: "tls", help: "Ping over TLS")
+    tls: bool = false,
+    @cli.Command(positional: true, help: "Hosts")
+    hosts: Vec<str>,
+}
+
+pub fn main() -> u8 needs { std.sys.Env, std.sys.Stdio } {
+    let spec = cli.with_version(cli.describe<Ping>("ping"), "0.1.0")
+    try {
+        let p = cli.parse_spec<Ping>(spec, std.os.args())?
+        let _ = p
+        0u8
+    } catch {
+        u => cli.report(u),
+    }
+}

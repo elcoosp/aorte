@@ -595,12 +595,9 @@ fn push_rest(mut s: Scratch, at: u32) -> () fails { ScanError } {
 }
 
 fn eq_at(tok: str) -> u64 {
-    if tok.contains("=") {
-        return tok.find("=") catch {
-            NotFound { .. } => tok.len()
-        }
+    tok.find("=") catch {
+        NotFound { .. } => tok.len()
     }
-    tok.len()
 }
 
 /// Scan `argv` into `s`: long options, `--name=value`, `--no-<flag>`, short

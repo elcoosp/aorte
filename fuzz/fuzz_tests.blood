@@ -23,6 +23,8 @@ fn ratchet<T: coag.campaign.Target>(
     root: str,
     name: str,
 ) -> str needs { std.tasks.Tasks, std.sys.Fs, std.sys.Clock, std.sys.Env } fails { coag.campaign.Error, std.Malformed, std.json.Bad, std.sys.IoError, coag.report.Error } {
+    let _ = std.sys.Fs.remove("${root}/${name}.jsonl") ?? ()
+    let _ = std.sys.Fs.remove_tree("${root}-${name}-corpus") ?? ()
     let _: coag.campaign.Run = campaign<T>("${root}/${name}.jsonl", "${root}-${name}-corpus", name.clone(), GATE_SEED, 1024u64, 1u64)?
     let verdict: coag.report.Verdict = coag.report.ratchet("fuzz/ledger/${name}.jsonl", "${root}/${name}.jsonl")?
     match verdict {

@@ -1,8 +1,9 @@
 name: halyard
 
+# Paused: the cargo install --git step recompiled halyard on every run.
+# Re-enable push/pull_request once halyard ships prebuilt binaries + the one-line installer.
 on:
-  push:
-  pull_request:
+  workflow_dispatch:
 
 jobs:
   halyard:

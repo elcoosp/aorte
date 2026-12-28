@@ -99,10 +99,11 @@ pub fn run_multicall<T: cli.Command>(
     calls: Vec<str>,
     ext_for: str -> Ext,
     body: (str, T) -> u8,
-) -> u8 needs { std.sys.Env, std.sys.Stdio, std.sys.Process } {
+) -> u8 needs { std.sys.Env, std.sys.Stdio } {
     let args = std.os.args()
-    let argv0 = std.sys.Process.self_path() catch {
-        std.sys.IoError { .. } => "multicall",
+    let argv0: str = match std.os.argv0_bytes() {
+        .Some(bytes) => std.text.from_utf8_lossy(bytes.view_of()),
+        .None => "multicall",
     }
     run_multicall_with<T>(calls, argv0, args, ext_for, body)
 }
@@ -112,6 +113,6 @@ pub fn multicall<T: cli.Command>(
     calls: Vec<str>,
     ext_for: str -> Ext,
     body: (str, T) -> u8,
-) -> u8 needs { std.sys.Env, std.sys.Stdio, std.sys.Process } {
+) -> u8 needs { std.sys.Env, std.sys.Stdio } {
     run_multicall<T>(calls, ext_for, body)
 }

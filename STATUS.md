@@ -152,3 +152,17 @@ lint: clean (0 warnings)
   at 40 flags) is now a test. Measured 57 -> 40 ns on this host, 0 heap allocs.
 - CI: `ci.yml` runs install + `blood pkg fetch` + load/check/lint/test on ubuntu; halyard job paused
   until prebuilt binaries land.
+
+## Audit wave (third)
+
+- D3: typed dynamic completion — `Provider { field, source: fn(Query) -> Vec<Item> }`, `complete_with`
+  that descends to the subcommand node and resolves the field under the cursor, `cand\tdesc` replies,
+  cobra directive bitmask, `--aorte-complete` / `__complete` dispatch.
+- D4: man and markdown render a page per subcommand at every level (`man_pages` / `markdown_pages`),
+  ENVIRONMENT from the real binds, SEE ALSO / anchors; root output unchanged.
+- D5: opt-in Rich error style on the entry point (`ErrorStyle.Rich`, `run_rich`, `run_args_style`,
+  colour only on a tty without `NO_COLOR`), AOR codes in the envelope, exit codes 0/1/2 tested.
+- D7: `run_multicall<T>` one-call dispatch (consumed tokens stripped, per-call Ext, help on unknown).
+- P3/P4/P5: sorted field table + `table.field(...)` handles and `*_at` accessors, caller-owned
+  positional spill (`Scratch.with_spill`) for >32 positionals, `fill_rest`, per-accessor allocation
+  budgets pinned in the tests + re-measured claims (field-name 8 ns vs handle 1 ns).

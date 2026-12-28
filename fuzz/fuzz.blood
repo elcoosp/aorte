@@ -779,9 +779,8 @@ impl coag.campaign.Target for ProvenanceTarget {
         while i < 3u64 {
             let b = binds[i]
             if cli_hit[i] { cli_values.push((b.field.clone(), "cli-${i}")) }
-            if env_hit[i] {
-                let name = if b.env.len() > 0u64 { b.env.clone() } else { b.field.clone() }
-                env_values.push((name, "env-${i}"))
+            if env_hit[i] && b.env.len() > 0u64 {
+                env_values.push((b.env.clone(), "env-${i}"))
             }
             if file_hit[i] { file_values.push((b.key.clone(), "file-${i}")) }
             i += 1u64
@@ -795,7 +794,8 @@ impl coag.campaign.Target for ProvenanceTarget {
         }
         let j: u64 = 0
         while j < 3u64 {
-            let rank: u64 = naive_rank(cli_hit[j], env_hit[j], file_hit[j])
+            let env_applies: bool = env_hit[j] && binds[j].env.len() > 0u64
+            let rank: u64 = naive_rank(cli_hit[j], env_applies, file_hit[j])
             let want_value: str = if rank == 1u64 {
                 "cli-${j}"
             } else if rank == 2u64 {
@@ -815,16 +815,17 @@ impl coag.campaign.Target for ProvenanceTarget {
             if got_rank != rank {
                 return coag.campaign.Coverage.fail(
                     fail_id("provenance", "precedence"),
-                    "field ${binds[j].field}: rank ${got_rank} want ${rank} (cli=${cli_hit[j]} env=${env_hit[j]} file=${file_hit[j]})",
+                    "field ${binds[j].field}: rank ${got_rank} want ${rank} (cli=${cli_hit[j]} env=${env_applies} file=${file_hit[j]})",
                 )
             }
-            if r.value != want_value {
+            let shown: str = if binds[j].secret && want_value.len() > 0u64 { "[redacted]" } else { want_value.clone() }
+            if r.value != shown {
                 return coag.campaign.Coverage.fail(
                     fail_id("provenance", "value"),
-                    "field ${binds[j].field}: value '${r.value}' want '${want_value}'",
+                    "field ${binds[j].field}: value '${r.value}' want '${shown}'",
                 )
             }
-            let want_shadowed: u64 = naive_shadowed(cli_hit[j], env_hit[j], file_hit[j])
+            let want_shadowed: u64 = naive_shadowed(cli_hit[j], env_applies, file_hit[j])
             if r.shadowed.len() != want_shadowed {
                 return coag.campaign.Coverage.fail(
                     fail_id("provenance", "shadowed"),

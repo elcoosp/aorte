@@ -44,3 +44,12 @@ test "an unbound option has no provenance note" {
     assert tls_line.len() > 0
     assert !tls_line.contains("config")
 }
+
+test "provenance note shows opt-in field env but not implicit env" {
+    let ext = Ext.new("serve").bind_field_env("port", "serve.port").bind("tls", "serve.tls")
+    let text = explain_text(ext, explain_doc(), [])
+    let port_line = line_with(text, "--port")
+    let tls_line = line_with(text, "--tls")
+    assert port_line.contains("(env port)")
+    assert tls_line.contains("(env unset)")
+}

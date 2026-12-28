@@ -9,12 +9,43 @@ pub enum Origin {
 }
 
 /// One field's effective value with its source and the layers it shadowed.
+///
+/// A secret's bytes are never stored in `value`; `value` holds the redaction
+/// marker and the real secret stays in a private `std.Redacted<str>`.
 pub struct Resolved {
     pub field: str,
     pub value: str,
     pub from: Origin,
     pub shadowed: Vec<Origin>,
     pub secret: bool,
+    priv hidden: Option<std.Redacted<str>>,
+}
+
+impl std.Show for Resolved {
+    fn show(r: Self, mut s: str) {
+        let shown = if r.secret { "[redacted]" } else { sanitize(r.value) }
+        s.push(r.field)
+        s.push(" = ")
+        s.push(shown)
+        s.push("   <- ")
+        s.push(origin_text(r.from))
+        let j: u64 = 0
+        while j < r.shadowed.len() {
+            s.push("  [shadowed: ")
+            s.push(origin_text(r.shadowed[j]))
+            s.push("]")
+            j += 1
+        }
+    }
+}
+
+/// Explicitly reveal a resolved value; secrets only leave through this call.
+pub fn Resolved.reveal(move r: Resolved) -> str {
+    let Resolved { hidden, value, .. } = r
+    match move hidden {
+        Option.Some(h) => std.Redacted.into_inner<str>(h),
+        Option.None => value.clone(),
+    }
 }
 
 fn lookup(pairs: Vec<(str, str)>, key: str) -> Option<str> {
@@ -28,55 +59,129 @@ fn lookup(pairs: Vec<(str, str)>, key: str) -> Option<str> {
     .None
 }
 
+fn env_lookup(b: Bind, env_values: Vec<(str, str)>) -> (Option<str>, str) {
+    if b.env.len() > 0 {
+        return (lookup(env_values, b.env), b.env.clone())
+    }
+    if b.env_fallback {
+        return (lookup(env_values, b.field), b.field.clone())
+    }
+    (Option<str>.None, b.field.clone())
+}
+
+fn build_row(
+    b: Bind,
+    cli_hit: Option<str>,
+    env_hit: Option<str>,
+    env_name: str,
+    file_hit: Option<str>,
+    file_origin: Origin,
+) -> Resolved {
+    let shadowed: Vec<Origin> = []
+    let value: str = ""
+    let origin: Option<Origin> = .None
+    if cli_hit is Option.Some(v) {
+        value = v.clone()
+        origin = Option.Some { value: Origin.Cli { flag: b.field.clone() } }
+    }
+    if origin is Option.None {
+        if env_hit is Option.Some(v) {
+            value = v.clone()
+            origin = Option.Some { value: Origin.Env { name: env_name.clone() } }
+        }
+    } else if env_hit is Option.Some(_) {
+        shadowed.push(Origin.Env { name: env_name.clone() })
+    }
+    if origin is Option.None {
+        if file_hit is Option.Some(v) {
+            value = v.clone()
+            origin = Option.Some { value: file_origin.clone() }
+        }
+    } else if file_hit is Option.Some(_) {
+        shadowed.push(file_origin.clone())
+    }
+    let chosen: Origin = origin ?? Origin.Default
+    if b.secret {
+        let shown = if value.len() > 0 { "[redacted]" } else { "" }
+        Resolved {
+            field: b.field.clone(),
+            value: shown,
+            from: chosen,
+            shadowed: shadowed,
+            secret: true,
+            hidden: Option.Some { value: std.Redacted.new<str>(value) },
+        }
+    } else {
+        Resolved {
+            field: b.field.clone(),
+            value: value,
+            from: chosen,
+            shadowed: shadowed,
+            secret: false,
+            hidden: Option.None,
+        }
+    }
+}
+
 /// Apply the fixed precedence Cli > Env > File > Default to every binding.
 pub fn resolve(
     binds: Vec<Bind>,
     cli_values: Vec<(str, str)>,
     env_values: Vec<(str, str)>,
     file_values: Vec<(str, str)>,
+    file_path: str = "file",
 ) -> Vec<Resolved> {
     let out: Vec<Resolved> = []
     let i: u64 = 0
     while i < binds.len() {
         let b = binds[i]
-        let shadowed: Vec<Origin> = []
-        let mut_value: str = ""
-        let mut_origin: Option<Origin> = .None
-        if lookup(cli_values, b.field.clone()) is .Some(v) {
-            mut_value = v
-            mut_origin = .Some(Origin.Cli { flag: b.field.clone() })
+        let cli_hit = lookup(cli_values, b.field)
+        let (env_hit, env_name) = env_lookup(b, env_values)
+        let file_hit = lookup(file_values, b.key)
+        let file_origin = Origin.File { path: file_path.clone(), key: b.key.clone() }
+        out.push(build_row(b, cli_hit, env_hit, env_name, file_hit, file_origin))
+        i += 1
+    }
+    out
+}
+
+fn snapshot_value(files: config.Snapshot, key: str) -> Option<str> {
+    if files.get_str(key) is Option.Some(v) {
+        return Option<str>.Some { value: v.to_owned() }
+    }
+    Option<str>.None
+}
+
+fn snapshot_origin(files: config.Snapshot, key: str) -> Origin {
+    if files.origin(key) is Option.Some(o) {
+        match o {
+            config.Origin.File { label, .. } => Origin.File { path: label.clone(), key: key.clone() },
+            config.Origin.DotEnv { label, .. } => Origin.File { path: label.clone(), key: key.clone() },
+            config.Origin.Inline { label, .. } => Origin.File { path: label.clone(), key: key.clone() },
+            _ => Origin.File { path: "file", key: key.clone() },
         }
-        let env_name = if b.env.len() > 0 { b.env.clone() } else { b.field.clone() }
-        let env_hit = lookup(env_values, env_name.clone())
-        let file_hit = lookup(file_values, b.key.clone())
-        if mut_origin is .None {
-            if env_hit is .Some(v) {
-                mut_value = v
-                mut_origin = .Some(Origin.Env { name: env_name.clone() })
-            }
-        } else if env_hit is .Some(v) {
-            let _ = v
-            shadowed.push(Origin.Env { name: env_name.clone() })
-        }
-        if mut_origin is .None {
-            if file_hit is .Some(v) {
-                mut_value = v
-                mut_origin = .Some(Origin.File { path: "file", key: b.key.clone() })
-            }
-        } else if file_hit is .Some(v) {
-            let _ = v
-            shadowed.push(Origin.File { path: "file", key: b.key.clone() })
-        }
-        if mut_origin is .None {
-            mut_origin = .Some(Origin.Default)
-        }
-        out.push(Resolved {
-            field: b.field.clone(),
-            value: mut_value,
-            from: mut_origin ?? Origin.Default,
-            shadowed: shadowed,
-            secret: b.secret,
-        })
+    } else {
+        Origin.File { path: "file", key: key.clone() }
+    }
+}
+
+/// Apply the same precedence to bindings over a `pkg/config` snapshot, keeping
+/// each file value's real path in its provenance.
+pub fn resolve_snapshot(
+    binds: Vec<Bind>,
+    cli_values: Vec<(str, str)>,
+    env_values: Vec<(str, str)>,
+    files: config.Snapshot,
+) -> Vec<Resolved> {
+    let out: Vec<Resolved> = []
+    let i: u64 = 0
+    while i < binds.len() {
+        let b = binds[i]
+        let cli_hit = lookup(cli_values, b.field)
+        let (env_hit, env_name) = env_lookup(b, env_values)
+        let file_hit = snapshot_value(files, b.key)
+        let file_origin = snapshot_origin(files, b.key)
+        out.push(build_row(b, cli_hit, env_hit, env_name, file_hit, file_origin))
         i += 1
     }
     out
@@ -88,11 +193,11 @@ pub fn explain_rows(rows: Vec<Resolved>) -> Vec<str> {
     let i: u64 = 0
     while i < rows.len() {
         let r = rows[i]
-        let shown = if r.secret { "[redacted]" } else { sanitize(r.value.clone()) }
-        let mut_line = "${r.field} = ${shown}   <- ${origin_text(r.from.clone())}"
+        let shown = if r.secret { "[redacted]" } else { sanitize(r.value) }
+        let mut_line = "${r.field} = ${shown}   <- ${origin_text(r.from)}"
         let j: u64 = 0
         while j < r.shadowed.len() {
-            mut_line.push("  [shadowed: ${origin_text(r.shadowed[j].clone())}]")
+            mut_line.push("  [shadowed: ${origin_text(r.shadowed[j])}]")
             j += 1
         }
         out.push(mut_line)
@@ -104,15 +209,38 @@ pub fn explain_rows(rows: Vec<Resolved>) -> Vec<str> {
 /// Human text for one origin.
 pub fn origin_text(o: Origin) -> str {
     match o {
-        Origin.Cli { flag } => "cli ${sanitize(flag.clone())}",
-        Origin.Env { name } => "env ${sanitize(name.clone())}",
-        Origin.File { path, key } => "file ${sanitize(path.clone())}:${sanitize(key.clone())}",
+        Origin.Cli { flag } => "cli ${sanitize(flag)}",
+        Origin.Env { name } => "env ${sanitize(name)}",
+        Origin.File { path, key } => "file ${sanitize(path)}:${sanitize(key)}",
         Origin.Default => "default",
     }
 }
 
+/// Parse a TOML document through `pkg/config`, flattening tables to dotted
+/// leaf keys and keeping `path` as the file origin.
+pub fn load_toml_snapshot(text: str, path: str) -> config.Snapshot fails { config.Error } {
+    config.parse_toml_config(text, path)?
+}
+
+/// Parse a dotenv document through `pkg/config`, keeping `path` and each
+/// assignment's line as provenance.
+pub fn load_dotenv_snapshot(text: str, path: str) -> config.Snapshot fails { config.Error } {
+    config.parse_dotenv_config(text, path)?
+}
+
+/// Parse a configuration document through `pkg/config`, choosing dotenv for
+/// `.env`/`.dotenv` paths and TOML otherwise.
+pub fn load_file_snapshot(text: str, path: str) -> config.Snapshot fails { config.Error } {
+    if path.ends_with(".env") || path.ends_with(".dotenv") {
+        return load_dotenv_snapshot(text, path)?
+    }
+    load_toml_snapshot(text, path)?
+}
+
 /// Parse \`key = value\` lines (dotenv or TOML leaf) into pairs, skipping blanks
-/// and comments.
+/// and comments. Kept for callers that only need raw pairs; use
+/// [[load_file_snapshot]] and [[resolve_snapshot]] for real TOML/dotenv parsing
+/// with per-value provenance.
 pub fn load_file_values(text: str, label: str) -> Vec<(str, str)> {
     let out: Vec<(str, str)> = []
     let lines = text.lines()

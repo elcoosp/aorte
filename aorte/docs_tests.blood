@@ -49,7 +49,7 @@ test "man page lists options with env and default" {
 
 test "man page is deterministic" {
     let spec = cli.describe<ServeDoc>("serve")
-    let a = man_page(spec.clone(), serve_ext())
+    let a = man_page(spec, serve_ext())
     let b = man_page(spec, serve_ext())
     assert a == b
 }
@@ -69,7 +69,7 @@ test "markdown page has the standard sections" {
 
 test "markdown page is deterministic" {
     let spec = cli.describe<ServeDoc>("serve")
-    let a = markdown_page(spec.clone(), serve_ext())
+    let a = markdown_page(spec, serve_ext())
     let b = markdown_page(spec, serve_ext())
     assert a == b
 }
@@ -170,4 +170,103 @@ test "markdown example fences grow past backticks" {
     let page = markdown_from_doc(doc, ext)
     assert page.contains("````sh\necho ```\n````")
     assert page.contains("````\nout ```\n````")
+}
+
+@derive(cli.Command)
+pub enum DocsLeaf {
+    Add {
+        @cli.Command(long: "force", help: "Force the add")
+        force: bool = false,
+        @cli.Command(long: "token", env: "TREE_TOKEN", help: "Auth token")
+        token: str = "",
+    },
+}
+
+@derive(cli.Command)
+pub enum DocsGroup {
+    Sub {
+        sub: DocsLeaf,
+        @cli.Command(long: "verbose", help: "Verbose output")
+        verbose: bool = false,
+    },
+}
+
+@derive(cli.Command)
+pub enum DocsTree {
+    Group {
+        group: DocsGroup,
+        @cli.Command(long: "tls", help: "Enable TLS")
+        tls: bool = false,
+    },
+}
+
+test "a two-level command produces per-command sections" {
+    let spec = cli.describe<DocsTree>("tree")
+    let ext = Ext.new("tree").about("Tree CLI")
+    let md = markdown_page(spec, ext.clone())
+    assert md.contains("# tree group")
+    assert md.contains("# tree group sub")
+    assert md.contains("# tree group sub add")
+    assert md.contains("<a id=\"tree-group-sub-add\"></a>")
+    assert md.contains("## See also")
+    assert md.contains("](#tree-group)")
+    let man = man_page(spec, ext.clone())
+    assert man.contains(".TH \"tree-group\" \"1\"")
+    assert man.contains(".TH \"tree-group-sub\" \"1\"")
+    assert man.contains(".TH \"tree-group-sub-add\" \"1\"")
+    assert man.contains(".SH SEE ALSO")
+    assert man.contains("tree-group-sub(1)")
+}
+
+test "a subcommand's options appear on its own page" {
+    let spec = cli.describe<DocsTree>("tree")
+    let ext = Ext.new("tree").about("Tree CLI")
+    let pages = markdown_pages(spec, ext.clone())
+    assert pages.len() == 4
+    let leaf_body: str = ""
+    let sub_body: str = ""
+    let group_body: str = ""
+    let i: u64 = 0
+    while i < pages.len() {
+        if pages[i].name == "tree group sub add" {
+            leaf_body = pages[i].body.clone()
+        }
+        if pages[i].name == "tree group sub" {
+            sub_body = pages[i].body.clone()
+        }
+        if pages[i].name == "tree group" {
+            group_body = pages[i].body.clone()
+        }
+        i += 1
+    }
+    assert leaf_body.len() > 0
+    assert leaf_body.contains("## Options")
+    assert leaf_body.contains("--force")
+    assert leaf_body.contains("TREE_TOKEN")
+    assert leaf_body.contains("## Environment")
+    assert sub_body.contains("--verbose")
+    assert !sub_body.contains("--force")
+    assert group_body.contains("--tls")
+    assert !group_body.contains("--force")
+    let man_pages = man_pages(spec, ext)
+    assert man_pages.len() == 4
+    assert man_pages[3].name == "tree group sub add"
+    assert man_pages[3].body.contains("--force")
+    assert man_pages[3].body.contains("TREE_TOKEN")
+    assert man_pages[1].body.contains("tree-group-sub-add(1)")
+}
+
+test "env_vars renders a field env fallback" {
+    let doc = CommandDoc {
+        name: "tree",
+        about: "",
+        usage: "tree",
+        arguments: [],
+        options: [],
+        commands: [],
+    }
+    let ext = Ext.new("tree").bind_field_env("port", "tree.port")
+    let envs = env_vars(doc, ext)
+    assert envs.len() == 1
+    assert envs[0].0 == "port"
 }

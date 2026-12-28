@@ -1,0 +1,240 @@
+namespace aorte_transcript
+
+pub struct BinSpec {
+    pub name: str,
+    pub path: str,
+}
+
+pub struct RunOptions {
+    pub update: bool = false,
+    pub bins: Vec<BinSpec> = [],
+    pub bin_dir: str = "",
+}
+
+pub struct CliOptions {
+    pub update: bool = false,
+    pub help: bool = false,
+    pub bad: str = "",
+    pub bin_dir: str = "",
+    pub bins: Vec<BinSpec> = [],
+    pub files: Vec<str> = [],
+}
+
+pub struct CaseReport {
+    pub file: str,
+    pub command: str,
+    pub passed: bool,
+    pub detail: str,
+}
+
+pub struct RunReport {
+    pub total: u64 = 0,
+    pub passed: u64 = 0,
+    pub failed: u64 = 0,
+    pub updated: u64 = 0,
+    pub results: Vec<CaseReport> = [],
+}
+
+struct ExecOutcome {
+    stdout: str = "",
+    stderr: str = "",
+    exit_code: i64 = 0,
+    error: str = "",
+}
+
+fn split_bin(spec: str) -> BinSpec {
+    let at = spec.find("=") catch {
+        std.NotFound { .. } => spec.len(),
+    }
+    if at >= spec.len() {
+        return BinSpec { name: "", path: "" }
+    }
+    BinSpec {
+        name: spec[0..at].trim().clone(),
+        path: spec[at + 1..spec.len()].trim().clone(),
+    }
+}
+
+pub fn parse_cli(args: Vec<str>) -> CliOptions {
+    let out = CliOptions {}
+    let i: u64 = 0
+    while i < args.len() {
+        let a = args[i]
+        if a == "--update" {
+            out.update = true
+        } else if a == "--help" || a == "-h" {
+            out.help = true
+        } else if a == "--bin" && i + 1 < args.len() {
+            i += 1
+            let b = split_bin(args[i].clone())
+            if b.name.len() == 0 {
+                out.bad = "--bin wants NAME=PATH"
+            } else {
+                out.bins.push(b)
+            }
+        } else if a.starts_with("--bin=") {
+            let b = split_bin(a[6..a.len()].clone())
+            if b.name.len() == 0 {
+                out.bad = "--bin wants NAME=PATH"
+            } else {
+                out.bins.push(b)
+            }
+        } else if a == "--bin-dir" && i + 1 < args.len() {
+            i += 1
+            out.bin_dir = args[i].clone()
+        } else if a.starts_with("--bin-dir=") {
+            out.bin_dir = a[10..a.len()].clone()
+        } else if a.starts_with("-") {
+            out.bad = "unknown flag ${a}"
+        } else {
+            out.files.push(a.clone())
+        }
+        i += 1
+    }
+    out
+}
+
+pub fn bin_cache_dir() -> str needs { std.sys.Env } {
+    std.sys.Env.var("AORTE_TRANSCRIPT_BIN_DIR") ?? "/tmp/aorte-transcript-bin"
+}
+
+fn build_example(example: str, out: str) -> bool needs { std.sys.Env, std.sys.Process } fails { std.sys.IoError } {
+    let blood = std.sys.Env.var("BLOOD") ?? "blood"
+    let cmd = std.sys.command(blood)
+    std.sys.arg(mut cmd, "build")
+    std.sys.arg(mut cmd, example)
+    std.sys.arg(mut cmd, "-o")
+    std.sys.arg(mut cmd, out)
+    let res = std.sys.Process.run_status(cmd)?
+    match res.status {
+        std.sys.Exit.Code { code } => code == 0,
+        _ => false,
+    }
+}
+
+fn resolve_program(program: str, options: RunOptions, cache_dir: str) -> str needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { std.sys.IoError } {
+    for b in options.bins {
+        if b.name == program {
+            return b.path.clone()
+        }
+    }
+    if options.bin_dir.len() > 0 {
+        let in_dir = std.path.join(options.bin_dir.clone(), program.clone())
+        if std.sys.Fs.exists(in_dir.clone())? {
+            return in_dir
+        }
+    }
+    if program.contains("/") {
+        return program.clone()
+    }
+    let example = "examples/${program}"
+    if std.sys.Fs.exists("${example}/package.blood")? {
+        let out = std.path.join(cache_dir, program.clone())
+        if !std.sys.Fs.exists(out.clone())? {
+            std.sys.Fs.make_dir_all(cache_dir)?
+            let ok = build_example(example, out.clone())?
+            if !ok {
+                return program.clone()
+            }
+        }
+        return out
+    }
+    program.clone()
+}
+
+fn exit_code(status: std.sys.Exit) -> i64 {
+    match status {
+        std.sys.Exit.Code { code } => code.to_i64(),
+        std.sys.Exit.Signal { number } => 128 + number.to_i64(),
+        std.sys.Exit.Unknown => -1,
+    }
+}
+
+fn execute_case(program: str, case: aorte.TranscriptCase, options: RunOptions, cache_dir: str) -> ExecOutcome needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { std.sys.IoError } {
+    if case.argv.len() == 0 {
+        return ExecOutcome { error: "empty command" }
+    }
+    let bin = resolve_program(program, options, cache_dir)?
+    let cmd = std.sys.command(bin)
+    let i: u64 = 1
+    while i < case.argv.len() {
+        std.sys.arg(mut cmd, case.argv[i].clone())
+        i += 1
+    }
+    let res = std.sys.Process.run_status(cmd)?
+    ExecOutcome {
+        stdout: res.stdout.clone(),
+        stderr: res.stderr.clone(),
+        exit_code: exit_code(res.status),
+    }
+}
+
+fn detail_for(case: aorte.TranscriptCase, outcome: ExecOutcome) -> str {
+    if outcome.error.len() > 0 {
+        return outcome.error.clone()
+    }
+    let out = ""
+    if !aorte.matches_stream(case.expected.clone(), outcome.stdout.clone()) {
+        out.push("stdout expected:\n${case.expected}\nstdout actual:\n${outcome.stdout}")
+    }
+    if !aorte.matches_stream(case.stderr.clone(), outcome.stderr.clone()) {
+        if out.len() > 0 {
+            out.push("\n")
+        }
+        out.push("stderr expected:\n${case.stderr}\nstderr actual:\n${outcome.stderr}")
+    }
+    if outcome.exit_code != case.exit_code {
+        if out.len() > 0 {
+            out.push("\n")
+        }
+        out.push("exit expected ${case.exit_code}, got ${outcome.exit_code}")
+    }
+    out
+}
+
+pub fn run_transcripts(files: Vec<str>, options: RunOptions) -> RunReport needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { std.sys.IoError, std.Malformed } {
+    let report = RunReport {}
+    let cache_dir = bin_cache_dir()
+    for path in files {
+        let text = std.sys.Fs.read_text(path.clone())?
+        let cases = aorte.transcript_cases(text.clone())
+        let actuals: Vec<aorte.TranscriptActual> = []
+        for c in cases {
+            let program = if c.argv.len() > 0 { c.argv[0].clone() } else { "" }
+            let outcome = try {
+                execute_case(program.clone(), c.clone(), options.clone(), cache_dir.clone())?
+            } catch {
+                std.sys.IoError { .. } => ExecOutcome { error: "could not run ${program}" },
+            }
+            let ok = outcome.error.len() == 0
+            let pass = ok
+                && aorte.matches_stream(c.expected.clone(), outcome.stdout.clone())
+                && aorte.matches_stream(c.stderr.clone(), outcome.stderr.clone())
+                && outcome.exit_code == c.exit_code
+            let detail = if pass { "" } else { detail_for(c.clone(), outcome.clone()) }
+            report.results.push(CaseReport {
+                file: path.clone(),
+                command: c.command.clone(),
+                passed: pass,
+                detail: detail,
+            })
+            report.total += 1
+            if pass {
+                report.passed += 1
+            } else {
+                report.failed += 1
+            }
+            actuals.push(aorte.TranscriptActual {
+                stdout: outcome.stdout.clone(),
+                stderr: outcome.stderr.clone(),
+                exit_code: outcome.exit_code,
+            })
+        }
+        if options.update && actuals.len() == cases.len() {
+            let fresh = aorte.rewrite_transcript(text, actuals)
+            std.sys.write_text(path.clone(), fresh)?
+            report.updated += cases.len()
+        }
+    }
+    report
+}

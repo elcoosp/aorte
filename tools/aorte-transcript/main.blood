@@ -1,0 +1,54 @@
+namespace aorte_transcript
+
+const USAGE: str = "usage: aorte-transcript [--update] [--bin NAME=PATH]... [--bin-dir DIR] FILE...\n"
+
+fn run_cli(args: Vec<str>) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { std.sys.IoError, std.Malformed } {
+    let opts = parse_cli(args)
+    if opts.help {
+        std.sys.Stdio.write_out(USAGE)?
+        return 0
+    }
+    if opts.bad.len() > 0 {
+        std.sys.Stdio.write_out("error: ${opts.bad}\n${USAGE}")?
+        return 2
+    }
+    if opts.files.len() == 0 {
+        std.sys.Stdio.write_out(USAGE)?
+        return 2
+    }
+    let options: RunOptions = RunOptions {
+        update: opts.update,
+        bins: opts.bins.clone(),
+        bin_dir: opts.bin_dir.clone(),
+    }
+    let report = run_transcripts(opts.files.clone(), options)?
+    for r in report.results {
+        if !r.passed {
+            std.sys.Stdio.eprintln("FAIL ${r.file}: $ ${r.command}\n${r.detail}")
+        }
+    }
+    let summary = "aorte-transcript: passed=${report.passed} failed=${report.failed} updated=${report.updated} total=${report.total}\n"
+    std.sys.Stdio.write_out(summary)?
+    if opts.update {
+        0
+    } else if report.failed > 0 {
+        1
+    } else {
+        0
+    }
+}
+
+pub fn main() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } {
+    try {
+        run_cli(std.os.args())?
+    } catch {
+        std.sys.IoError { .. } => {
+            std.sys.Stdio.eprintln("aorte-transcript: I/O failure")
+            1
+        },
+        std.Malformed { .. } => {
+            std.sys.Stdio.eprintln("aorte-transcript: malformed transcript")
+            1
+        },
+    }
+}

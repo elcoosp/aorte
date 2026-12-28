@@ -16,6 +16,15 @@ fn near_miss(word: str) -> str {
     word[0..mut_cut].clone()
 }
 
+/// The long spelling when present, otherwise the short one.
+fn long_or_short(o: OptionDoc) -> str {
+    if o.long.len() > 0 {
+        o.long.clone()
+    } else {
+        o.short.clone()
+    }
+}
+
 /// Append a `--port=v`-style value when the option takes one.
 fn with_value(word: str, o: OptionDoc) -> str {
     if o.value.len() > 0 {
@@ -25,26 +34,63 @@ fn with_value(word: str, o: OptionDoc) -> str {
     }
 }
 
+/// The `--name=` empty-value shape for a value-taking option.
+fn with_empty_value(word: str) -> str {
+    "${word}="
+}
+
+/// The `--no-<name>` negation spelling of a long option.
+fn negated(word: str) -> str {
+    if word.starts_with("--") && word.len() > 2 {
+        "--no-${word[2..word.len()].clone()}"
+    } else {
+        "--no-${word.clone()}"
+    }
+}
+
 /// A random argv shaped by the command's own spellings: valid options, their
-/// values, near-miss typos, `--`, and operands.
+/// values, near-miss typos, `--name=` empty, `--no-` negation, `--`, subcommands,
+/// arity-style option-plus-operands, and operands.
 pub fn argv_for(doc: CommandDoc, mut tape: std.Tape, max_tokens: u64) -> Vec<str> {
     let out: Vec<str> = []
     let count = tape.uint_span(0, max_tokens)
     let i: u64 = 0
     while i < count {
-        let roll = tape.pick(6)
+        let roll = tape.pick(10)
         if roll == 0 && doc.options.len() > 0 {
             let o = doc.options[tape.pick(doc.options.len())]
-            let word = if o.long.len() > 0 { o.long.clone() } else { o.short.clone() }
-            out.push(with_value(word, o))
+            out.push(with_value(long_or_short(o), o))
         } else if roll == 1 && doc.options.len() > 0 {
             let o = doc.options[tape.pick(doc.options.len())]
-            let word = if o.long.len() > 0 { o.long.clone() } else { o.short.clone() }
-            out.push(near_miss(word))
+            out.push(near_miss(long_or_short(o)))
         } else if roll == 2 {
             out.push("--")
         } else if roll == 3 && doc.commands.len() > 0 {
             out.push(doc.commands[tape.pick(doc.commands.len())].value.clone())
+        } else if roll == 4 && doc.options.len() > 0 {
+            let o = doc.options[tape.pick(doc.options.len())]
+            let word = long_or_short(o)
+            if o.value.len() > 0 && o.default.len() == 0 {
+                out.push(with_empty_value(word))
+            } else {
+                out.push(tape.ascii(8))
+            }
+        } else if roll == 5 && doc.options.len() > 0 {
+            let o = doc.options[tape.pick(doc.options.len())]
+            if o.long.len() > 0 {
+                out.push(negated(o.long.clone()))
+            } else {
+                out.push(tape.ascii(8))
+            }
+        } else if roll == 6 && doc.options.len() > 0 {
+            let o = doc.options[tape.pick(doc.options.len())]
+            let word = long_or_short(o)
+            out.push(word)
+            if o.value.len() > 0 && i + 2 < count {
+                out.push("7")
+                out.push(tape.ascii(8))
+                i += 2
+            }
         } else {
             out.push(tape.ascii(8))
         }

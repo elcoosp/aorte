@@ -8,7 +8,82 @@ pub struct DiffGreet {
     names: Vec<str>,
 }
 
+@derive(cli.Command)
+pub struct DiffReq {
+    @cli.Command(long: "name", help: "Required name")
+    name: str,
+    @cli.Command(short: "v", help: "Verbose")
+    verbose: bool = false,
+}
+
+@derive(cli.Command)
+pub struct DiffNeg {
+    @cli.Command(long: "tls", negate: "--no-tls", help: "Enable TLS")
+    tls: bool = false,
+    @cli.Command(long: "name", help: "Name")
+    name: str = "",
+}
+
+@derive(cli.Command)
+pub struct DiffPair {
+    @cli.Command(long: "pair", arity: 2, help: "Pair")
+    pair: (str, str),
+    @cli.Command(short: "v", help: "Verbose")
+    verbose: bool = false,
+}
+
+@derive(cli.Command)
+pub struct DiffPos {
+    @cli.Command(positional: true, help: "Only one")
+    only: str = "d",
+}
+
+@derive(cli.Command)
+pub enum DiffEnum {
+    Add { name: str = "", force: bool = false },
+    Rm { all: bool = false },
+}
+
 const CORPUS: str = "{\"schema\": \"argv-golden-v1\", \"spec\": \"greet-v1\", \"argv\": [\"-n\", \"2\", \"ana\"], \"expect\": {\"ok\": {\"count\": 2}, \"err\": null}, \"origin\": \"seed\"}\n{\"schema\": \"argv-golden-v1\", \"spec\": \"greet-v1\", \"argv\": [\"ana\", \"bob\"], \"expect\": {\"ok\": {\"count\": 1}, \"err\": null}, \"origin\": \"seed\"}\n{\"schema\": \"argv-golden-v1\", \"spec\": \"greet-v1\", \"argv\": [\"--nope\"], \"expect\": {\"ok\": null, \"err\": {\"kind\": \"UnknownFlag\"}}, \"origin\": \"seed\"}\n"
+
+const PARITY_CORPUS: str = "{\"schema\": \"argv-golden-v1\", \"spec\": \"greet-v1\", \"argv\": [\"-n\", \"2\", \"ana\"], \"expect\": {\"ok\": {\"count\": 2}, \"err\": null}, \"origin\": \"seed\"}\n{\"schema\": \"argv-golden-v1\", \"spec\": \"greet-v1\", \"argv\": [\"ana\", \"bob\"], \"expect\": {\"ok\": {\"count\": 1}, \"err\": null}, \"origin\": \"seed\"}\n{\"schema\": \"argv-golden-v1\", \"spec\": \"greet-v1\", \"argv\": [\"--nope\"], \"expect\": {\"ok\": null, \"err\": {\"kind\": \"UnknownFlag\"}}, \"origin\": \"seed\"}\n{\"schema\": \"argv-golden-v1\", \"spec\": \"req-v1\", \"argv\": [], \"expect\": {\"ok\": null, \"err\": {\"kind\": \"MissingRequired\"}}, \"origin\": \"required-missing\"}\n{\"schema\": \"argv-golden-v1\", \"spec\": \"req-v1\", \"argv\": [\"--name\", \"ana\"], \"expect\": {\"ok\": {}, \"err\": null}, \"origin\": \"required-present\"}\n{\"schema\": \"argv-golden-v1\", \"spec\": \"req-v1\", \"argv\": [\"--name\"], \"expect\": {\"ok\": null, \"err\": {\"kind\": \"MissingValue\"}}, \"origin\": \"required-no-value\"}\n{\"schema\": \"argv-golden-v1\", \"spec\": \"req-v1\", \"argv\": [\"--name=ana\"], \"expect\": {\"ok\": {}, \"err\": null}, \"origin\": \"required-equals\"}\n{\"schema\": \"argv-golden-v1\", \"spec\": \"req-v1\", \"argv\": [\"--name=\"], \"expect\": {\"ok\": {}, \"err\": null}, \"origin\": \"name-equals-empty\"}\n{\"schema\": \"argv-golden-v1\", \"spec\": \"req-v1\", \"argv\": [\"--name\", \"ana\", \"extra\"], \"expect\": {\"ok\": null, \"err\": {\"kind\": \"UnexpectedArgument\"}}, \"origin\": \"unexpected-operand\"}\n{\"schema\": \"argv-golden-v1\", \"spec\": \"req-v1\", \"argv\": [\"--name\", \"ana\", \"--nope\"], \"expect\": {\"ok\": null, \"err\": {\"kind\": \"UnknownFlag\"}}, \"origin\": \"unknown-flag\"}\n{\"schema\": \"argv-golden-v1\", \"spec\": \"req-v1\", \"argv\": [\"-v\", \"--name\", \"ana\"], \"expect\": {\"ok\": {}, \"err\": null}, \"origin\": \"short-flag\"}\n{\"schema\": \"argv-golden-v1\", \"spec\": \"req-v1\", \"argv\": [\"--name\", \"ana\", \"--name\", \"bob\"], \"expect\": {\"ok\": null, \"err\": {\"kind\": \"Duplicate\"}}, \"origin\": \"duplicate\"}\n{\"schema\": \"argv-golden-v1\", \"spec\": \"req-v1\", \"argv\": [\"--name\", \"ana\", \"--\", \"extra\"], \"expect\": {\"ok\": null, \"err\": {\"kind\": \"UnexpectedArgument\"}}, \"origin\": \"dash-dash-operand\"}\n{\"schema\": \"argv-golden-v1\", \"spec\": \"neg-v1\", \"argv\": [], \"expect\": {\"ok\": {}, \"err\": null}, \"origin\": \"neg-empty\"}\n{\"schema\": \"argv-golden-v1\", \"spec\": \"neg-v1\", \"argv\": [\"--tls\"], \"expect\": {\"ok\": {}, \"err\": null}, \"origin\": \"neg-flag\"}\n{\"schema\": \"argv-golden-v1\", \"spec\": \"neg-v1\", \"argv\": [\"--no-tls\"], \"expect\": {\"ok\": {}, \"err\": null}, \"origin\": \"neg-no-flag\"}\n{\"schema\": \"argv-golden-v1\", \"spec\": \"neg-v1\", \"argv\": [\"--tls\", \"--no-tls\"], \"expect\": {\"ok\": {}, \"err\": null}, \"origin\": \"neg-flag-then-no\"}\n{\"schema\": \"argv-golden-v1\", \"spec\": \"neg-v1\", \"argv\": [\"--no-tls\", \"--tls\"], \"expect\": {\"ok\": {}, \"err\": null}, \"origin\": \"neg-no-then-flag\"}\n{\"schema\": \"argv-golden-v1\", \"spec\": \"neg-v1\", \"argv\": [\"--no-tls=1\"], \"expect\": {\"ok\": null, \"err\": {\"kind\": \"UnexpectedValue\"}}, \"origin\": \"neg-no-equals\"}\n{\"schema\": \"argv-golden-v1\", \"spec\": \"neg-v1\", \"argv\": [\"--no-nope\"], \"expect\": {\"ok\": null, \"err\": {\"kind\": \"UnknownFlag\"}}, \"origin\": \"neg-no-unknown\"}\n{\"schema\": \"argv-golden-v1\", \"spec\": \"neg-v1\", \"argv\": [\"--name=\"], \"expect\": {\"ok\": {}, \"err\": null}, \"origin\": \"name-equals-empty\"}\n{\"schema\": \"argv-golden-v1\", \"spec\": \"pair-v1\", \"argv\": [\"--pair\", \"a\", \"b\"], \"expect\": {\"ok\": {}, \"err\": null}, \"origin\": \"arity-two\"}\n{\"schema\": \"argv-golden-v1\", \"spec\": \"pair-v1\", \"argv\": [\"--pair=a\", \"b\"], \"expect\": {\"ok\": {}, \"err\": null}, \"origin\": \"arity-two-equals\"}\n{\"schema\": \"argv-golden-v1\", \"spec\": \"pair-v1\", \"argv\": [\"--pair\", \"a\"], \"expect\": {\"ok\": null, \"err\": {\"kind\": \"MissingValue\"}}, \"origin\": \"arity-two-missing\"}\n{\"schema\": \"argv-golden-v1\", \"spec\": \"pair-v1\", \"argv\": [\"--pair\", \"a\", \"b\", \"c\"], \"expect\": {\"ok\": null, \"err\": {\"kind\": \"UnexpectedArgument\"}}, \"origin\": \"arity-two-operand\"}\n{\"schema\": \"argv-golden-v1\", \"spec\": \"pair-v1\", \"argv\": [\"--pair\", \"a\", \"b\", \"--pair\", \"c\", \"d\"], \"expect\": {\"ok\": null, \"err\": {\"kind\": \"Duplicate\"}}, \"origin\": \"arity-two-duplicate\"}\n{\"schema\": \"argv-golden-v1\", \"spec\": \"pair-v1\", \"argv\": [\"--pair=\"], \"expect\": {\"ok\": null, \"err\": {\"kind\": \"MissingValue\"}}, \"origin\": \"arity-two-empty\"}\n{\"schema\": \"argv-golden-v1\", \"spec\": \"pair-v1\", \"argv\": [\"--pair\", \"a\", \"--\"], \"expect\": {\"ok\": {}, \"err\": null}, \"origin\": \"arity-two-dash-dash\"}\n{\"schema\": \"argv-golden-v1\", \"spec\": \"pos-v1\", \"argv\": [], \"expect\": {\"ok\": {}, \"err\": null}, \"origin\": \"pos-empty\"}\n{\"schema\": \"argv-golden-v1\", \"spec\": \"pos-v1\", \"argv\": [\"a\"], \"expect\": {\"ok\": {}, \"err\": null}, \"origin\": \"pos-one\"}\n{\"schema\": \"argv-golden-v1\", \"spec\": \"pos-v1\", \"argv\": [\"a\", \"b\"], \"expect\": {\"ok\": null, \"err\": {\"kind\": \"UnexpectedArgument\"}}, \"origin\": \"pos-unexpected-operand\"}\n{\"schema\": \"argv-golden-v1\", \"spec\": \"pos-v1\", \"argv\": [\"--\", \"a\"], \"expect\": {\"ok\": {}, \"err\": null}, \"origin\": \"dash-dash-operand\"}\n{\"schema\": \"argv-golden-v1\", \"spec\": \"pos-v1\", \"argv\": [\"--\"], \"expect\": {\"ok\": {}, \"err\": null}, \"origin\": \"dash-dash-only\"}\n{\"schema\": \"argv-golden-v1\", \"spec\": \"pos-v1\", \"argv\": [\"--\", \"--name\"], \"expect\": {\"ok\": {}, \"err\": null}, \"origin\": \"dash-dash-flaglike\"}\n{\"schema\": \"argv-golden-v1\", \"spec\": \"pos-v1\", \"argv\": [\"-x\"], \"expect\": {\"ok\": null, \"err\": {\"kind\": \"UnknownFlag\"}}, \"origin\": \"pos-unknown-flag\"}\n{\"schema\": \"argv-golden-v1\", \"spec\": \"enum-v1\", \"argv\": [], \"expect\": {\"ok\": null, \"err\": {\"kind\": \"MissingSubcommand\"}}, \"origin\": \"empty-enum\"}\n{\"schema\": \"argv-golden-v1\", \"spec\": \"enum-v1\", \"argv\": [\"add\"], \"expect\": {\"ok\": {}, \"err\": null}, \"origin\": \"enum-add\"}\n{\"schema\": \"argv-golden-v1\", \"spec\": \"enum-v1\", \"argv\": [\"add\", \"--name\", \"x\"], \"expect\": {\"ok\": {}, \"err\": null}, \"origin\": \"enum-add-name\"}\n{\"schema\": \"argv-golden-v1\", \"spec\": \"enum-v1\", \"argv\": [\"add\", \"--name=\"], \"expect\": {\"ok\": {}, \"err\": null}, \"origin\": \"enum-name-equals-empty\"}\n{\"schema\": \"argv-golden-v1\", \"spec\": \"enum-v1\", \"argv\": [\"add\", \"extra\"], \"expect\": {\"ok\": null, \"err\": {\"kind\": \"UnexpectedArgument\"}}, \"origin\": \"enum-unexpected-operand\"}\n{\"schema\": \"argv-golden-v1\", \"spec\": \"enum-v1\", \"argv\": [\"rm\", \"--all\"], \"expect\": {\"ok\": {}, \"err\": null}, \"origin\": \"enum-rm\"}\n{\"schema\": \"argv-golden-v1\", \"spec\": \"enum-v1\", \"argv\": [\"bogus\"], \"expect\": {\"ok\": null, \"err\": {\"kind\": \"UnknownSubcommand\"}}, \"origin\": \"enum-unknown\"}\n{\"schema\": \"argv-golden-v1\", \"spec\": \"enum-v1\", \"argv\": [\"--\", \"add\"], \"expect\": {\"ok\": null, \"err\": {\"kind\": \"UnexpectedArgument\"}}, \"origin\": \"enum-dash-dash\"}\n"
+
+fn corpus_outcome(spec: str, argv: Vec<str>) -> str {
+    if spec == "greet-v1" {
+        return run_case<DiffGreet>(Ext.new("greet"), argv)
+    }
+    if spec == "req-v1" {
+        return run_case<DiffReq>(Ext.new("req"), argv)
+    }
+    if spec == "neg-v1" {
+        return run_case<DiffNeg>(Ext.new("neg"), argv)
+    }
+    if spec == "pair-v1" {
+        return run_case<DiffPair>(Ext.new("pair"), argv)
+    }
+    if spec == "pos-v1" {
+        return run_case<DiffPos>(Ext.new("pos"), argv)
+    }
+    if spec == "enum-v1" {
+        return run_case<DiffEnum>(Ext.new("enum"), argv)
+    }
+    "UnknownSpec"
+}
+
+fn check_corpus(records: Vec<GoldenRecord>) -> Vec<str> {
+    let out: Vec<str> = []
+    let i: u64 = 0
+    while i < records.len() {
+        let r = records[i]
+        let got = corpus_outcome(r.spec.clone(), r.argv.clone())
+        let want = if r.expect_ok { "ok" } else { r.err_kind.clone() }
+        if got != want {
+            out.push("${r.spec} (${r.origin}): [${std.text.join(r.argv.clone(), " ")}] expected ${want}, got ${got}")
+        }
+        i += 1
+    }
+    out
+}
 
 test "golden corpus matches aorte.parse" {
     let recs = parse_golden(CORPUS)
@@ -43,5 +118,42 @@ test "the shipped corpus file runs through the lane" {
         assert recs.len() == 3
         let bad = check_golden<DiffGreet>(Ext.new("greet"), recs)
         assert bad.len() == 0
+    }
+}
+
+test "gate G1: parity corpus has at least 30 vectors and no divergence" {
+    let report = parse_golden_counted(PARITY_CORPUS)
+    assert report.malformed == 0
+    assert report.records.len() >= 30
+    let bad = check_corpus(report.records)
+    assert bad.len() == 0
+}
+
+test "gate G1: every divergent shape is represented in the corpus" {
+    let report = parse_golden_counted(PARITY_CORPUS)
+    assert report.records.len() >= 30
+    let shapes: Vec<str> = [
+        "required-missing",
+        "empty-enum",
+        "unexpected-operand",
+        "arity-two",
+        "neg-no-flag",
+        "name-equals-empty",
+        "dash-dash-only",
+    ]
+    assert shapes.len() == 7
+    let i: u64 = 0
+    while i < shapes.len() {
+        let want = shapes[i].clone()
+        let seen: u64 = 0
+        let j: u64 = 0
+        while j < report.records.len() {
+            if report.records[j].origin == want {
+                seen += 1
+            }
+            j += 1
+        }
+        assert seen > 0
+        i += 1
     }
 }

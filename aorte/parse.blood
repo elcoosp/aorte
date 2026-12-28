@@ -147,3 +147,257 @@ pub fn run<T: cli.Command>(ext: Ext, body: T -> u8) -> u8 needs { std.sys.Env, s
         u => cli.report(u),
     }
 }
+
+/// Where the host layers come from for a layered entry point.
+pub struct Sources {
+    pub file_path: str = "",
+}
+
+/// A file source for the layered entry point.
+pub fn Sources.file(move path: str) -> Sources {
+    Sources { file_path: path }
+}
+
+/// A command parsed with layered config, together with its provenance.
+pub struct Layered<T> {
+    pub value: T,
+    pub rows: Vec<Resolved>,
+}
+
+/// The field name behind a long or short spelling.
+fn bind_field(spelling: str) -> str {
+    if spelling.starts_with("--") {
+        return spelling[2..spelling.len()].clone()
+    }
+    if spelling.starts_with("-") {
+        return spelling[1..spelling.len()].clone()
+    }
+    spelling.clone()
+}
+
+/// The spelling and value-taking shape of the option bound to \`field\`.
+fn bind_option(doc: CommandDoc, field: str) -> (str, bool) {
+    let i: u64 = 0
+    while i < doc.options.len() {
+        let o = doc.options[i]
+        if o.long.len() > 0 && bind_field(o.long.clone()) == field {
+            return (o.long.clone(), o.value.len() > 0)
+        }
+        if o.short.len() > 0 && bind_field(o.short.clone()) == field {
+            return (o.short.clone(), o.value.len() > 0)
+        }
+        i += 1
+    }
+    ("--${field}", true)
+}
+
+/// Sample every binding's env name from the host.
+pub fn sample_env(ext: Ext) -> Vec<(str, str)> needs { std.sys.Env } {
+    let out: Vec<(str, str)> = []
+    let i: u64 = 0
+    while i < ext.binds.len() {
+        let b = ext.binds[i]
+        let name = if b.env.len() > 0 { b.env.clone() } else { b.field.clone() }
+        if std.sys.Env.var(name.clone()) is .Some(v) {
+            out.push((name, v))
+        }
+        i += 1
+    }
+    out
+}
+
+/// Sample a \`key = value\` file from the host, ignoring missing or unreadable
+/// files.
+pub fn sample_file(path: str) -> Vec<(str, str)> needs { std.sys.Fs, std.sys.Stdio } {
+    if path.len() == 0 {
+        return []
+    }
+    let text = try {
+        if std.sys.Fs.exists(path.clone())? {
+            std.sys.Fs.read_text(path.clone())?
+        } else {
+            ""
+        }
+    } catch {
+        std.sys.IoError { .. } => {
+            std.sys.Stdio.eprintln("${path} unreadable; continuing without it")
+            ""
+        },
+        std.Malformed { .. } => {
+            std.sys.Stdio.eprintln("${path} is not valid UTF-8; ignoring it")
+            ""
+        },
+    }
+    load_file_values(text, path)
+}
+
+/// Drop the hidden aorte directives before matching real argv.
+fn strip_directives(args: Vec<str>) -> Vec<str> {
+    let out: Vec<str> = []
+    let i: u64 = 0
+    while i < args.len() {
+        if args[i] != EXPLAIN_FLAG && args[i] != DIAGRAM_FLAG {
+            out.push(args[i].clone())
+        }
+        i += 1
+    }
+    out
+}
+
+/// The explicit CLI values for every bound field, read through \`cli.matches\`.
+fn cli_values_from<T: cli.Command>(ext: Ext, args: Vec<str>) -> Vec<(str, str)> fails { cli.Usage } {
+    let spec = spec_of<T>(ext.clone())
+    let m = cli.matches(spec, args)?
+    let out: Vec<(str, str)> = []
+    let i: u64 = 0
+    while i < ext.binds.len() {
+        let b = ext.binds[i]
+        if cli.count_hits(m.clone(), cli.ROOT_CMD, b.field.clone()) > 0 {
+            let texts = cli.texts(m.clone(), cli.ROOT_CMD, b.field.clone())
+            if texts.len() > 0 {
+                out.push((b.field.clone(), texts[texts.len() - 1].clone()))
+            }
+        }
+        i += 1
+    }
+    out
+}
+
+/// The current effective values after sampling every layer except CLI.
+pub fn resolve_layered<T: cli.Command>(
+    ext: Ext,
+    args: Vec<str>,
+    env_values: Vec<(str, str)>,
+    file_values: Vec<(str, str)>,
+) -> Vec<Resolved> fails { cli.Usage } {
+    let cli_values = cli_values_from<T>(ext.clone(), strip_directives(args))?
+    resolve(ext.binds, cli_values, env_values, file_values)
+}
+
+/// Add env/file winners to argv so \`cli\` decodes the merged value.
+fn layered_args<T: cli.Command>(ext: Ext, args: Vec<str>, rows: Vec<Resolved>) -> Vec<str> {
+    let spec = spec_of<T>(ext.clone())
+    let doc = parse_help(cli.help(spec, cli.ROOT_CMD, cli.HelpLevel.All), ext.name.clone())
+    let out: Vec<str> = []
+    let i: u64 = 0
+    while i < rows.len() {
+        let row = rows[i]
+        let from_config = match row.from {
+            Origin.Env { .. } => true,
+            Origin.File { .. } => true,
+            _ => false,
+        }
+        if from_config && row.value.len() > 0 {
+            let (spelling, takes_value) = bind_option(doc.clone(), row.field.clone())
+            if takes_value {
+                out.push(spelling)
+                out.push(row.value.clone())
+            } else if row.value == "true" || row.value == "1" || row.value == "yes" || row.value == "on" {
+                out.push(spelling)
+            }
+        }
+        i += 1
+    }
+    let j: u64 = 0
+    while j < args.len() {
+        out.push(args[j].clone())
+        j += 1
+    }
+    out
+}
+
+/// Parse \`T\` across CLI, env and file layers, returning its value and
+/// provenance.
+pub fn parse_layered<T: cli.Command>(
+    ext: Ext,
+    args: Vec<str>,
+    env_values: Vec<(str, str)>,
+    file_values: Vec<(str, str)>,
+) -> Layered<T> fails { cli.Usage } {
+    let rows = resolve_layered<T>(ext.clone(), args.clone(), env_values, file_values)?
+    let effective = layered_args<T>(ext.clone(), args, rows.clone())
+    let spec = spec_of<T>(ext)
+    let value = cli.parse_spec<T>(spec, effective)?
+    Layered { value: value, rows: rows }
+}
+
+/// Parse \`T\` after sampling the host Env and Fs layers.
+pub fn layer<T: cli.Command>(
+    ext: Ext,
+    args: Vec<str>,
+    sources: Sources,
+) -> Layered<T> needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } fails { cli.Usage } {
+    let env_values = sample_env(ext.clone())
+    let file_values = sample_file(sources.file_path.clone())
+    parse_layered<T>(ext, args, env_values, file_values)?
+}
+
+/// The explain text with the real provenance chain appended.
+pub fn layered_explain<T: cli.Command>(
+    ext: Ext,
+    args: Vec<str>,
+    env_values: Vec<(str, str)>,
+    file_values: Vec<(str, str)>,
+) -> str {
+    let spec = spec_of<T>(ext.clone())
+    let doc = parse_help(cli.help(spec, cli.ROOT_CMD, cli.HelpLevel.All), ext.name.clone())
+    let base = explain_text(ext.clone(), doc, args.clone())
+    let rows = try {
+        resolve_layered<T>(ext, args, env_values, file_values)?
+    } catch {
+        cli.Usage { .. } => [],
+    }
+    let chain = explain_rows(rows)
+    let out: Vec<str> = []
+    out.push(base)
+    out.push("config layers:")
+    let i: u64 = 0
+    while i < chain.len() {
+        out.push(chain[i].clone())
+        i += 1
+    }
+    std.text.join(out, "\n")
+}
+
+/// The layered \`--aorte-explain\` directive, when enabled and asked for.
+pub fn layered_directive<T: cli.Command>(
+    ext: Ext,
+    args: Vec<str>,
+    env_values: Vec<(str, str)>,
+    file_values: Vec<(str, str)>,
+) -> Option<cli.Usage> {
+    if ext.explain && has_flag(args.clone(), EXPLAIN_FLAG) {
+        let body = layered_explain<T>(ext, args, env_values, file_values)
+        return .Some(cli.Usage {
+            message: body,
+            usage: "",
+            code: 0,
+            kind: cli.UsageKind.Help { level: cli.HelpLevel.Long },
+        })
+    }
+    .None
+}
+
+/// Parse argv across sampled config layers, run \`body\`, and report the
+/// envelope. Host layers are sampled here, at the edge.
+pub fn run_layered<T: cli.Command>(
+    ext: Ext,
+    sources: Sources,
+    body: Layered<T> -> u8,
+) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } {
+    let args = std.os.args()
+    try {
+        let env_values = sample_env(ext.clone())
+        let file_values = sample_file(sources.file_path.clone())
+        if layered_directive<T>(ext.clone(), args.clone(), env_values.clone(), file_values.clone()) is .Some(u) {
+            return cli.report(u)
+        }
+        if directive<T>(ext.clone(), args.clone()) is .Some(u) {
+            return cli.report(u)
+        }
+        let layered_value = parse_layered<T>(ext, args, env_values, file_values)?
+        body(layered_value)
+    } catch {
+        u => cli.report(u),
+    }
+}

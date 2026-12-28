@@ -15,59 +15,26 @@ pub fn ext() -> aorte.Ext {
         .about("Serve files over HTTP")
         .bind_env("port", "serve.port", "PORT")
         .bind("tls", "serve.tls")
+        .with_explain()
 }
 
-/// Resolve every bound field across Cli > Env > File > Default.
-pub fn layered(args: Vec<str>, env: Vec<(str, str)>, file_text: str) -> Vec<aorte.Resolved> {
-    let cli: Vec<(str, str)> = []
-    let i: u64 = 0
-    while i + 1 < args.len() {
-        if args[i] == "--port" || args[i] == "-p" {
-            cli.push(("port", args[i + 1].clone()))
-        }
-        if args[i] == "--tls" {
-            cli.push(("tls", "true"))
-        }
-        i += 1
-    }
-    let files = aorte.load_file_values(file_text, "serve.toml")
-    aorte.resolve(ext().binds, cli, env, files)
-}
-
-pub fn main() -> u8 needs { std.sys.Env, std.sys.Stdio, std.sys.Fs } {
-    let args = std.os.args()
-    let env: Vec<(str, str)> = []
-    if std.sys.Env.var("PORT") is .Some(v) {
-        env.push(("PORT", v))
-    }
-    let file_text = try {
-        if std.sys.Fs.exists("serve.toml")? {
-            std.sys.Fs.read_text("serve.toml")?
-        } else {
-            ""
-        }
-    } catch {
-        std.sys.IoError { .. } => {
-            std.sys.Stdio.eprintln("serve.toml unreadable; continuing without it")
-            ""
-        },
-        std.Malformed { .. } => {
-            std.sys.Stdio.eprintln("serve.toml is not valid UTF-8; ignoring it")
-            ""
-        },
-    }
-    let rows = layered(args, env, file_text)
-    let lines = aorte.explain_rows(rows)
+fn render(l: aorte.Layered<Serve>) -> u8 needs { std.sys.Stdio } {
+    let lines = aorte.explain_rows(l.rows)
     std.sys.Stdio.write_out("${std.text.join(lines, "\n")}\n") catch {
         std.sys.IoError { .. } => return 1,
     }
     0
 }
 
+pub fn main() -> u8 needs { std.sys.Env, std.sys.Stdio, std.sys.Fs } {
+    aorte.run_layered<Serve>(ext(), aorte.Sources.file("serve.toml")) { l => render(l) }
+}
+
 test "cli beats env beats file" {
     let args: Vec<str> = ["--port", "9000"]
     let env: Vec<(str, str)> = [("PORT", "8000")]
-    let rows = layered(args, env, "serve.port = 7000\n")
+    let files = aorte.load_file_values("serve.port = 7000\n", "serve.toml")
+    let rows = aorte.resolve_layered<Serve>(ext(), args, env, files)?
     assert rows[0].value == "9000"
     assert aorte.origin_text(rows[0].from.clone()) == "cli port"
     assert rows[0].shadowed.len() == 2
@@ -76,7 +43,8 @@ test "cli beats env beats file" {
 test "env beats file" {
     let args: Vec<str> = []
     let env: Vec<(str, str)> = [("PORT", "8000")]
-    let rows = layered(args, env, "serve.port = 7000\n")
+    let files = aorte.load_file_values("serve.port = 7000\n", "serve.toml")
+    let rows = aorte.resolve_layered<Serve>(ext(), args, env, files)?
     assert rows[0].value == "8000"
     assert aorte.origin_text(rows[0].from.clone()) == "env PORT"
 }
@@ -84,7 +52,8 @@ test "env beats file" {
 test "file fills what nothing else sets" {
     let args: Vec<str> = []
     let env: Vec<(str, str)> = []
-    let rows = layered(args, env, "serve.port = 7000\n")
+    let files = aorte.load_file_values("serve.port = 7000\n", "serve.toml")
+    let rows = aorte.resolve_layered<Serve>(ext(), args, env, files)?
     assert rows[0].value == "7000"
     assert aorte.origin_text(rows[0].from.clone()) == "file file:serve.port"
 }

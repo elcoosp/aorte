@@ -1,3 +1,5 @@
+[![BloodPkg](https://bloodpkg.org/badge/elcoosp/aorte.svg)](https://bloodpkg.org/pkg/elcoosp/aorte/)
+
 <div align="center">
 
 <img src="https://cdn.jsdelivr.net/gh/elcoosp/aorte@main/docs/logo.png" width="300" alt="aorte logo">

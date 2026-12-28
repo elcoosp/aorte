@@ -4,12 +4,13 @@
 
 **The CLI experience layer for Blood — docs, completions, config provenance and a 45 ns zero-allocation argv scanner**
 
-Derive-first commands stay exactly as `std.cli` wrote them. aorte adds the layers std leaves out, and a fast path that beats `std.cli` by 9× without breaking a single test against it.
+Derive-first commands stay exactly as `std.cli` wrote them. aorte adds the layers std leaves out, and a fast path that beats `std.cli` by 14× without breaking a single test against it.
 
+[![ci](https://img.shields.io/github/actions/workflow/status/elcoosp/aorte/ci.yml?style=flat-square&label=ci)](https://github.com/elcoosp/aorte/actions/workflows/ci.yml)
 [![release](https://img.shields.io/github/v/release/elcoosp/aorte?style=flat-square)](https://github.com/elcoosp/aorte/releases)
 [![license](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue?style=flat-square)](LICENSE-MIT)
 ![blood](https://img.shields.io/badge/blood-0.0.25-red?style=flat-square)
-![tests](https://img.shields.io/badge/tests-118%20passing-brightgreen?style=flat-square)
+![tests](https://img.shields.io/badge/tests-159%20passing-brightgreen?style=flat-square)
 
 <p align="center"><a href="#quickstart">Quickstart</a> • <a href="#features">Features</a> • <a href="#the-fast-path">Fast path</a> • <a href="#usage">Usage</a> • <a href="#status">Status</a></p>
 

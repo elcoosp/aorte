@@ -123,6 +123,78 @@ pub fn main() -> u8 needs { std.sys.Env, std.sys.Stdio } {
     let f1 = std.perf.now_ns()
     out.push("fast_scan_ns=${per_call(f1 - f0, iterations)}")
 
+    let scanned = aorte.Scratch.new()
+    let _ = aorte.scan(ft, args3, mut scanned) catch {
+        aorte.ScanError.UnknownFlag { .. } => 0u32,
+        aorte.ScanError.MissingValue { .. } => 0u32,
+        aorte.ScanError.Duplicate { .. } => 0u32,
+        aorte.ScanError.Overflow { .. } => 0u32,
+        aorte.ScanError.UnexpectedArgument { .. } => 0u32,
+        aorte.ScanError.UnknownSubcommand { .. } => 0u32,
+        aorte.ScanError.MissingRequired { .. } => 0u32,
+        aorte.ScanError.MissingSubcommand { .. } => 0u32,
+        aorte.ScanError.MissingDependency { .. } => 0u32,
+        aorte.ScanError.Conflict { .. } => 0u32,
+    }
+    let a0 = std.perf.now_ns()
+    let ai: u64 = 0
+    let asum: u64 = 0
+    while ai < iterations {
+        asum += scanned.count(ft, "count")
+        if scanned.flag(ft, "tls") { asum += 1 }
+        ai += 1
+    }
+    let a1 = std.perf.now_ns()
+    out.push("fast_access_field_ns=${per_call(a1 - a0, iterations)}")
+    let cf = ft.field("count")
+    let tf = ft.field("tls")
+    let ah0 = std.perf.now_ns()
+    let ahi: u64 = 0
+    let ahsum: u64 = 0
+    while ahi < iterations {
+        ahsum += scanned.count_at(cf)
+        if scanned.flag_at(tf) { ahsum += 1 }
+        ahi += 1
+    }
+    let ah1 = std.perf.now_ns()
+    out.push("fast_access_handle_ns=${per_call(ah1 - ah0, iterations)}")
+    if asum == 999 && ahsum == 999 {
+        return 1
+    }
+
+    let spill_argv: Vec<str> = []
+    let si: u64 = 0
+    while si < 200 {
+        spill_argv.push("h${si}")
+        si += 1
+    }
+    let spill_buf = Vec.with_capacity<u32>(200)
+    let spill_scratch = aorte.Scratch.with_spill(aorte.Scratch.new(), move spill_buf)
+    let sp0 = std.perf.now_ns()
+    let spi: u64 = 0
+    let spill_total: u64 = 0
+    while spi < iterations {
+        let _ = aorte.scan(ft, spill_argv, mut spill_scratch) catch {
+            aorte.ScanError.UnknownFlag { .. } => 0u32,
+            aorte.ScanError.MissingValue { .. } => 0u32,
+            aorte.ScanError.Duplicate { .. } => 0u32,
+            aorte.ScanError.Overflow { .. } => 0u32,
+            aorte.ScanError.UnexpectedArgument { .. } => 0u32,
+            aorte.ScanError.UnknownSubcommand { .. } => 0u32,
+            aorte.ScanError.MissingRequired { .. } => 0u32,
+            aorte.ScanError.MissingSubcommand { .. } => 0u32,
+            aorte.ScanError.MissingDependency { .. } => 0u32,
+            aorte.ScanError.Conflict { .. } => 0u32,
+        }
+        spill_total += spill_scratch.rest_len.to_u64()
+        spi += 1
+    }
+    let sp1 = std.perf.now_ns()
+    out.push("spill_scan_200_ns=${per_call(sp1 - sp0, iterations)}")
+    if spill_total == 999 {
+        return 1
+    }
+
     let m0 = std.perf.now_ns()
     let a: u64 = 0
     let total: u64 = 0

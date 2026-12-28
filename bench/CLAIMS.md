@@ -14,7 +14,11 @@ mac-mini-2.home (arm64), blood 0.0.25 (was also measured on 0.0.23), release bui
 | S1 | `aorte.parse_prepared<Ping>` (spec built once) | ≤ 180 | **654 ns** (0.0.25; 465 on 0.0.23) | open |
 | S1 | `aorte.scan<Ping>` (own matcher, zero-alloc scratch) | ≤ 180 | **45 ns** (~15 ns/token) | **met** |
 | S1 | heap allocs, `aorte.scan<Ping>` | 0 | **0** (`@budget(0)` green) | **met** |
-| S1 | `aorte.fast_table` build (once per process) | — | 20 µs | — |
+| S1 | `aorte.fast_table` build (once per process) | — | 20 µs (22.25 µs on 2026-12-28, noisy) | — |
+| S1 | field access by name (`count` + `flag`, 2 lookups) | — | **8 ns** (2026-12-28, min of 4) | — |
+| S1 | field access by `table.field` handle (`count_at` + `flag_at`) | — | **1 ns** (2026-12-28, min of 4) | — |
+| S3 | 200 positionals + caller-owned spill | ≤ 1 spill block | **1 block** (`Vec.with_capacity(200)`; scan 0 extra allocs) | **met** |
+| S3 | 200-positional scan with spill | ≤ 12 000 ns (60 ns/token) | **2 551 ns** (~12.8 ns/token; noisy host) | **met** |
 | S7 | `aorte.man_page` (spec → man) | ≤ 2 ms | 3.3 µs (0.0.25) | met |
 | S7 | `aorte.man_prepared` (prepared → man) | ≤ 2 ms | **0.75 µs** (4.4× faster) | met |
 
@@ -60,11 +64,46 @@ So the honest ceiling for a fresh parse in 0.0.23 is ~470 ns with `prepare`, and
 ~530 ns without. What *is* ours to win, we won: rendering from a prepared
 command is 4.3× faster, and `aorte.parse_prepared` drops the `describe` rebuild.
 
+## P3/P4/P5: field handles, spill, and accessor budgets (2026-12-28)
+
+`aorte.fast_table` now precomputes `fields: Vec<FieldSlot>` sorted by field
+name; `field_index` binary-searches it instead of scanning every flag, and
+`table.field("port")` returns a reusable `Field` handle accepted by every
+`*_at` accessor. Measured on Mac-mini-2.local (arm64), blood 0.0.25, release
+build, 50 000 iterations per loop, min of four runs on a shared host (load
+average 55–68; absolute timings are noisy, the handle/name ratio is stable):
+by-name `count` + `flag` = 8 ns; handle `count_at` + `flag_at` = 1 ns;
+fast-table build = 22 250 ns; fast scan = 132 ns; 200-positional spill scan =
+2 551 ns (~12.8 ns/token).
+
+The fixed 32-slot scratch is unchanged for <=32 hits. `Scratch.with_spill`
+attaches a caller-owned `Vec<u32>`; positionals beyond slot 32 spill there
+(one allocation when the caller preallocates it, zero inside the scan). A
+33rd positional without a spill is still `ScanError.Overflow { slot: "rest" }`.
+With a caller-preallocated 200-slot spill, scanning 200 positionals and
+filling a preallocated `Vec<str>` both run under `@budget(max_heap_allocs: 0)`.
+
+Accessor allocation matrix (extended in `aorte/fast_tests.blood`):
+zero-alloc — `count_at`, `flag_at`, `uint_at`, `sub`, `text_at` with an SSO
+(≤23 B) value, `fill_rest` into a preallocated `out`, and the spill scan with
+preallocated capacity. Allocating — `rest` (1 block for the returned Vec;
+use `fill_rest` to reuse an out Vec), `words_at` (2 blocks with a delimiter:
+returned Vec + split parts), `extras_at` (1 block for the returned Vec), and
+`text_at` on a long (>23 B) token (2 blocks). The budget `0` claim is limited
+to those zero-alloc accessors; the allocating ones carry pinned budgets in
+their tests.
+
 ## How to reproduce
 
 ```sh
 export PATH="$HOME/.blood/bin:$PATH"
-blood build bench.main -o /tmp/aorte_bench && /tmp/aorte_bench
+blood build bench -o /tmp/aorte_bench && /tmp/aorte_bench
+```
+
+Run the P3/P4/P5 allocation tests with:
+
+```sh
+blood test aorte/fast_tests.blood
 ```
 
 ## Honest reading

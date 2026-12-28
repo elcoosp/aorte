@@ -30,6 +30,18 @@ pub struct Lookup {
     pub compares: u64,
 }
 
+/// One field name and its first flag index, sorted by name.
+pub struct FieldSlot {
+    pub name: str,
+    pub index: u32,
+}
+
+/// A resolved field handle: `table.field("port")` reads no table on each use.
+@derive(Copy)
+pub struct Field {
+    pub idx: i64,
+}
+
 /// One option in the fast table.
 pub struct FlagSpec {
     pub field: str,
@@ -63,6 +75,7 @@ pub struct Node {
 pub struct FastTable {
     pub nodes: Vec<Node>,
     pub flags: Vec<FlagSpec>,
+    pub fields: Vec<FieldSlot>,
     pub relations: Vec<Relation>,
 }
 
@@ -82,6 +95,8 @@ pub struct Scratch {
     pub extra_len: u32,
     pub node: u32,
     pub after_dd: bool,
+    pub spill: Vec<u32>,
+    pub has_spill: bool,
 }
 
 /// A fast-path refusal.
@@ -115,7 +130,17 @@ pub fn Scratch.new() -> Scratch {
         extra_len: 0u32,
         node: 0u32,
         after_dd: false,
+        spill: [],
+        has_spill: false,
     }
+}
+
+/// Attach a caller-owned spill for positional rest indices beyond the 32 inline
+/// slots. Reuse the same Vec across scans; capacity covers the spill.
+pub fn Scratch.with_spill(move s: Scratch, move out: Vec<u32>) -> Scratch {
+    s.spill = out
+    s.has_spill = true
+    s
 }
 
 fn negated_by(ext: Ext, field: str) -> bool {
@@ -380,11 +405,47 @@ fn add_node(mut table: FastTable, spec: cli.Spec, ext: Ext, cmd: cli.CmdId, move
     id
 }
 
+/// Distinct field names sorted for binary search, keeping the first flag index.
+fn build_fields(flags: Vec<FlagSpec>) -> Vec<FieldSlot> {
+    let out: Vec<FieldSlot> = []
+    let i: u64 = 0
+    while i < flags.len() {
+        let name = flags[i].field.clone()
+        let mut_lo: u64 = 0
+        let mut_hi = out.len()
+        while mut_lo < mut_hi {
+            let mid = mut_lo + (mut_hi - mut_lo) / 2
+            if name_order(out[mid].name.clone(), name.clone()) < 0 {
+                mut_lo = mid + 1
+            } else {
+                mut_hi = mid
+            }
+        }
+        let present = mut_lo < out.len() && out[mut_lo].name == name
+        if !present {
+            let at = out.len()
+            out.push(FieldSlot { name: "", index: 0u32 })
+            let j = at
+            while j > mut_lo {
+                out[j].name = out[j - 1].name.clone()
+                out[j].index = out[j - 1].index
+                j -= 1
+            }
+            out[mut_lo].name = name
+            out[mut_lo].index = i.to_u32()
+        }
+        i += 1
+    }
+    out
+}
+
 /// Build the fast table for `T`'s whole command tree.
 pub fn fast_table(spec: cli.Spec, move ext: Ext) -> FastTable {
-    let table = FastTable { nodes: [], flags: [], relations: ext.relations.clone() }
+    let table = FastTable { nodes: [], flags: [], fields: [], relations: ext.relations.clone() }
     let root = add_node(mut table, spec, ext.clone(), cli.ROOT_CMD, ext.name.clone())
     let _ = root
+    let fields = build_fields(table.flags)
+    table.fields = fields
     table
 }
 
@@ -487,6 +548,15 @@ fn sub_index(table: FastTable, node: u32, name: str) -> i64 {
     -1i64
 }
 
+/// The argv index stored for the positional rest at `at`.
+fn rest_slot(s: Scratch, at: u64) -> u32 {
+    if at < SLOTS {
+        s.rest[at]
+    } else {
+        s.spill[at - SLOTS]
+    }
+}
+
 /// Push one hit into the scratch; returns its hit index.
 fn push_hit(mut s: Scratch, table: FastTable, flag: i64, text: u32, off: u32) -> u32 fails { ScanError } {
     if s.hit_len.to_u64() >= SLOTS {
@@ -513,10 +583,14 @@ fn add_extra(mut s: Scratch, hit: u32, token_index: u32) -> () fails { ScanError
 }
 
 fn push_rest(mut s: Scratch, at: u32) -> () fails { ScanError } {
-    if s.rest_len.to_u64() >= SLOTS {
+    let len = s.rest_len.to_u64()
+    if len < SLOTS {
+        s.rest[len] = at
+    } else if s.has_spill {
+        s.spill.push(at)
+    } else {
         fail ScanError.Overflow { slot: "rest" }
     }
-    s.rest[s.rest_len.to_u64()] = at
     s.rest_len += 1u32
 }
 
@@ -537,6 +611,7 @@ pub fn scan(table: FastTable, argv: Vec<str>, mut s: Scratch) -> u32 fails { Sca
     s.hit_len = 0u32
     s.rest_len = 0u32
     s.extra_len = 0u32
+    s.spill.clear()
     s.after_dd = false
     let i: u64 = 0
     while i < argv.len() {
@@ -674,11 +749,11 @@ pub fn scan(table: FastTable, argv: Vec<str>, mut s: Scratch) -> u32 fails { Sca
     let node = table.nodes[s.node.to_u64()]
     if s.rest_len.to_u64() > 0 {
         if node.subs.len() > 0 && node.positional_count == 0u32 {
-            fail ScanError.UnknownSubcommand { token: argv[s.rest[0].to_u64()].clone() }
+            fail ScanError.UnknownSubcommand { token: argv[rest_slot(s, 0).to_u64()].clone() }
         }
         if !node.has_rest && s.rest_len.to_u64() > node.positional_count.to_u64() {
             let extra = node.positional_count.to_u64()
-            fail ScanError.UnexpectedArgument { token: argv[s.rest[extra].to_u64()].clone() }
+            fail ScanError.UnexpectedArgument { token: argv[rest_slot(s, extra).to_u64()].clone() }
         }
     }
     let k = node.flag_start.to_u64()
@@ -697,16 +772,28 @@ pub fn scan(table: FastTable, argv: Vec<str>, mut s: Scratch) -> u32 fails { Sca
     s.hit_len
 }
 
-/// The table index for `field`, or -1.
+/// The table index for `field`, or -1, via the sorted field table.
 pub fn field_index(table: FastTable, field: str) -> i64 {
-    let i: u64 = 0
-    while i < table.flags.len() {
-        if table.flags[i].field == field {
-            return i.to_i64()
+    let lo: u64 = 0
+    let hi = table.fields.len()
+    while lo < hi {
+        let mid = lo + (hi - lo) / 2
+        let ord = name_order(table.fields[mid].name, field)
+        if ord == 0 {
+            return table.fields[mid].index.to_i64()
         }
-        i += 1
+        if ord < 0 {
+            lo = mid + 1
+        } else {
+            hi = mid
+        }
     }
     -1i64
+}
+
+/// A reusable handle for `name`; pass it to the `*_at` accessors.
+pub fn FastTable.field(t: FastTable, name: str) -> Field {
+    Field { idx: field_index(t, name) }
 }
 
 /// The text of a hit: the argv slice, `"true"` for a bare flag, `"false"` for a
@@ -723,9 +810,9 @@ fn hit_text(s: Scratch, argv: Vec<str>, at: u64) -> str {
     tok[s.offs[at].to_u64()..tok.len()].clone()
 }
 
-/// How many times `field` was given.
-pub fn Scratch.count(s: Scratch, table: FastTable, field: str) -> u64 {
-    let idx = field_index(table, field)
+/// How many times a resolved field was given.
+pub fn Scratch.count_at(s: Scratch, f: Field) -> u64 {
+    let idx = f.idx
     let n: u64 = 0
     let i: u64 = 0
     while i < s.hit_len.to_u64() {
@@ -737,9 +824,14 @@ pub fn Scratch.count(s: Scratch, table: FastTable, field: str) -> u64 {
     n
 }
 
-/// Whether `field` is on: the last hit wins, a negation turns it off.
-pub fn Scratch.flag(s: Scratch, table: FastTable, field: str) -> bool {
-    let idx = field_index(table, field)
+/// How many times `field` was given.
+pub fn Scratch.count(s: Scratch, table: FastTable, field: str) -> u64 {
+    s.count_at(table.field(field))
+}
+
+/// Whether a resolved field is on: the last hit wins, a negation turns it off.
+pub fn Scratch.flag_at(s: Scratch, f: Field) -> bool {
+    let idx = f.idx
     let on = false
     let i: u64 = 0
     while i < s.hit_len.to_u64() {
@@ -751,9 +843,14 @@ pub fn Scratch.flag(s: Scratch, table: FastTable, field: str) -> bool {
     on
 }
 
-/// The last value for `field`, if any.
-pub fn Scratch.text(s: Scratch, table: FastTable, argv: Vec<str>, field: str) -> Option<str> {
-    let idx = field_index(table, field)
+/// Whether `field` is on: the last hit wins, a negation turns it off.
+pub fn Scratch.flag(s: Scratch, table: FastTable, field: str) -> bool {
+    s.flag_at(table.field(field))
+}
+
+/// The last value for a resolved field, if any.
+pub fn Scratch.text_at(s: Scratch, argv: Vec<str>, f: Field) -> Option<str> {
+    let idx = f.idx
     let out: Option<str> = .None
     let i: u64 = 0
     while i < s.hit_len.to_u64() {
@@ -765,9 +862,14 @@ pub fn Scratch.text(s: Scratch, table: FastTable, argv: Vec<str>, field: str) ->
     out
 }
 
-/// Extra value tokens consumed by an arity > 1 option for `field`.
-pub fn Scratch.extras(s: Scratch, table: FastTable, argv: Vec<str>, field: str) -> Vec<str> {
-    let idx = field_index(table, field)
+/// The last value for `field`, if any.
+pub fn Scratch.text(s: Scratch, table: FastTable, argv: Vec<str>, field: str) -> Option<str> {
+    s.text_at(argv, table.field(field))
+}
+
+/// Extra value tokens consumed by an arity > 1 option for a resolved field.
+pub fn Scratch.extras_at(s: Scratch, argv: Vec<str>, f: Field) -> Vec<str> {
+    let idx = f.idx
     let out: Vec<str> = []
     let i: u64 = 0
     while i < s.hit_len.to_u64() {
@@ -785,9 +887,14 @@ pub fn Scratch.extras(s: Scratch, table: FastTable, argv: Vec<str>, field: str) 
     out
 }
 
-/// Every value for `field`, in order, split by the declared delimiter.
-pub fn Scratch.words(s: Scratch, table: FastTable, argv: Vec<str>, field: str) -> Vec<str> {
-    let idx = field_index(table, field)
+/// Extra value tokens consumed by an arity > 1 option for `field`.
+pub fn Scratch.extras(s: Scratch, table: FastTable, argv: Vec<str>, field: str) -> Vec<str> {
+    s.extras_at(argv, table.field(field))
+}
+
+/// Every value for a resolved field, in order, split by the declared delimiter.
+pub fn Scratch.words_at(s: Scratch, table: FastTable, argv: Vec<str>, f: Field) -> Vec<str> {
+    let idx = f.idx
     let sep = if idx >= 0 { table.flags[idx.to_u64()].delim.clone() } else { "" }
     let out: Vec<str> = []
     let i: u64 = 0
@@ -810,9 +917,14 @@ pub fn Scratch.words(s: Scratch, table: FastTable, argv: Vec<str>, field: str) -
     out
 }
 
-/// The `u64` value of `field`, or `fallback` when absent or unparseable.
-pub fn Scratch.uint(s: Scratch, table: FastTable, argv: Vec<str>, field: str, fallback: u64) -> u64 {
-    if s.text(table, argv, field) is .Some(text) {
+/// Every value for `field`, in order, split by the declared delimiter.
+pub fn Scratch.words(s: Scratch, table: FastTable, argv: Vec<str>, field: str) -> Vec<str> {
+    s.words_at(table, argv, table.field(field))
+}
+
+/// The `u64` value of a resolved field, or `fallback` when absent or unparseable.
+pub fn Scratch.uint_at(s: Scratch, argv: Vec<str>, f: Field, fallback: u64) -> u64 {
+    if s.text_at(argv, f) is .Some(text) {
         let v = cli.read_u64(text) catch {
             cli.ValueError { .. } => fallback,
         }
@@ -821,14 +933,25 @@ pub fn Scratch.uint(s: Scratch, table: FastTable, argv: Vec<str>, field: str, fa
     fallback
 }
 
+/// The `u64` value of `field`, or `fallback` when absent or unparseable.
+pub fn Scratch.uint(s: Scratch, table: FastTable, argv: Vec<str>, field: str, fallback: u64) -> u64 {
+    s.uint_at(argv, table.field(field), fallback)
+}
+
+/// Fill a caller-owned Vec with the positional rest, reusing its capacity.
+pub fn Scratch.fill_rest(s: Scratch, argv: Vec<str>, mut out: Vec<str>) {
+    out.clear()
+    let i: u64 = 0
+    while i < s.rest_len.to_u64() {
+        out.push(argv[rest_slot(s, i).to_u64()].clone())
+        i += 1
+    }
+}
+
 /// The positional rest, in order.
 pub fn Scratch.rest(s: Scratch, argv: Vec<str>) -> Vec<str> {
     let out: Vec<str> = []
-    let i: u64 = 0
-    while i < s.rest_len.to_u64() {
-        out.push(argv[s.rest[i].to_u64()].clone())
-        i += 1
-    }
+    s.fill_rest(argv, mut out)
     out
 }
 

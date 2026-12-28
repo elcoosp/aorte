@@ -16,12 +16,39 @@ pub enum FastCli {
     Rm { all: bool = false },
 }
 
+@derive(cli.Command)
+pub struct FastPair {
+    @cli.Command(long: "pair", arity: 2, help: "Pair")
+    pair: (str, str),
+    @cli.Command(short: "v", help: "Verbose")
+    verbose: bool = false,
+}
+
 fn fast_serve() -> FastTable {
     fast_table(cli.describe<FastServe>("serve"), Ext.new("serve"))
 }
 
 fn fast_cli() -> FastTable {
     fast_table(cli.describe<FastCli>("tool"), Ext.new("tool").alias("rm", "delete"))
+}
+
+fn fast_pair() -> FastTable {
+    fast_table(cli.describe<FastPair>("pair"), Ext.new("pair"))
+}
+
+fn scan_either(t: FastTable, argv: Vec<str>, mut s: Scratch) -> u32 {
+    scan(t, argv, mut s) catch {
+        ScanError.UnknownFlag { .. } => 0u32,
+        ScanError.MissingValue { .. } => 0u32,
+        ScanError.Duplicate { .. } => 0u32,
+        ScanError.Overflow { .. } => 0u32,
+        ScanError.UnexpectedArgument { .. } => 0u32,
+        ScanError.UnknownSubcommand { .. } => 0u32,
+        ScanError.MissingRequired { .. } => 0u32,
+        ScanError.MissingSubcommand { .. } => 0u32,
+        ScanError.MissingDependency { .. } => 0u32,
+        ScanError.Conflict { .. } => 0u32,
+    }
 }
 
 test "the fast table maps spellings to fields" {
@@ -590,4 +617,217 @@ test "hit mask deduplicates flags in every word without copying the scratch" {
         ScanError.Conflict { .. } => "other",
     }
     assert high == "duplicate:--f64"
+}
+
+test "field handles read the sorted field table without rescanning flags" {
+    let t = fast_serve()
+    assert t.fields.len() == t.flags.len()
+    assert t.fields[0].name == "port"
+    assert t.fields[1].name == "tls"
+    assert field_index(t, "port") == 0
+    assert field_index(t, "tls") == 1
+    assert field_index(t, "missing") < 0
+    let argv: Vec<str> = ["--tls", "-p", "9000", "a.txt"]
+    let s = Scratch.new()
+    let _ = scan(t, argv, mut s)?
+    assert s.count_at(t.field("port")) == 1
+    assert s.flag_at(t.field("tls"))
+    assert (s.text_at(argv, t.field("port")) ?? "") == "9000"
+    assert s.uint_at(argv, t.field("port"), 0) == 9000
+    assert s.sub(t) == "serve"
+}
+
+test "field handles work with delimiters and extra arity values" {
+    let ext = Ext.new("serve").delimiter("port", ",")
+    let t = fast_table(cli.describe<FastServe>("serve"), ext)
+    let argv: Vec<str> = ["--port=80,443"]
+    let s = Scratch.new()
+    let _ = scan(t, argv, mut s)?
+    let words = s.words_at(t, argv, t.field("port"))
+    assert words.len() == 2
+    assert words[0] == "80"
+    assert words[1] == "443"
+    let pt = fast_pair()
+    let argv2: Vec<str> = ["--pair", "a", "b"]
+    let s2 = Scratch.new()
+    let _ = scan(pt, argv2, mut s2)?
+    assert (s2.text_at(argv2, pt.field("pair")) ?? "") == "a"
+    let extra = s2.extras_at(argv2, pt.field("pair"))
+    assert extra.len() == 1
+    assert extra[0] == "b"
+}
+
+test "200 positionals spill into a caller-owned vec" {
+    let t = fast_serve()
+    let argv: Vec<str> = []
+    let i: u64 = 0
+    while i < 200 {
+        argv.push("p${i}")
+        i += 1
+    }
+    let spill = Vec.with_capacity<u32>(200)
+    let s = Scratch.with_spill(Scratch.new(), move spill)
+    let n = scan(t, argv, mut s)?
+    assert n == 0
+    assert s.rest_len == 200
+    let out = Vec.with_capacity<str>(200)
+    s.fill_rest(argv, mut out)
+    assert out.len() == 200
+    assert out[0] == "p0"
+    assert out[199] == "p199"
+    let without = try {
+        let plain = Scratch.new()
+        let _ = scan(t, argv.clone(), mut plain)?
+        "ok"
+    } catch {
+        ScanError.Overflow { slot } => "overflow:${slot}",
+        ScanError.UnknownFlag { .. } => "other",
+        ScanError.MissingValue { .. } => "other",
+        ScanError.Duplicate { .. } => "other",
+        ScanError.UnexpectedArgument { .. } => "other",
+        ScanError.UnknownSubcommand { .. } => "other",
+        ScanError.MissingRequired { .. } => "other",
+        ScanError.MissingSubcommand { .. } => "other",
+        ScanError.MissingDependency { .. } => "other",
+        ScanError.Conflict { .. } => "other",
+    }
+    assert without == "overflow:rest"
+}
+
+test "fill_rest reuses a caller-owned vec" {
+    let t = fast_serve()
+    let argv: Vec<str> = ["--port", "80", "a", "b", "c"]
+    let s = Scratch.new()
+    let _ = scan(t, argv, mut s)?
+    let out = Vec.with_capacity<str>(3)
+    s.fill_rest(argv, mut out)
+    assert out.len() == 3
+    assert out[0] == "a"
+    assert out[2] == "c"
+    let argv2: Vec<str> = ["x"]
+    let s2 = Scratch.new()
+    let _ = scan(t, argv2, mut s2)?
+    s2.fill_rest(argv2, mut out)
+    assert out.len() == 1
+    assert out[0] == "x"
+}
+
+@budget(max_heap_allocs: 0)
+fn spill_budget(t: FastTable, argv: Vec<str>, mut s: Scratch, mut out: Vec<str>) -> u64 {
+    let _ = scan_either(t, argv, mut s)
+    s.fill_rest(argv, mut out)
+    s.rest_len.to_u64() + out.len()
+}
+
+test "the spill path adds no heap allocation" {
+    let t = fast_serve()
+    let argv: Vec<str> = []
+    let i: u64 = 0
+    while i < 200 {
+        argv.push("p${i}")
+        i += 1
+    }
+    let spill = Vec.with_capacity<u32>(200)
+    let s = Scratch.with_spill(Scratch.new(), move spill)
+    let out = Vec.with_capacity<str>(200)
+    assert spill_budget(t, argv, mut s, mut out) == 400
+}
+
+@budget(max_heap_allocs: 0)
+fn count_at_budget(t: FastTable, argv: Vec<str>) -> u64 {
+    let s = Scratch.new()
+    let _ = scan_either(t, argv, mut s)
+    s.count_at(t.field("port"))
+}
+
+@budget(max_heap_allocs: 0)
+fn flag_at_budget(t: FastTable, argv: Vec<str>) -> u64 {
+    let s = Scratch.new()
+    let _ = scan_either(t, argv, mut s)
+    if s.flag_at(t.field("tls")) { 1u64 } else { 0u64 }
+}
+
+@budget(max_heap_allocs: 0)
+fn uint_at_budget(t: FastTable, argv: Vec<str>) -> u64 {
+    let s = Scratch.new()
+    let _ = scan_either(t, argv, mut s)
+    s.uint_at(argv, t.field("port"), 0)
+}
+
+@budget(max_heap_allocs: 0)
+fn text_short_at_budget(t: FastTable, argv: Vec<str>) -> u64 {
+    let s = Scratch.new()
+    let _ = scan_either(t, argv, mut s)
+    let text = s.text_at(argv, t.field("port")) ?? ""
+    text.len()
+}
+
+@budget(max_heap_allocs: 2)
+fn text_long_at_budget(t: FastTable, argv: Vec<str>) -> u64 {
+    let s = Scratch.new()
+    let _ = scan_either(t, argv, mut s)
+    let text = s.text_at(argv, t.field("port")) ?? ""
+    text.len()
+}
+
+@budget(max_heap_allocs: 0)
+fn sub_budget(t: FastTable, argv: Vec<str>) -> u64 {
+    let s = Scratch.new()
+    let _ = scan_either(t, argv, mut s)
+    s.sub(t).len()
+}
+
+@budget(max_heap_allocs: 0)
+fn fill_rest_budget(t: FastTable, argv: Vec<str>, mut out: Vec<str>) -> u64 {
+    let s = Scratch.new()
+    let _ = scan_either(t, argv, mut s)
+    s.fill_rest(argv, mut out)
+    out.len()
+}
+
+// Allocation budget matrix: count_at/flag_at/uint_at/text_at (short tokens),
+// sub, fill_rest (preallocated out) and the spill path stay at zero. `rest`,
+// `words_at` and `extras_at` return fresh Vecs, so they allocate; see the
+// pinned budgets below.
+@budget(max_heap_allocs: 1)
+fn rest_budget(t: FastTable, argv: Vec<str>) -> u64 {
+    let s = Scratch.new()
+    let _ = scan_either(t, argv, mut s)
+    s.rest(argv).len()
+}
+
+@budget(max_heap_allocs: 2)
+fn words_at_budget(t: FastTable, argv: Vec<str>) -> u64 {
+    let s = Scratch.new()
+    let _ = scan_either(t, argv, mut s)
+    s.words_at(t, argv, t.field("port")).len()
+}
+
+@budget(max_heap_allocs: 1)
+fn extras_at_budget(t: FastTable, argv: Vec<str>) -> u64 {
+    let s = Scratch.new()
+    let _ = scan_either(t, argv, mut s)
+    s.extras_at(argv, t.field("pair")).len()
+}
+
+test "per-accessor allocation budgets hold" {
+    let t = fast_serve()
+    let argv: Vec<str> = ["--tls", "-p", "9000", "a"]
+    assert count_at_budget(t, argv.clone()) == 1
+    assert flag_at_budget(t, argv.clone()) == 1
+    assert uint_at_budget(t, argv.clone()) == 9000
+    assert text_short_at_budget(t, argv.clone()) == 4
+    let long_argv: Vec<str> = ["--port", "1234567890123456789012345678901234567890"]
+    assert text_long_at_budget(t, long_argv) == 40
+    assert sub_budget(t, argv.clone()) == 5
+    let out = Vec.with_capacity<str>(4)
+    assert fill_rest_budget(t, argv.clone(), mut out) == 1
+    assert rest_budget(t, argv.clone()) == 1
+    let delim = Ext.new("serve").delimiter("port", ",")
+    let td = fast_table(cli.describe<FastServe>("serve"), delim)
+    let delim_argv: Vec<str> = ["--port=80,443"]
+    assert words_at_budget(td, delim_argv) == 2
+    let pt = fast_pair()
+    let pair_argv: Vec<str> = ["--pair", "a", "b"]
+    assert extras_at_budget(pt, pair_argv) == 1
 }

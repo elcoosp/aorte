@@ -16,6 +16,9 @@ aorte is pre-1.0 and has one supported line: the latest commit on `main`.
 
 - **No `unsafe`, no FFI, no GC.** aorte bounds host access in the package manifest
   (`caps: [.Env, .Stdio, .Tty, .Fs]`) and does not execute external programs.
+- **Threat model.** Assets, untrusted inputs, trust boundaries, existing
+  mitigations and residual risks are documented in
+  [docs/THREAT-MODEL.md](docs/THREAT-MODEL.md).
 - **Input handling.** The parser and the zero-allocation fast path reject malformed argv with
   typed errors instead of panicking; the differential lane runs `std.cli` and `aorte.parse` over
   the same inputs and fails on any mismatch in accepted forms, error spellings, or exits.

@@ -119,7 +119,13 @@ fn invisible(cp: u64) -> bool {
     if cp >= 0x202A && cp <= 0x202E {
         return true
     }
-    cp >= 0x2066 && cp <= 0x2069
+    if cp >= 0x2060 && cp <= 0x2064 {
+        return true
+    }
+    if cp >= 0x2066 && cp <= 0x2069 {
+        return true
+    }
+    cp >= 0xE0000 && cp <= 0xE007F
 }
 
 /// Strip control characters (C0, DEL, C1) and invisible bidi/zero-width/line
@@ -275,7 +281,19 @@ pub fn rich_render_color(err: cli.ParseError, spec: cli.Spec, argv: Vec<str>, co
     }
     let code = error_code(err)
     let prefix = if code.len() > 0 { "error[${code}]:" } else { "error:" }
-    out.push(cli.render_error(spec, err, cli.ErrorStyle.Compact { prefix: prefix }))
+    out.push(sanitize_lines(cli.render_error(spec, err, cli.ErrorStyle.Compact { prefix: prefix })))
+    std.text.join(out, "\n")
+}
+
+/// Sanitize each line of a multi-line block while keeping its line breaks.
+fn sanitize_lines(text: str) -> str {
+    let out: Vec<str> = []
+    let lines = text.lines()
+    let i: u64 = 0
+    while i < lines.len() {
+        out.push(sanitize(lines[i]))
+        i += 1
+    }
     std.text.join(out, "\n")
 }
 

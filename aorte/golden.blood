@@ -13,7 +13,11 @@ fn parse_record(line: str) -> Option<GoldenRecord> {
     let bytes = std.bytes.of_str(line)
     let c = std.json.Cursor.new(bytes)
     try {
-        let spec = c.str_or("spec", "")?
+        let spec_c = c.field("spec")?
+        if spec_c.kind()? == std.json.Kind.Null {
+            return .None
+        }
+        let spec = spec_c.as_str()?
         let origin = c.str_or("origin", "")?
         let argv: Vec<str> = []
         let argv_c = c.opt_field("argv")?

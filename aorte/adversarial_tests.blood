@@ -204,3 +204,64 @@ test "scan keeps an ASCII short with its value after the multibyte guard" {
     let _ = scan(table, argv, mut s)?
     assert Scratch.uint(s, table, argv, "port", 0u64) == 80u64
 }
+
+test "scan refuses an attached value on a negated flag" {
+    let table = fast_table(adv_spec(), Ext.new("serve").negate("tls"))
+    let s = Scratch.new()
+    let out = try {
+        let _ = scan(table, ["--no-tls=1"], mut s)?
+        "ok"
+    } catch {
+        ScanError.UnknownFlag { .. } => "refused",
+        _ => ?,
+    }
+    assert out == "refused"
+}
+
+test "rich render sanitizes control bytes echoed by the cli error" {
+    let err = cli.ParseError.UnknownFlag { cmd: cli.ROOT_CMD, flag: "--a\tb\u{1b}[31m", suggestion: .None }
+    let argv: Vec<str> = ["serve", "--a\tb"]
+    let text = rich_render(err, adv_spec(), argv)
+    assert !text.contains("\u{1b}")
+    assert !text.contains("\t")
+}
+
+test "sanitize drops unicode tag and word-joiner codepoints" {
+    let s = "a\u{e0041}b\u{2060}c"
+    assert sanitize(s) == "abc"
+}
+
+test "transcript parser closes an unterminated block at the next opener" {
+    let text = "```console\n$ a\nout1\n```console\nextra\n$ b\nout2\n```\n"
+    let cases = transcript_cases(text)
+    assert cases.len() == 2
+    assert cases[0].command == "a"
+    assert cases[0].expected == "out1"
+    assert cases[1].command == "b"
+    assert cases[1].expected == "out2"
+}
+
+test "golden parser rejects a null or missing spec" {
+    let text = "{\"spec\": null, \"argv\": [\"a\"], \"expect\": {\"ok\": {}, \"err\": null}}\n{\"argv\": [\"a\"], \"expect\": {\"ok\": {}, \"err\": null}}\n"
+    let report = parse_golden_counted(text)
+    assert report.records.len() == 0
+    assert report.malformed == 2
+}
+
+test "markdown cell escapes backslashes before pipes" {
+    assert cell("a\\|b") == "a\\\\\\|b"
+}
+
+test "a secret file value reaches the layered parse" {
+    let ext = Ext.new("serve").bind_secret("port", "serve.port")
+    let none: Vec<(str, str)> = []
+    let file: Vec<(str, str)> = [("serve.port", "9090")]
+    let layered = parse_layered<AdvServe>(ext, [], none, file)?
+    assert layered.value.port == 9090
+    let lines = explain_rows(layered.rows)
+    let i: u64 = 0
+    while i < lines.len() {
+        assert !lines[i].contains("9090")
+        i += 1
+    }
+}

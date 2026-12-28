@@ -1,0 +1,24 @@
+name: halyard
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  halyard:
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          fetch-tags: true
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Install halyard-cli from feat/blood-ecosystem
+        run: cargo install --git https://github.com/elcoosp/halyard --branch feat/blood-ecosystem halyard-cli
+      - name: Plan
+        run: halyard plan --format json | tee halyard-plan.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: halyard-plan
+          path: halyard-plan.json

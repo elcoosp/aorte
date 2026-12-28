@@ -1,18 +1,131 @@
 namespace aorte
 
-/// One \`$ command\` plus the output lines that follow it in a console fence.
+/// One \`$ command\` plus the stdout/stderr/exit status that follow it in a console fence.
 pub struct TranscriptCase {
     pub command: str,
     pub expected: str,
+    pub stderr: str = "",
+    pub argv: Vec<str> = [],
+    pub exit_code: i64 = 0,
+}
+
+/// One observed run, used by \`rewrite_transcript\` to refresh a transcript.
+pub struct TranscriptActual {
+    pub stdout: str,
+    pub stderr: str,
+    pub exit_code: i64,
+}
+
+fn join_lines(lines: Vec<str>) -> str {
+    let n = lines.len()
+    while n > 0 && lines[n - 1].len() == 0 {
+        n -= 1
+    }
+    let out = ""
+    let i: u64 = 0
+    while i < n {
+        if i > 0 {
+            out.push("\n")
+        }
+        out.push(lines[i].clone())
+        i += 1
+    }
+    out
+}
+
+fn flush_case(
+    mut out: Vec<TranscriptCase>,
+    command: str,
+    stdout_lines: Vec<str>,
+    stderr_lines: Vec<str>,
+    exit_code: i64,
+) {
+    if command.len() == 0 {
+        return
+    }
+    out.push(TranscriptCase {
+        command: command.clone(),
+        expected: join_lines(stdout_lines),
+        stderr: join_lines(stderr_lines),
+        argv: split_command(command.clone()),
+        exit_code: exit_code,
+    })
+}
+
+/// Split a \`$ command\` line into argv, honoring single/double quotes and backslash escapes.
+pub fn split_command(command: str) -> Vec<str> {
+    let out: Vec<str> = []
+    let cur = ""
+    let quote: u8 = 0
+    let has = false
+    let i: u64 = 0
+    while i < command.len() {
+        let b = command.byte(i)
+        if b >= 128 {
+            let n = i + 1
+            while n < command.len() && !command.is_char_boundary(n) {
+                n += 1
+            }
+            cur.push(command[i..n].clone())
+            has = true
+            i = n
+        } else if quote == 39 {
+            if b == 39 {
+                quote = 0
+            } else {
+                cur.push(command[i..i + 1].clone())
+            }
+            i += 1
+        } else if quote == 34 {
+            if b == 34 {
+                quote = 0
+            } else if b == 92 && i + 1 < command.len() {
+                i += 1
+                cur.push(command[i..i + 1].clone())
+            } else {
+                cur.push(command[i..i + 1].clone())
+            }
+            i += 1
+        } else if b == 39 || b == 34 {
+            quote = b
+            has = true
+            i += 1
+        } else if b == 92 && i + 1 < command.len() {
+            i += 1
+            cur.push(command[i..i + 1].clone())
+            has = true
+            i += 1
+        } else if b == 32 || b == 9 {
+            if cur.len() > 0 || has {
+                out.push(cur.clone())
+                cur = ""
+                has = false
+            }
+            i += 1
+        } else {
+            cur.push(command[i..i + 1].clone())
+            has = true
+            i += 1
+        }
+    }
+    if cur.len() > 0 || has {
+        out.push(cur)
+    }
+    out
 }
 
 /// Parse trycmd-style \`\`\`console blocks out of a markdown transcript.
+///
+/// \`? \` prefixes a stderr line, \`[exit: N]\` sets the expected exit status
+/// (default 0), and \`[..]\` in expected output matches any text.
 pub fn transcript_cases(text: str) -> Vec<TranscriptCase> {
     let out: Vec<TranscriptCase> = []
     let lines = text.lines()
     let inside = false
     let command: str = ""
-    let expected: Vec<str> = []
+    let stdout_lines: Vec<str> = []
+    let stderr_lines: Vec<str> = []
+    let exit_code: i64 = 0
     let i: u64 = 0
     while i < lines.len() {
         let line = lines[i]
@@ -21,29 +134,156 @@ pub fn transcript_cases(text: str) -> Vec<TranscriptCase> {
             inside = true
         } else if t == "```" {
             if inside && command.len() > 0 {
-                out.push(TranscriptCase {
-                    command: command.clone(),
-                    expected: std.text.join(expected.clone(), "\n").trim().clone(),
-                })
+                flush_case(mut out, command.clone(), stdout_lines.clone(), stderr_lines.clone(), exit_code)
                 command = ""
-                expected.clear()
+                stdout_lines.clear()
+                stderr_lines.clear()
+                exit_code = 0
             }
             inside = false
-        } else if inside {
-            if t.starts_with("$ ") {
-                if command.len() > 0 {
-                    out.push(TranscriptCase {
-                        command: command.clone(),
-                        expected: std.text.join(expected.clone(), "\n").trim().clone(),
-                    })
-                    expected.clear()
+        } else if inside && t.starts_with("$ ") {
+            if command.len() > 0 {
+                flush_case(mut out, command.clone(), stdout_lines.clone(), stderr_lines.clone(), exit_code)
+                stdout_lines.clear()
+                stderr_lines.clear()
+                exit_code = 0
+            }
+            command = t[2..t.len()].trim().clone()
+        } else if inside && command.len() > 0 {
+            if t == "?" || t.starts_with("? ") {
+                if t == "?" {
+                    stderr_lines.push("")
+                } else {
+                    stderr_lines.push(t[2..t.len()].clone())
                 }
-                command = t[2..t.len()].trim().clone()
-            } else if command.len() > 0 {
-                expected.push(t.clone())
+            } else if t.starts_with("[exit:") && t.ends_with("]") {
+                let num = t[6..t.len() - 1].trim()
+                exit_code = std.num.parse_i64(num.clone()) catch {
+                    std.Malformed { .. } => 0,
+                    std.Overflow { .. } => 0,
+                }
+            } else {
+                stdout_lines.push(line.clone())
             }
         }
         i += 1
     }
     out
+}
+
+fn wildcard_match(want: str, actual: str) -> bool {
+    let parts = want.split("[..]")
+    if parts.len() <= 1 {
+        return want == actual
+    }
+    let first = parts[0]
+    if first.len() > actual.len() {
+        return false
+    }
+    if !actual.starts_with(first.clone()) {
+        return false
+    }
+    let rest = actual[first.len()..].clone()
+    let i: u64 = 1
+    while i < parts.len() {
+        let p = parts[i]
+        if i == parts.len() - 1 {
+            if p.len() == 0 {
+                return true
+            }
+            if rest.len() < p.len() {
+                return false
+            }
+            return rest.ends_with(p.clone())
+        }
+        if p.len() > 0 {
+            let at = rest.find(p.clone()) catch {
+                std.NotFound { .. } => return false,
+            }
+            let next = at + p.len()
+            rest = rest[next..].clone()
+        }
+        i += 1
+    }
+    true
+}
+
+/// Byte-for-byte match of an expected stream against actual output, with
+/// \`[..]\` matching any sequence when the transcript says so.
+pub fn matches_stream(expected: str, actual: str) -> bool {
+    let want = expected.clone()
+    if want.len() > 0 {
+        want.push("\n")
+    }
+    if !want.contains("[..]") {
+        return want == actual
+    }
+    wildcard_match(want, actual)
+}
+
+fn push_actual_lines(mut out: Vec<str>, text: str, prefix: str) {
+    if text.len() == 0 {
+        return
+    }
+    let body = text.clone()
+    if body.ends_with("\n") {
+        body = body[0..body.len() - 1].clone()
+    }
+    let lines = body.split("\n")
+    for l in lines {
+        if l.len() == 0 {
+            if prefix.len() > 0 {
+                out.push("?")
+            } else {
+                out.push("")
+            }
+        } else {
+            out.push("${prefix}${l}")
+        }
+    }
+}
+
+/// Rewrite every console block in \`text\` using observed runs, keeping prose intact.
+pub fn rewrite_transcript(text: str, actuals: Vec<TranscriptActual>) -> str {
+    let lines = text.lines()
+    let out: Vec<str> = []
+    let inside = false
+    let skipping = false
+    let idx: u64 = 0
+    let i: u64 = 0
+    while i < lines.len() {
+        let line = lines[i]
+        let t = line.trim()
+        if t == "```console" || t == "```sh" {
+            inside = true
+            skipping = false
+            out.push(line.clone())
+        } else if t == "```" {
+            inside = false
+            skipping = false
+            out.push(line.clone())
+        } else if inside && t.starts_with("$ ") {
+            out.push(line.clone())
+            if idx < actuals.len() {
+                let act = actuals[idx]
+                push_actual_lines(mut out, act.stdout.clone(), "")
+                push_actual_lines(mut out, act.stderr.clone(), "? ")
+                if act.exit_code != 0 {
+                    out.push("[exit: ${act.exit_code}]")
+                }
+                idx += 1
+            }
+            skipping = true
+        } else if inside && skipping {
+            // drop the stale expectation lines
+        } else {
+            out.push(line.clone())
+        }
+        i += 1
+    }
+    let joined = std.text.join(out, "\n")
+    if text.ends_with("\n") {
+        joined.push("\n")
+    }
+    joined
 }

@@ -1,0 +1,10 @@
+Package {
+    name: "aorte-transcript"
+    version: "0.1.0"
+    entry: "aorte_transcript.main"
+    caps: [.Env, .Fs, .Stdio, .Process, .Tty]
+    test_caps: [.Env, .Fs, .Stdio, .Process, .Tty]
+    deps: [
+        Dep { name: "aorte", caps: [.Env, .Fs, .Stdio, .Tty] },
+    ]
+}

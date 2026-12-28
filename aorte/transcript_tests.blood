@@ -15,3 +15,58 @@ test "a transcript with no console blocks yields no cases" {
     let cases = transcript_cases("# just a title\n\ntext\n")
     assert cases.len() == 0
 }
+
+test "parses stderr, exit status and argv" {
+    let text = "```console\n$ greet -n 2 \"ana bob\"\nhello, ana bob\n? error: bad\n[exit: 2]\n```\n"
+    let cases = transcript_cases(text)
+    assert cases.len() == 1
+    assert cases[0].argv.len() == 4
+    assert cases[0].argv[0] == "greet"
+    assert cases[0].argv[3] == "ana bob"
+    assert cases[0].expected == "hello, ana bob"
+    assert cases[0].stderr == "error: bad"
+    assert cases[0].exit_code == 2
+}
+
+test "exact output compares byte for byte" {
+    assert matches_stream("hello, ana", "hello, ana\n")
+    assert !matches_stream("hello, ana", "hello, ana")
+    assert !matches_stream("hello, ana", "hello, bob\n")
+    assert matches_stream("", "")
+}
+
+test "wildcard matches any text" {
+    assert matches_stream("hello, [..]", "hello, world\n")
+    assert matches_stream("hello, [..]", "hello, a\nb\n")
+    assert !matches_stream("hello, [..]", "bye, world\n")
+    let text = "```console\n$ greet --nope\n? error: bad\n? [..]\n[exit: 2]\n```\n"
+    let cases = transcript_cases(text)
+    assert matches_stream(cases[0].stderr, "error: bad\ntip: use --done\nUsage: greet\n")
+}
+
+test "split_command keeps quoted values together" {
+    let argv = split_command("greet -n 2 'ana bob' \"café\"")
+    assert argv.len() == 5
+    assert argv[3] == "ana bob"
+    assert argv[4] == "café"
+}
+
+test "rewrite_transcript refreshes output and keeps prose" {
+    let old = "# doc\n\n```console\n$ greet --nope\nold output\n[exit: 2]\n```\n\ntail\n"
+    let actuals: Vec<TranscriptActual> = [TranscriptActual {
+        stdout: "",
+        stderr: "error: bad\ntip: line\n",
+        exit_code: 2,
+    }]
+    let fresh = rewrite_transcript(old, actuals)
+    assert fresh.contains("# doc")
+    assert fresh.contains("tail")
+    assert fresh.contains("? error: bad")
+    assert fresh.contains("? tip: line")
+    assert fresh.contains("[exit: 2]")
+    assert !fresh.contains("old output")
+    let cases = transcript_cases(fresh)
+    assert cases.len() == 1
+    assert cases[0].stderr == "error: bad\ntip: line"
+    assert cases[0].exit_code == 2
+}

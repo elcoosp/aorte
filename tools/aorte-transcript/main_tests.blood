@@ -1,0 +1,26 @@
+namespace aorte_transcript
+
+test "parse_cli collects files, update and bin mappings" {
+    let args: Vec<str> = ["--update", "--bin", "greet=/tmp/greet", "--bin-dir=/tmp/bins", "docs/a.md"]
+    let opts = parse_cli(args)
+    assert opts.update
+    assert opts.bins.len() == 1
+    assert opts.bins[0].name == "greet"
+    assert opts.bins[0].path == "/tmp/greet"
+    assert opts.bin_dir == "/tmp/bins"
+    assert opts.files.len() == 1
+    assert opts.files[0] == "docs/a.md"
+}
+
+test "parse_cli reports unknown flags and malformed --bin" {
+    let bad_flag = parse_cli(["--nope"])
+    assert bad_flag.bad.contains("unknown flag")
+    let bad_bin = parse_cli(["--bin", "greet"])
+    assert bad_bin.bad.contains("NAME=PATH")
+}
+
+test "parse_cli help wants no files" {
+    let opts = parse_cli(["--help"])
+    assert opts.help
+    assert opts.files.len() == 0
+}

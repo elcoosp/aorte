@@ -5,5 +5,5 @@ Workspace {
         Grant { via: ["coag.campaign", "coag.fit"], caps: [.Fs] }
         Grant { via: ["coag.campaign", "coag.report"], caps: [.Fs] }
     ]
-    members: ["aorte", "examples/greet", "examples/multicall", "examples/config-layered", "examples/todo", "examples/orm", "bench", "fuzz"]
+    members: ["aorte", "examples/greet", "examples/multicall", "examples/config-layered", "examples/todo", "examples/orm", "bench", "fuzz", "tools/aorte-transcript"]
 }

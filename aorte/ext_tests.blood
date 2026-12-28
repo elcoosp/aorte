@@ -1,0 +1,29 @@
+namespace aorte
+
+fn ext_test_provider(q: Query) -> Vec<Item> {
+    let out: Vec<Item> = []
+    if q.field == "env" {
+        out.push(Item { value: "dev", desc: "Development" })
+        out.push(Item { value: "prod", desc: "Production" })
+    }
+    out
+}
+
+test "typed provider is stored and resolved" {
+    let ext = Ext.new("app").provider("env", ext_test_provider)
+    assert ext.providers.len() == 1
+    assert ext.providers[0].field == "env"
+    if ext.provider_for("env") is .Some(f) {
+        let items = f(Query { command: "deploy", field: "env", prefix: "", args: [] })
+        assert items.len() == 2
+        assert items[0].value == "dev"
+        assert items[0].desc == "Development"
+    } else {
+        assert false
+    }
+}
+
+test "provider_for returns none for an unregistered field" {
+    let ext = Ext.new("app").provider("env", ext_test_provider)
+    assert ext.provider_for("port").is_none()
+}

@@ -1,0 +1,131 @@
+namespace aorte
+
+@derive(cli.Command)
+pub struct CompleteServe {
+    @cli.Command(long: "env", help: "Target environment")
+    env: str = "dev",
+    @cli.Command(long: "port", help: "Listen port")
+    port: u16 = 8080,
+}
+
+@derive(cli.Command)
+pub enum CompleteTree {
+    Deploy { env: str = "dev" },
+    Build { target: str = "app" },
+}
+
+fn complete_test_env(q: Query) -> Vec<Item> {
+    let all: Vec<Item> = [
+        Item { value: "dev", desc: "Development" },
+        Item { value: "staging", desc: "Staging" },
+        Item { value: "prod", desc: "Production" },
+    ]
+    let out: Vec<Item> = []
+    let i: u64 = 0
+    while i < all.len() {
+        if all[i].value.starts_with(q.prefix) {
+            out.push(all[i].clone())
+        }
+        i += 1
+    }
+    out
+}
+
+fn complete_test_command(q: Query) -> Vec<Item> {
+    let out: Vec<Item> = []
+    if q.command == "deploy" {
+        out.push(Item { value: "staging", desc: "Deploy target" })
+    } else {
+        out.push(Item { value: "release", desc: "Build target" })
+    }
+    out
+}
+
+test "dynamic provider fills a flag value" {
+    let spec = cli.describe<CompleteServe>("complete")
+    let ext = Ext.new("complete").provider("env", complete_test_env)
+    let reply = complete_text(spec, ext, ["--env", "st"])
+    let lines = reply.lines()
+    assert lines.len() == 2
+    assert lines[0] == "staging\tStaging"
+    assert lines[1] == ":0"
+}
+
+test "dynamic provider fills an equals-form flag value" {
+    let spec = cli.describe<CompleteServe>("complete")
+    let ext = Ext.new("complete").provider("env", complete_test_env)
+    let reply = complete_text(spec, ext, ["--env=pr"])
+    let lines = reply.lines()
+    assert lines.len() == 2
+    assert lines[0] == "prod\tProduction"
+}
+
+test "dynamic provider receives the entered subcommand" {
+    let spec = cli.describe<CompleteTree>("complete")
+    let ext = Ext.new("complete").provider("env", complete_test_command).provider("target", complete_test_command)
+    let deploy = complete_text(spec, ext, ["deploy", "--env", ""])
+    assert deploy.contains("staging\tDeploy target")
+    let build = complete_text(spec, ext, ["build", "--target", ""])
+    assert build.contains("release\tBuild target")
+}
+
+test "candidates descend to the subcommand node" {
+    let spec = cli.describe<CompleteTree>("complete")
+    let ext = Ext.new("complete")
+    let deploy = complete_text(spec, ext, ["deploy", "--"])
+    assert deploy.contains("--env")
+    assert !deploy.contains("--target")
+    let build = complete_text(spec, ext, ["build", "--"])
+    assert build.contains("--target")
+    assert !build.contains("--env")
+}
+
+test "reply carries descriptions after a tab" {
+    let reply = complete_reply_items([Item { value: "staging", desc: "Staging env" }], DIRECTIVE_NO_FILE_COMP)
+    let lines = reply.lines()
+    assert lines.len() == 2
+    assert lines[0] == "staging\tStaging env"
+    assert lines[1] == ":4"
+}
+
+test "option candidates carry their help as description" {
+    let spec = cli.describe<CompleteServe>("complete")
+    let reply = complete_text(spec, Ext.new("complete"), ["--"])
+    assert reply.contains("--env\tTarget environment")
+}
+
+test "--aorte-complete dispatches the completion reply" {
+    let ext = Ext.new("complete").provider("env", complete_test_env)
+    let u = complete_directive<CompleteServe>(ext, ["--aorte-complete", "--env", "st"]) ?? cli.refuse("none")
+    assert u.code == 0
+    assert u.message.contains("staging\tStaging")
+}
+
+test "__complete and __completeNoDesc dispatch" {
+    let ext = Ext.new("complete").provider("env", complete_test_env)
+    let with_desc = complete_directive<CompleteServe>(ext.clone(), ["__complete", "--env", "st"]) ?? cli.refuse("none")
+    assert with_desc.message.contains("staging\tStaging")
+    let no_desc = complete_directive<CompleteServe>(ext, ["__completeNoDesc", "--env", "st"]) ?? cli.refuse("none")
+    assert no_desc.message.contains("staging")
+    assert !no_desc.message.contains("\t")
+}
+
+test "completion directives follow the cobra bitmask" {
+    assert DIRECTIVE_NONE == 0
+    assert DIRECTIVE_ERROR == 1
+    assert DIRECTIVE_NO_SPACE == 2
+    assert DIRECTIVE_NO_FILE_COMP == 4
+    assert DIRECTIVE_FILTER_FILE_EXT == 8
+    assert DIRECTIVE_FILTER_DIRS == 16
+    assert DIRECTIVE_KEEP_ORDER == 32
+}
+
+test "disabled completion dispatches nothing" {
+    let ext = Ext.new("complete").no_complete()
+    assert complete_directive<CompleteServe>(ext, ["--aorte-complete", "--env", ""]).is_none()
+}
+
+test "non-completion argv dispatches nothing" {
+    let ext = Ext.new("complete").provider("env", complete_test_env)
+    assert complete_directive<CompleteServe>(ext, ["--env", "dev"]).is_none()
+}

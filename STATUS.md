@@ -166,3 +166,14 @@ lint: clean (0 warnings)
 - P3/P4/P5: sorted field table + `table.field(...)` handles and `*_at` accessors, caller-owned
   positional spill (`Scratch.with_spill`) for >32 positionals, `fill_rest`, per-accessor allocation
   budgets pinned in the tests + re-measured claims (field-name 8 ns vs handle 1 ns).
+
+## Blood 0.0.26 upgrade
+
+- `blood pkg update` (config/toml/verify moved), workspace pin 0.0.25 -> 0.0.26, rewrite applied.
+- 0.0.26's undeclared-dep rule (#8925) made the coag packages direct deps of `aorte.fuzz` (campaign,
+  corpus, report, fit, cov) with their own caps; the workspace grants for them are gone.
+- coag blocked 0.0.26 at first (`coag.cov` used `verify.Proof` without declaring the dep); pinned
+  coag **v0.1.1** once COAG-1 shipped the fix. `fuzz/` is back in the workspace members.
+- Gate after the upgrade: `blood check` ok, `blood lint` 0 warnings, **232/232 tests**, fuzz gate and
+  ratchet still green on the existing ledger.
+- README badge and pins 0.0.25 -> 0.0.26; halyard job back on, installing the prebuilt binary.

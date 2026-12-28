@@ -1,5 +1,12 @@
 namespace aorte
 
+/// How the entry point renders a usage error.
+@derive(Copy)
+pub enum ErrorStyle {
+    Plain,
+    Rich,
+}
+
 /// The hidden explain directive.
 pub const EXPLAIN_FLAG: str = "--aorte-explain"
 
@@ -136,15 +143,99 @@ fn suggest_usage<T: cli.Command>(ext: Ext, typo: str) -> cli.Usage {
 /// Parse argv, run \`body\`, and report the envelope. The aorte counterpart of
 /// \`cli.run\`.
 pub fn run<T: cli.Command>(ext: Ext, body: T -> u8) -> u8 needs { std.sys.Env, std.sys.Stdio } {
-    let args = std.os.args()
+    run_args_style<T>(ext, ErrorStyle.Plain, std.os.args(), body)
+}
+
+// Parse argv with Rich error rendering, run `body`, and report the envelope.
+pub fn run_rich<T: cli.Command>(ext: Ext, body: T -> u8) -> u8 needs { std.sys.Env, std.sys.Stdio } {
+    run_args_style<T>(ext, ErrorStyle.Rich, std.os.args(), body)
+}
+
+// Parse explicit argv, run `body`, and report with the chosen error style.
+// `args` excludes the program name, like `std.os.args()`.
+pub fn run_args<T: cli.Command>(
+    ext: Ext,
+    args: Vec<str>,
+    body: T -> u8,
+) -> u8 needs { std.sys.Env, std.sys.Stdio } {
+    run_args_style<T>(ext, ErrorStyle.Plain, args, body)
+}
+
+// Parse explicit argv, run `body`, and report with the chosen error style.
+pub fn run_args_style<T: cli.Command>(
+    ext: Ext,
+    style: ErrorStyle,
+    args: Vec<str>,
+    body: T -> u8,
+) -> u8 needs { std.sys.Env, std.sys.Stdio } {
     try {
-        if directive<T>(ext, args) is .Some(u) {
-            return cli.report(u)
+        if directive<T>(ext.clone(), args.clone()) is .Some(u) {
+            return cli.report(styled_usage<T>(ext.clone(), style, args.clone(), u))
         }
-        let t = parse<T>(ext, args)?
+        let t = parse<T>(ext.clone(), args.clone())?
         body(t)
     } catch {
-        u => cli.report(u),
+        u => cli.report(styled_usage<T>(ext, style, args, u)),
+    }
+}
+
+// The inputs that decide whether Rich may emit ANSI color.
+@derive(Copy)
+pub struct ColorCaps {
+    pub no_color: bool,
+    pub tty: bool,
+    pub term_dumb: bool,
+}
+
+// Whether Rich may emit ANSI color: only on a tty with NO_COLOR unset and
+// TERM not dumb.
+pub fn rich_color(caps: ColorCaps) -> bool {
+    !caps.no_color && caps.tty && !caps.term_dumb
+}
+
+fn rich_color_wanted() -> bool needs { std.sys.Env, std.sys.Stdio } {
+    let no_color = match std.sys.Env.var("NO_COLOR") {
+        .Some(v) => v.len() > 0,
+        .None => false,
+    }
+    let term_dumb = match std.sys.Env.var("TERM") {
+        .Some(t) => t == "dumb",
+        .None => false,
+    }
+    rich_color(ColorCaps { no_color: no_color, tty: std.sys.Stdio.is_tty(1), term_dumb: term_dumb })
+}
+
+// The envelope for a usage outcome, re-rendered when Rich is opted in.
+fn styled_usage<T: cli.Command>(
+    ext: Ext,
+    style: ErrorStyle,
+    args: Vec<str>,
+    u: cli.Usage,
+) -> cli.Usage needs { std.sys.Env, std.sys.Stdio } {
+    match style {
+        ErrorStyle.Plain => u,
+        ErrorStyle.Rich => {
+            if u.kind is cli.UsageKind.Error { err } {
+                let spec = spec_for<T>(ext.clone())
+                let shown: Vec<str> = []
+                shown.push(ext.name.clone())
+                let i: u64 = 0
+                while i < args.len() {
+                    shown.push(args[i].clone())
+                    i += 1
+                }
+                let owned = err.clone()
+                let body = rich_render_color(owned, spec, shown, rich_color_wanted())
+                cli.Usage {
+                    message: body,
+                    usage: u.usage.clone(),
+                    code: u.code,
+                    kind: cli.UsageKind.Error { err: owned },
+                }
+            } else {
+                u
+            }
+        },
     }
 }
 
@@ -385,19 +476,38 @@ pub fn run_layered<T: cli.Command>(
     sources: Sources,
     body: Layered<T> -> u8,
 ) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } {
+    run_layered_style<T>(ext, ErrorStyle.Plain, sources, body)
+}
+
+// Parse argv across sampled config layers and report Rich errors.
+pub fn run_layered_rich<T: cli.Command>(
+    ext: Ext,
+    sources: Sources,
+    body: Layered<T> -> u8,
+) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } {
+    run_layered_style<T>(ext, ErrorStyle.Rich, sources, body)
+}
+
+// Parse argv across sampled config layers with the chosen error style.
+pub fn run_layered_style<T: cli.Command>(
+    ext: Ext,
+    style: ErrorStyle,
+    sources: Sources,
+    body: Layered<T> -> u8,
+) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } {
     let args = std.os.args()
     try {
-        let env_values = sample_env(ext.clone())
-        let file_values = sample_file(sources.file_path.clone())
+        let env_values = sample_env(ext)
+        let file_values = sample_file(sources.file_path)
         if layered_directive<T>(ext.clone(), args.clone(), env_values.clone(), file_values.clone()) is .Some(u) {
-            return cli.report(u)
+            return cli.report(styled_usage<T>(ext.clone(), style, args.clone(), u))
         }
         if directive<T>(ext.clone(), args.clone()) is .Some(u) {
-            return cli.report(u)
+            return cli.report(styled_usage<T>(ext.clone(), style, args.clone(), u))
         }
-        let layered_value = parse_layered<T>(ext, args, env_values, file_values)?
+        let layered_value = parse_layered<T>(ext.clone(), args.clone(), env_values, file_values)?
         body(layered_value)
     } catch {
-        u => cli.report(u),
+        u => cli.report(styled_usage<T>(ext, style, args, u)),
     }
 }

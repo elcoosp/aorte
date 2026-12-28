@@ -78,7 +78,71 @@ test "call_help lists every call" {
     let calls: Vec<str> = ["add", "rm"]
     let text = call_help(calls, "tool")
     assert text.contains("unknown call name")
+    assert text.contains("AOR-0005")
     assert text.contains("  add")
     assert text.contains("  rm")
     assert text.contains("--aorte-as")
+}
+
+@derive(cli.Command)
+pub struct MultiOp {
+    @cli.Command(short: "n", help: "Repeat count")
+    count: u64 = 1,
+    @cli.Command(positional: true, help: "Operands")
+    items: Vec<str>,
+}
+
+test "run_multicall strips dispatch tokens and parses the call" {
+    provide { std.sys.Env.Test } {
+        provide { std.sys.Stdio.Capture } {
+            let calls: Vec<str> = ["add", "rm"]
+            let argv: Vec<str> = ["--aorte-as", "rm", "-n", "3", "x"]
+            let code = run_multicall_with<MultiOp>(calls, "/tmp/tool", argv, { name => Ext.new(name.clone()) }, { _name, op => op.count.to_u8() })
+            assert code == 3
+        }
+    }
+}
+
+test "run_multicall builds the Ext for the selected call" {
+    provide { std.sys.Env.Test } {
+        provide { std.sys.Stdio.Capture } {
+            let calls: Vec<str> = ["add", "rm"]
+            let argv: Vec<str> = ["--aorte-as", "rm", "--nope"]
+            let code = run_multicall_with<MultiOp>(calls, "/tmp/tool", argv, { name => Ext.new("tool-${name}") }, { _name, _op => 0 })
+            assert code == 2
+            let err = std.sys.Stdio.Capture.stderr_text()?
+            assert err.contains("tool-rm")
+            assert !err.contains("tool-add")
+        }
+    }
+}
+
+test "run_multicall answers help on an unknown call" {
+    provide { std.sys.Env.Test } {
+        provide { std.sys.Stdio.Capture } {
+            let calls: Vec<str> = ["add", "rm"]
+            let argv: Vec<str> = ["--aorte-as", "nope"]
+            let code = run_multicall_with<MultiOp>(calls, "/usr/local/bin/tool", argv, { name => Ext.new(name.clone()) }, { _name, _op => 0 })
+            assert code == 2
+            let err = std.sys.Stdio.Capture.stderr_text()?
+            assert err.contains("unknown call name")
+            assert err.contains("AOR-0005")
+            assert err.contains("  add")
+        }
+    }
+}
+
+test "run_multicall accepts the busybox first-arg form" {
+    provide { std.sys.Env.Test } {
+        provide { std.sys.Stdio.Capture } {
+            let calls: Vec<str> = ["add", "rm"]
+            let argv: Vec<str> = ["rm", "x", "y"]
+            let code = run_multicall_with<MultiOp>(calls, "/usr/local/bin/tool", argv, { name => Ext.new(name.clone()) }, { name, op => {
+                assert name == "rm"
+                assert op.items.len() == 2
+                0
+            } })
+            assert code == 0
+        }
+    }
 }

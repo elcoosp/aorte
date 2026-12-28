@@ -16,10 +16,24 @@ pub struct Example {
     pub output: str = "",
 }
 
-/// A dynamic completion provider: field -> provider fn path.
+/// The cursor state handed to a dynamic completion provider.
+pub struct Query {
+    pub command: str = "",
+    pub field: str = "",
+    pub prefix: str = "",
+    pub args: Vec<str> = [],
+}
+
+/// One completion candidate, with an optional description.
+pub struct Item {
+    pub value: str,
+    pub desc: str = "",
+}
+
+/// A dynamic completion provider: field -> provider fn.
 pub struct Provider {
     pub field: str,
-    pub source: str,
+    pub source: fn(Query) -> Vec<Item>,
 }
 
 /// A deprecated field and what to use instead.
@@ -115,9 +129,21 @@ pub fn Ext.bind_secret(move e: Ext, move field: str, move key: str) -> Ext {
 }
 
 /// Register a dynamic completion provider for a field.
-pub fn Ext.provider(move e: Ext, move field: str, move source: str) -> Ext {
+pub fn Ext.provider(move e: Ext, move field: str, source: fn(Query) -> Vec<Item>) -> Ext {
     e.providers.push(Provider { field: field, source: source })
     e
+}
+
+/// The provider registered for `field`, if any.
+pub fn Ext.provider_for(e: Ext, field: str) -> Option<fn(Query) -> Vec<Item>> {
+    let i: u64 = 0
+    while i < e.providers.len() {
+        if e.providers[i].field == field {
+            return .Some(e.providers[i].source)
+        }
+        i += 1
+    }
+    .None
 }
 
 /// Mark a field deprecated with a replacement note.

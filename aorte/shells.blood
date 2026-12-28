@@ -2,9 +2,21 @@ namespace aorte
 
 /// Cobra-compatible completion directives.
 pub const DIRECTIVE_NONE: u32 = 0
+pub const DIRECTIVE_ERROR: u32 = 1
+pub const DIRECTIVE_NO_SPACE: u32 = 2
 pub const DIRECTIVE_NO_FILE_COMP: u32 = 4
-pub const DIRECTIVE_NO_SPACE: u32 = 8
-pub const DIRECTIVE_KEEP_ORDER: u32 = 16
+pub const DIRECTIVE_FILTER_FILE_EXT: u32 = 8
+pub const DIRECTIVE_FILTER_DIRS: u32 = 16
+pub const DIRECTIVE_KEEP_ORDER: u32 = 32
+
+/// The hidden completion directive flag.
+pub const COMPLETE_FLAG: str = "--aorte-complete"
+
+/// A completion result: candidates plus the protocol directive bitmask.
+pub struct Completion {
+    pub items: Vec<Item>,
+    pub directive: u32,
+}
 
 /// Candidates for `prefix`: option spellings then subcommand names, sorted.
 pub fn candidates_for(doc: CommandDoc, prefix: str) -> Vec<str> {
@@ -32,16 +44,261 @@ pub fn candidates_for(doc: CommandDoc, prefix: str) -> Vec<str> {
     out
 }
 
-/// The `__complete` reply: one sanitized candidate per line, then `:directive`.
-pub fn complete_reply(candidates: Vec<str>, directive: u32) -> str {
+/// The field name behind a long or short spelling.
+fn spelling_field(spelling: str) -> str {
+    if spelling.starts_with("--") {
+        return spelling[2..spelling.len()].clone()
+    }
+    if spelling.starts_with("-") {
+        return spelling[1..spelling.len()].clone()
+    }
+    spelling.clone()
+}
+
+/// The field of the value-taking option named by `spelling`, or `""` when the
+/// spelling is not an option that takes a value.
+fn option_value_field(doc: CommandDoc, spelling: str) -> str {
+    let i: u64 = 0
+    while i < doc.options.len() {
+        let o = doc.options[i]
+        let known = o.long.len() > 0 && o.long == spelling || o.short.len() > 0 && o.short == spelling
+        if known {
+            if o.value.len() == 0 {
+                return ""
+            }
+            if o.long.len() > 0 {
+                return spelling_field(o.long)
+            }
+            return spelling_field(o.short)
+        }
+        i += 1
+    }
+    ""
+}
+
+/// Walk the completed words to the entered subcommand, its help document, and
+/// the value-taking option still waiting for its value at the cursor.
+fn scan_context(spec: cli.Spec, ext: Ext, words: Vec<str>) -> (CommandDoc, str, str) {
+    let cmd = cli.ROOT_CMD
+    let name = ext.name.clone()
+    let doc = parse_help(cli.help(spec, cmd, cli.HelpLevel.All), name.clone())
+    let pending: str = ""
+    let separated: bool = false
+    let i: u64 = 0
+    while i < words.len() {
+        let w = words[i].clone()
+        if separated {
+            i += 1
+            continue
+        }
+        if pending.len() > 0 {
+            pending = ""
+        } else if w == "--" {
+            separated = true
+        } else if w.starts_with("-") {
+            if !w.contains("=") {
+                let f = option_value_field(doc, w)
+                if f.len() > 0 {
+                    pending = f
+                }
+            }
+        } else if spec.find_child(cmd, w) is .Some(child) {
+            cmd = child
+            name = w.clone()
+            doc = parse_help(cli.help(spec, cmd, cli.HelpLevel.All), name.clone())
+        }
+        i += 1
+    }
+    (doc, name, pending)
+}
+
+/// Resolve the field under the cursor and the prefix within its value.
+fn value_cursor(doc: CommandDoc, pending: str, prefix: str) -> (str, str) {
+    if pending.len() > 0 {
+        return (pending.clone(), prefix.clone())
+    }
+    if prefix.starts_with("-") && prefix.contains("=") {
+        let at = prefix.find("=") catch {
+            NotFound { .. } => 0,
+        }
+        let head = prefix[0..at].clone()
+        let tail = prefix[at + 1..prefix.len()].clone()
+        let f = option_value_field(doc, head)
+        if f.len() > 0 {
+            return (f, tail)
+        }
+    }
+    ("", prefix.clone())
+}
+
+/// Option, short-option and subcommand candidates of `doc` for `prefix`.
+fn doc_candidates(doc: CommandDoc, prefix: str) -> Vec<Item> {
+    let out: Vec<Item> = []
+    let i: u64 = 0
+    while i < doc.options.len() {
+        let o = doc.options[i]
+        if o.long.len() > 0 && o.long.starts_with(prefix) {
+            out.push(Item { value: o.long.clone(), desc: o.help.clone() })
+        }
+        if o.short.len() > 0 && o.short.starts_with(prefix) {
+            out.push(Item { value: o.short.clone(), desc: o.help.clone() })
+        }
+        i += 1
+    }
+    let j: u64 = 0
+    while j < doc.commands.len() {
+        let c = doc.commands[j]
+        if c.value.starts_with(prefix) {
+            out.push(Item { value: c.value.clone(), desc: c.help.clone() })
+        }
+        j += 1
+    }
+    out.sort_by_key(|it: Item| -> str { it.value.clone() })
+    out
+}
+
+/// Complete the last word of `args`; earlier words are already committed.
+/// The last word is the prefix under the cursor (empty when at a fresh word).
+pub fn complete_with(spec: cli.Spec, ext: Ext, args: Vec<str>) -> Completion {
+    let n = args.len()
+    let prefix = if n == 0 { "" } else { args[n - 1].clone() }
+    let completed: Vec<str> = []
+    let i: u64 = 0
+    while i + 1 < n {
+        completed.push(args[i].clone())
+        i += 1
+    }
+    let (doc, cmd_name, pending) = scan_context(spec, ext, completed)
+    let (field, word) = value_cursor(doc, pending, prefix)
+    if field.len() > 0 {
+        if ext.provider_for(field) is .Some(source) {
+            let q = Query {
+                command: cmd_name,
+                field: field,
+                prefix: word.clone(),
+                args: args.clone(),
+            }
+            let raw = source(q)
+            let items: Vec<Item> = []
+            let j: u64 = 0
+            while j < raw.len() {
+                if raw[j].value.starts_with(word) {
+                    items.push(raw[j].clone())
+                }
+                j += 1
+            }
+            return Completion { items: items, directive: DIRECTIVE_NONE }
+        }
+        let empty: Vec<Item> = []
+        return Completion { items: empty, directive: DIRECTIVE_NONE }
+    }
+    Completion { items: doc_candidates(doc, word), directive: DIRECTIVE_NO_FILE_COMP }
+}
+
+/// The `__complete` reply: one sanitized `candidate` or `candidate<TAB>desc`
+/// per line, then `:directive`.
+pub fn complete_reply_items(items: Vec<Item>, directive: u32) -> str {
     let out: Vec<str> = []
     let i: u64 = 0
-    while i < candidates.len() {
-        out.push(sanitize(candidates[i]))
+    while i < items.len() {
+        let v = sanitize(items[i].value)
+        if items[i].desc.len() > 0 {
+            out.push("${v}\t${sanitize(items[i].desc)}")
+        } else {
+            out.push(v)
+        }
         i += 1
     }
     out.push(":${directive}")
     std.text.join(out, "\n")
+}
+
+/// The `__completeNoDesc` reply: candidate lines without descriptions.
+pub fn complete_no_desc_reply(items: Vec<Item>, directive: u32) -> str {
+    let out: Vec<str> = []
+    let i: u64 = 0
+    while i < items.len() {
+        out.push(sanitize(items[i].value))
+        i += 1
+    }
+    out.push(":${directive}")
+    std.text.join(out, "\n")
+}
+
+/// The `__complete` reply for the last word of `args`.
+pub fn complete_text(spec: cli.Spec, ext: Ext, args: Vec<str>) -> str {
+    let Completion { items, directive } = complete_with(spec, ext, args)
+    complete_reply_items(items, directive)
+}
+
+/// The `__completeNoDesc` reply for the last word of `args`.
+pub fn complete_text_no_desc(spec: cli.Spec, ext: Ext, args: Vec<str>) -> str {
+    let Completion { items, directive } = complete_with(spec, ext, args)
+    complete_no_desc_reply(items, directive)
+}
+
+/// The `__complete` reply: one sanitized candidate per line, then `:directive`.
+pub fn complete_reply(candidates: Vec<str>, directive: u32) -> str {
+    let items: Vec<Item> = []
+    let i: u64 = 0
+    while i < candidates.len() {
+        items.push(Item { value: candidates[i].clone() })
+        i += 1
+    }
+    complete_reply_items(items, directive)
+}
+
+/// Serve the hidden `__complete`, `__completeNoDesc` and `--aorte-complete`
+/// directives; `None` when the invocation is not a completion request.
+pub fn complete_directive<T: cli.Command>(ext: Ext, args: Vec<str>) -> Option<cli.Usage> {
+    if !ext.complete {
+        return .None
+    }
+    let words: Vec<str> = []
+    let with_desc: bool = true
+    let matched: bool = false
+    if args.len() > 0 && args[0] == ext.complete_name {
+        matched = true
+        let i: u64 = 1
+        while i < args.len() {
+            words.push(args[i].clone())
+            i += 1
+        }
+    } else if args.len() > 0 && args[0] == "${ext.complete_name}NoDesc" {
+        matched = true
+        with_desc = false
+        let i: u64 = 1
+        while i < args.len() {
+            words.push(args[i].clone())
+            i += 1
+        }
+    } else {
+        let i: u64 = 0
+        while i < args.len() {
+            if args[i] == COMPLETE_FLAG {
+                matched = true
+            } else {
+                words.push(args[i].clone())
+            }
+            i += 1
+        }
+    }
+    if !matched {
+        return .None
+    }
+    let spec = spec_for<T>(ext.clone())
+    let Completion { items, directive } = complete_with(spec, ext, words)
+    let body = if with_desc {
+        complete_reply_items(items, directive)
+    } else {
+        complete_no_desc_reply(items, directive)
+    }
+    .Some(cli.Usage {
+        message: body,
+        usage: "",
+        code: 0,
+        kind: cli.UsageKind.Help { level: cli.HelpLevel.Long },
+    })
 }
 
 /// One single-quoted POSIX literal; single quotes are escaped, multibyte

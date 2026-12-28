@@ -966,6 +966,725 @@ impl coag.campaign.Target for DeterminismTarget {
     }
 }
 
+fn fuzz_layered_ext() -> aorte.Ext {
+    aorte.Ext.new("serve")
+        .bind_env("port", "serve.port", "APP_PORT")
+        .bind_env("tls", "serve.tls", "APP_TLS")
+        .bind_env("config", "serve.config", "APP_CONFIG")
+        .with_explain()
+}
+
+fn layer_bool_text(mut tape: std.Tape) -> str {
+    let r: u64 = tape.pick(8u64)
+    if r == 0u64 {
+        return "true"
+    } else if r == 1u64 {
+        return "false"
+    } else if r == 2u64 {
+        return "1"
+    } else if r == 3u64 {
+        return "0"
+    } else if r == 4u64 {
+        return "yes"
+    } else if r == 5u64 {
+        return "no"
+    } else if r == 6u64 {
+        return "on"
+    }
+    "off"
+}
+
+fn truthy_flag(text: str) -> bool {
+    text == "true" || text == "1" || text == "yes" || text == "on"
+}
+
+fn origin_rank(o: aorte.Origin) -> u64 {
+    match o {
+        aorte.Origin.Cli { .. } => 1u64,
+        aorte.Origin.Env { .. } => 2u64,
+        aorte.Origin.File { .. } => 3u64,
+        aorte.Origin.Default => 4u64,
+    }
+}
+
+fn show_pairs(pairs: Vec<(str, str)>) -> str {
+    let out: str = ""
+    let i: u64 = 0
+    while i < pairs.len() {
+        if i > 0u64 {
+            out.push(",")
+        }
+        out.push("${pairs[i].0}=${pairs[i].1}")
+        i += 1u64
+    }
+    out
+}
+
+fn check_layered_row(
+    r: aorte.Resolved,
+    field: str,
+    rank: u64,
+    val: str,
+    cli_hit: bool,
+    env_hit: bool,
+    file_hit: bool,
+) -> Option<str> {
+    if r.field != field {
+        return .Some("field '${r.field}' want '${field}'")
+    }
+    let got_rank: u64 = origin_rank(r.from.clone())
+    if got_rank != rank {
+        return .Some("field ${field}: rank ${got_rank} want ${rank}")
+    }
+    if r.value != val {
+        return .Some("field ${field}: row value '${r.value}' want '${val}'")
+    }
+    let want_shadowed: u64 = naive_shadowed(cli_hit, env_hit, file_hit)
+    if r.shadowed.len() != want_shadowed {
+        return .Some("field ${field}: ${r.shadowed.len()} shadowed want ${want_shadowed}")
+    }
+    .None
+}
+
+// Layered precedence end to end: CLI > env > file > default over parse_layered.
+@derive(Copy)
+pub struct LayeredTarget {}
+
+impl coag.campaign.Target for LayeredTarget {
+    fn name() -> str { "aorte.layered" }
+    fn run(mut tape: std.Tape, mut ctx: coag.campaign.Ctx) -> coag.campaign.Coverage {
+        let ext: aorte.Ext = fuzz_layered_ext()
+        let cli_hit: [bool; 3] = [tape.bool(), tape.bool(), tape.bool()]
+        let env_hit: [bool; 3] = [tape.bool(), tape.bool(), tape.bool()]
+        let file_hit: [bool; 3] = [tape.bool(), tape.bool(), tape.bool()]
+        let port_cli: str = "${tape.uint_span(1u64, 65535u64)}"
+        let port_env: str = "${tape.uint_span(1u64, 65535u64)}"
+        let port_file: str = "${tape.uint_span(1u64, 65535u64)}"
+        let tls_env: str = layer_bool_text(mut tape)
+        let tls_file: str = layer_bool_text(mut tape)
+        let config_cli: str = "c${tape.ascii(5u64)}"
+        let config_env: str = "c${tape.ascii(5u64)}"
+        let config_file: str = "c${tape.ascii(5u64)}"
+        let argv: Vec<str> = []
+        if cli_hit[0] {
+            if tape.bool() {
+                argv.push("-p")
+            } else {
+                argv.push("--port")
+            }
+            argv.push(port_cli.clone())
+        }
+        if cli_hit[1] {
+            argv.push("--tls")
+        }
+        if cli_hit[2] {
+            if tape.bool() {
+                argv.push("--config=${config_cli}")
+            } else {
+                argv.push("--config")
+                argv.push(config_cli.clone())
+            }
+        }
+        let env_values: Vec<(str, str)> = []
+        if env_hit[0] {
+            env_values.push(("APP_PORT", port_env.clone()))
+        }
+        if env_hit[1] {
+            env_values.push(("APP_TLS", tls_env.clone()))
+        }
+        if env_hit[2] {
+            env_values.push(("APP_CONFIG", config_env.clone()))
+        }
+        let file_values: Vec<(str, str)> = []
+        if file_hit[0] {
+            file_values.push(("serve.port", port_file.clone()))
+        }
+        if file_hit[1] {
+            file_values.push(("serve.tls", tls_file.clone()))
+        }
+        if file_hit[2] {
+            file_values.push(("serve.config", config_file.clone()))
+        }
+        let parsed: aorte.Layered<FuzzServe> = try {
+            aorte.parse_layered<FuzzServe>(ext.clone(), argv.clone(), env_values.clone(), file_values.clone())?
+        } catch {
+            cli.Usage { .. } => {
+                return coag.campaign.Coverage.fail(
+                    fail_id("layered", "parse"),
+                    "valid layers failed to parse: argv [${std.text.join(argv.clone(), "|")}] env [${show_pairs(env_values)}] file [${show_pairs(file_values)}]",
+                )
+            },
+        }
+        let p_rank: u64 = naive_rank(cli_hit[0], env_hit[0], file_hit[0])
+        let t_rank: u64 = naive_rank(cli_hit[1], env_hit[1], file_hit[1])
+        let c_rank: u64 = naive_rank(cli_hit[2], env_hit[2], file_hit[2])
+        let p_raw: str = if p_rank == 1u64 {
+            port_cli.clone()
+        } else if p_rank == 2u64 {
+            port_env.clone()
+        } else if p_rank == 3u64 {
+            port_file.clone()
+        } else {
+            ""
+        }
+        let p_eff: str = if p_rank == 4u64 { "8080" } else { p_raw.clone() }
+        let t_layer: str = if t_rank == 1u64 {
+            "true"
+        } else if t_rank == 2u64 {
+            tls_env.clone()
+        } else if t_rank == 3u64 {
+            tls_file.clone()
+        } else {
+            "false"
+        }
+        let t_raw: str = if t_rank == 4u64 { "" } else { t_layer.clone() }
+        let t_eff: bool = if t_rank == 4u64 { false } else { truthy_flag(t_layer.clone()) }
+        let c_raw: str = if c_rank == 1u64 {
+            config_cli.clone()
+        } else if c_rank == 2u64 {
+            config_env.clone()
+        } else if c_rank == 3u64 {
+            config_file.clone()
+        } else {
+            ""
+        }
+        if "${parsed.value.port}" != p_eff {
+            return coag.campaign.Coverage.fail(
+                fail_id("layered", "port"),
+                "port decoded '${parsed.value.port}' want '${p_eff}'",
+            )
+        }
+        if parsed.value.tls != t_eff {
+            return coag.campaign.Coverage.fail(
+                fail_id("layered", "tls"),
+                "tls decoded '${parsed.value.tls}' want '${t_eff}'",
+            )
+        }
+        if parsed.value.config != c_raw {
+            return coag.campaign.Coverage.fail(
+                fail_id("layered", "config"),
+                "config decoded '${parsed.value.config}' want '${c_raw}'",
+            )
+        }
+        if parsed.rows.len() != 3u64 {
+            return coag.campaign.Coverage.fail(
+                fail_id("layered", "rows"),
+                "rows ${parsed.rows.len()} want 3",
+            )
+        }
+        let bad0: Option<str> = check_layered_row(parsed.rows[0].clone(), "port", p_rank, p_raw.clone(), cli_hit[0], env_hit[0], file_hit[0])
+        if bad0 is .Some(why) {
+            return coag.campaign.Coverage.fail(fail_id("layered", "row"), why)
+        }
+        let bad1: Option<str> = check_layered_row(parsed.rows[1].clone(), "tls", t_rank, t_raw.clone(), cli_hit[1], env_hit[1], file_hit[1])
+        if bad1 is .Some(why) {
+            return coag.campaign.Coverage.fail(fail_id("layered", "row"), why)
+        }
+        let bad2: Option<str> = check_layered_row(parsed.rows[2].clone(), "config", c_rank, c_raw.clone(), cli_hit[2], env_hit[2], file_hit[2])
+        if bad2 is .Some(why) {
+            return coag.campaign.Coverage.fail(fail_id("layered", "row"), why)
+        }
+        let ex_args: Vec<str> = ["--aorte-explain"]
+        let k: u64 = 0
+        while k < argv.len() {
+            ex_args.push(argv[k].clone())
+            k += 1u64
+        }
+        let directive: Option<cli.Usage> = aorte.layered_directive<FuzzServe>(ext, ex_args, env_values, file_values)
+        if directive is .Some(u) {
+            if !u.message.contains("config layers:") {
+                return coag.campaign.Coverage.fail(
+                    fail_id("layered", "explain"),
+                    "layered explain omitted the config layers block",
+                )
+            }
+            if !u.message.contains("port = ") || !u.message.contains("tls = ") || !u.message.contains("config = ") {
+                return coag.campaign.Coverage.fail(
+                    fail_id("layered", "explain-fields"),
+                    "layered explain omitted a bound field: '${u.message}'",
+                )
+            }
+        } else {
+            return coag.campaign.Coverage.fail(
+                fail_id("layered", "explain-none"),
+                "layered_directive returned none for --aorte-explain",
+            )
+        }
+        let edges: Vec<coag.corpus.EdgeBucket> = [
+            coag.corpus.EdgeBucket { slot: 1u32, bucket: layer_bits(cli_hit[0], env_hit[0], file_hit[0]) },
+            coag.corpus.EdgeBucket { slot: 2u32, bucket: layer_bits(cli_hit[1], env_hit[1], file_hit[1]) },
+            coag.corpus.EdgeBucket { slot: 3u32, bucket: layer_bits(cli_hit[2], env_hit[2], file_hit[2]) },
+            coag.corpus.EdgeBucket { slot: 4u32, bucket: class8(p_rank + t_rank + c_rank) },
+        ]
+        coag.campaign.Coverage.hit(edges)
+    }
+}
+
+fn fuzz_hostile(mut tape: std.Tape) -> str {
+    let roll: u64 = tape.pick(10u64)
+    let tail: str = tape.ascii(4u64)
+    let out: str = "p"
+    if roll == 0u64 {
+        out.push(tail)
+        out.push("\n")
+        out.push("next")
+    } else if roll == 1u64 {
+        out.push(tail)
+        out.push("\r")
+        out.push("\t")
+        out.push("x")
+    } else if roll == 2u64 {
+        out.push(tail)
+        out.push("\u{0}")
+        out.push("\u{1}")
+        out.push("\u{7f}")
+    } else if roll == 3u64 {
+        out.push(tail)
+        out.push("\u{85}")
+    } else if roll == 4u64 {
+        out.push(tail)
+        out.push("\u{202e}")
+        out.push("\u{200b}")
+    } else if roll == 5u64 {
+        out.push(tail)
+        out.push("\"")
+        out.push("'")
+        out.push("\\")
+    } else if roll == 6u64 {
+        out.push(tail)
+        out.push(" ")
+        out.push(":")
+    } else {
+        out.push(tail)
+    }
+    out
+}
+
+fn control_free(text: str) -> bool {
+    let n = text.len()
+    let i: u64 = 0
+    while i < n {
+        let b = text.byte(i)
+        if b < 32u8 || b == 127u8 {
+            return false
+        }
+        if b == 194u8 && i + 1u64 < n {
+            let b2 = text.byte(i + 1u64)
+            if b2 >= 128u8 && b2 <= 159u8 {
+                return false
+            }
+        }
+        i += 1u64
+    }
+    true
+}
+
+fn fuzz_reply_provider(q: aorte.Query) -> Vec<aorte.Item> {
+    let out: Vec<aorte.Item> = []
+    let base: str = q.prefix.clone()
+    let payload: str = if q.args.len() > 0u64 { q.args[0].clone() } else { "" }
+    let desc: str = if q.args.len() > 1u64 { q.args[1].clone() } else { "" }
+    out.push(aorte.Item { value: "${base}${payload}", desc: desc })
+    out.push(aorte.Item { value: "${base}tail", desc: "" })
+    out
+}
+
+fn reply_item_line_ok(line: str) -> bool {
+    let parts = line.split("\t")
+    if parts.len() > 2u64 {
+        return false
+    }
+    let i: u64 = 0
+    while i < parts.len() {
+        if !control_free(parts[i]) {
+            return false
+        }
+        i += 1u64
+    }
+    true
+}
+
+// Completion reply shape: one sanitized candidate per line, no control byte,
+// and a final :directive line; covers complete_with providers too.
+@derive(Copy)
+pub struct CompletionReplyTarget {}
+
+impl coag.campaign.Target for CompletionReplyTarget {
+    fn name() -> str { "aorte.completion_reply" }
+    fn run(mut tape: std.Tape, mut ctx: coag.campaign.Ctx) -> coag.campaign.Coverage {
+        let ext: aorte.Ext = aorte.Ext.new("serve").provider("config", fuzz_reply_provider)
+        let spec: cli.Spec = serve_spec()
+        let payload: str = fuzz_hostile(mut tape)
+        let desc: str = fuzz_hostile(mut tape)
+        let mode: u64 = tape.pick(3u64)
+        let prefix_roll: u64 = tape.pick(4u64)
+        let prefix: str = if prefix_roll == 0u64 {
+            ""
+        } else if prefix_roll == 1u64 {
+            "-"
+        } else if prefix_roll == 2u64 {
+            "--c"
+        } else {
+            "c${tape.ascii(3u64)}"
+        }
+        let args: Vec<str> = []
+        if mode == 0u64 {
+            args.push(payload.clone())
+            args.push(desc.clone())
+            args.push("--config")
+            args.push(prefix.clone())
+        } else if mode == 1u64 {
+            args.push(payload.clone())
+            args.push(desc.clone())
+            args.push("--config=${prefix}")
+        } else {
+            args.push(prefix.clone())
+        }
+        let completion: aorte.Completion = aorte.complete_with(spec.clone(), ext.clone(), args.clone())
+        let items: Vec<aorte.Item> = completion.items.clone()
+        let directive: u32 = completion.directive
+        let i: u64 = 0
+        while i < items.len() {
+            if !items[i].value.starts_with(prefix.clone()) {
+                return coag.campaign.Coverage.fail(
+                    fail_id("completion_reply", "outside-prefix"),
+                    "candidate '${items[i].value}' does not start with '${prefix}'",
+                )
+            }
+            i += 1u64
+        }
+        let reply: str = aorte.complete_reply_items(items.clone(), directive)
+        let lines = reply.split("\n")
+        if lines.len() != items.len() + 1u64 {
+            return coag.campaign.Coverage.fail(
+                fail_id("completion_reply", "line-count"),
+                "reply has ${lines.len()} lines for ${items.len()} items: '${reply}'",
+            )
+        }
+        let j: u64 = 0
+        while j < items.len() {
+            let line = lines[j]
+            if !reply_item_line_ok(line) {
+                return coag.campaign.Coverage.fail(
+                    fail_id("completion_reply", "control-byte"),
+                    "candidate line '${line}' carries a control byte or extra tab",
+                )
+            }
+            let want: str = aorte.sanitize(items[j].value)
+            if items[j].desc.len() > 0u64 {
+                want.push("\t")
+                want.push(aorte.sanitize(items[j].desc))
+            }
+            if line != want {
+                return coag.campaign.Coverage.fail(
+                    fail_id("completion_reply", "candidate-line"),
+                    "candidate line '${line}' want '${want}'",
+                )
+            }
+            j += 1u64
+        }
+        let last = lines[lines.len() - 1u64]
+        if last != ":${directive}" {
+            return coag.campaign.Coverage.fail(
+                fail_id("completion_reply", "directive"),
+                "reply ends with '${last}' want ':${directive}'",
+            )
+        }
+        let full: str = aorte.complete_text(spec.clone(), ext.clone(), args.clone())
+        if full != reply {
+            return coag.campaign.Coverage.fail(
+                fail_id("completion_reply", "text-match"),
+                "complete_text '${full}' differs from reply '${reply}'",
+            )
+        }
+        let nodesc: str = aorte.complete_text_no_desc(spec, ext, args)
+        let nlines = nodesc.split("\n")
+        if nlines.len() != items.len() + 1u64 {
+            return coag.campaign.Coverage.fail(
+                fail_id("completion_reply", "nodesc-lines"),
+                "no-desc reply has ${nlines.len()} lines for ${items.len()} items",
+            )
+        }
+        let m: u64 = 0
+        while m < items.len() {
+            if nlines[m] != aorte.sanitize(items[m].value) || !control_free(nlines[m]) {
+                return coag.campaign.Coverage.fail(
+                    fail_id("completion_reply", "nodesc-line"),
+                    "no-desc line '${nlines[m]}' is not the sanitized candidate '${items[m].value}'",
+                )
+            }
+            m += 1u64
+        }
+        if nlines[nlines.len() - 1u64] != ":${directive}" {
+            return coag.campaign.Coverage.fail(
+                fail_id("completion_reply", "nodesc-directive"),
+                "no-desc reply ends with '${nlines[nlines.len() - 1u64]}'",
+            )
+        }
+        let edges: Vec<coag.corpus.EdgeBucket> = [
+            coag.corpus.EdgeBucket { slot: 1u32, bucket: class8(mode) },
+            coag.corpus.EdgeBucket { slot: 2u32, bucket: class8(items.len()) },
+            coag.corpus.EdgeBucket { slot: 3u32, bucket: class8(prefix_roll) },
+        ]
+        coag.campaign.Coverage.hit(edges)
+    }
+}
+
+fn golden_stream(rec: aorte.GoldenRecord, malformed: bool) -> str {
+    let line: str = aorte.encode_golden(rec)
+    if malformed {
+        return "\nnot json\n${line}\n"
+    }
+    "${line}\n"
+}
+
+// Golden round-trip: encode_golden then parse_golden_counted preserves every field.
+@derive(Copy)
+pub struct GoldenTarget {}
+
+impl coag.campaign.Target for GoldenTarget {
+    fn name() -> str { "aorte.golden" }
+    fn run(mut tape: std.Tape, mut ctx: coag.campaign.Ctx) -> coag.campaign.Coverage {
+        let n: u64 = tape.uint_span(0u64, 4u64)
+        let argv: Vec<str> = []
+        let i: u64 = 0
+        while i < n {
+            argv.push(fuzz_hostile(mut tape))
+            i += 1u64
+        }
+        let expect_ok: bool = tape.bool()
+        let spec: str = fuzz_hostile(mut tape)
+        let err_kind: str = if expect_ok { "" } else { fuzz_hostile(mut tape) }
+        let origin: str = fuzz_hostile(mut tape)
+        let rec: aorte.GoldenRecord = aorte.GoldenRecord {
+            spec: spec.clone(),
+            argv: argv.clone(),
+            expect_ok: expect_ok,
+            err_kind: err_kind.clone(),
+            origin: origin.clone(),
+        }
+        let line: str = aorte.encode_golden(rec)
+        if line.split("\n").len() != 1u64 {
+            return coag.campaign.Coverage.fail(
+                fail_id("golden", "multiline"),
+                "encode_golden emitted ${line.split("\n").len()} lines: '${line}'",
+            )
+        }
+        let malformed: bool = tape.bool()
+        let text: str = golden_stream(rec.clone(), malformed)
+        let report: aorte.GoldenReport = aorte.parse_golden_counted(text.clone())
+        let want_malformed: u64 = if malformed { 1u64 } else { 0u64 }
+        if report.malformed != want_malformed {
+            return coag.campaign.Coverage.fail(
+                fail_id("golden", "malformed-count"),
+                "malformed ${report.malformed} want ${want_malformed}",
+            )
+        }
+        if report.records.len() != 1u64 {
+            return coag.campaign.Coverage.fail(
+                fail_id("golden", "record-count"),
+                "records ${report.records.len()} want 1",
+            )
+        }
+        let got = report.records[0].clone()
+        if got.spec != spec {
+            return coag.campaign.Coverage.fail(
+                fail_id("golden", "spec"),
+                "spec '${got.spec}' want '${spec}'",
+            )
+        }
+        if got.argv.len() != argv.len() || !same_words(got.argv.clone(), argv.clone()) {
+            return coag.campaign.Coverage.fail(
+                fail_id("golden", "argv"),
+                "argv ${show_words(got.argv.clone())} want ${show_words(argv.clone())}",
+            )
+        }
+        if got.expect_ok != expect_ok {
+            return coag.campaign.Coverage.fail(
+                fail_id("golden", "expect"),
+                "expect_ok '${got.expect_ok}' want '${expect_ok}'",
+            )
+        }
+        let got_err: str = if got.expect_ok { "" } else { got.err_kind.clone() }
+        if got_err != err_kind {
+            return coag.campaign.Coverage.fail(
+                fail_id("golden", "err-kind"),
+                "err_kind '${got_err}' want '${err_kind}'",
+            )
+        }
+        if got.origin != origin {
+            return coag.campaign.Coverage.fail(
+                fail_id("golden", "origin"),
+                "origin '${got.origin}' want '${origin}'",
+            )
+        }
+        let again: str = aorte.encode_golden(got)
+        if again != line {
+            return coag.campaign.Coverage.fail(
+                fail_id("golden", "reencode"),
+                "re-encoded line '${again}' differs from '${line}'",
+            )
+        }
+        let edges: Vec<coag.corpus.EdgeBucket> = [
+            coag.corpus.EdgeBucket { slot: 1u32, bucket: class8(argv.len()) },
+            coag.corpus.EdgeBucket { slot: 2u32, bucket: if expect_ok { 1u8 } else { 0u8 } },
+            coag.corpus.EdgeBucket { slot: 3u32, bucket: if malformed { 1u8 } else { 0u8 } },
+        ]
+        coag.campaign.Coverage.hit(edges)
+    }
+}
+
+fn join_trimmed(lines: Vec<str>) -> str {
+    let n = lines.len()
+    while n > 0u64 && lines[n - 1u64].len() == 0u64 {
+        n -= 1u64
+    }
+    let out: str = ""
+    let i: u64 = 0
+    while i < n {
+        if i > 0u64 {
+            out.push("\n")
+        }
+        out.push(lines[i].clone())
+        i += 1u64
+    }
+    out
+}
+
+fn transcript_command(mut tape: std.Tape) -> str {
+    let r: u64 = tape.pick(3u64)
+    let tail: str = tape.ascii(3u64)
+    if r == 0u64 {
+        "tool ${tail}"
+    } else if r == 1u64 {
+        "tool \"a ${tail} b\""
+    }
+    "tool 'x ${tail} y'"
+}
+
+// Transcript parser: fences, commands, stderr prefixes, exit status and argv split.
+@derive(Copy)
+pub struct TranscriptTarget {}
+
+impl coag.campaign.Target for TranscriptTarget {
+    fn name() -> str { "aorte.transcript" }
+    fn run(mut tape: std.Tape, mut ctx: coag.campaign.Ctx) -> coag.campaign.Coverage {
+        let blocks: u64 = tape.uint_span(0u64, 3u64)
+        let text: str = ""
+        let want_cmds: Vec<str> = []
+        let want_out: Vec<str> = []
+        let want_err: Vec<str> = []
+        let want_exit: Vec<i64> = []
+        let b: u64 = 0
+        while b < blocks {
+            if tape.bool() {
+                text.push("prose line\n\n")
+            }
+            let fence: u64 = tape.pick(3u64)
+            if fence == 0u64 {
+                text.push("```console\n")
+            } else if fence == 1u64 {
+                text.push("```sh\n")
+            } else {
+                text.push("  ```console\n")
+            }
+            let cmd: str = transcript_command(mut tape)
+            text.push("$ ${cmd}\n")
+            want_cmds.push(cmd)
+            let out_lines: Vec<str> = []
+            let no: u64 = tape.pick(4u64)
+            let oi: u64 = 0
+            while oi < no {
+                let line: str = "out ${tape.ascii(4u64)}"
+                text.push("${line}\n")
+                out_lines.push(line)
+                oi += 1u64
+            }
+            want_out.push(join_trimmed(out_lines))
+            let err_lines: Vec<str> = []
+            let ne: u64 = tape.pick(3u64)
+            let ei: u64 = 0
+            while ei < ne {
+                if tape.bool() {
+                    let raw: str = "err ${tape.ascii(3u64)}"
+                    let msg: str = raw.trim().clone()
+                    text.push("? ${msg}\n")
+                    err_lines.push(msg)
+                } else {
+                    text.push("?\n")
+                    err_lines.push("")
+                }
+                ei += 1u64
+            }
+            want_err.push(join_trimmed(err_lines))
+            let ex: u64 = tape.pick(4u64)
+            if ex == 0u64 {
+                want_exit.push(0i64)
+            } else if ex == 1u64 {
+                let code: i64 = 2i64
+                text.push("[exit: ${code}]\n")
+                want_exit.push(code)
+            } else if ex == 2u64 {
+                let code: i64 = if tape.bool() { 3 } else { 8 }
+                text.push("[exit: ${code}]\n")
+                want_exit.push(code)
+            } else {
+                text.push("[exit: nope]\n")
+                want_exit.push(0i64)
+            }
+            text.push("```\n\n")
+            b += 1u64
+        }
+        let cases: Vec<aorte.TranscriptCase> = aorte.transcript_cases(text.clone())
+        if cases.len() != blocks {
+            return coag.campaign.Coverage.fail(
+                fail_id("transcript", "case-count"),
+                "cases ${cases.len()} want ${blocks} for:\n${text}",
+            )
+        }
+        let i: u64 = 0
+        while i < blocks {
+            let c = cases[i]
+            if c.command != want_cmds[i] {
+                return coag.campaign.Coverage.fail(
+                    fail_id("transcript", "command"),
+                    "command '${c.command}' want '${want_cmds[i]}'",
+                )
+            }
+            if c.expected != want_out[i] {
+                return coag.campaign.Coverage.fail(
+                    fail_id("transcript", "expected"),
+                    "stdout '${c.expected}' want '${want_out[i]}'",
+                )
+            }
+            if c.stderr != want_err[i] {
+                return coag.campaign.Coverage.fail(
+                    fail_id("transcript", "stderr"),
+                    "stderr '${c.stderr}' want '${want_err[i]}'",
+                )
+            }
+            if c.exit_code != want_exit[i] {
+                return coag.campaign.Coverage.fail(
+                    fail_id("transcript", "exit"),
+                    "exit ${c.exit_code} want ${want_exit[i]}",
+                )
+            }
+            if !same_words(c.argv.clone(), aorte.split_command(want_cmds[i].clone())) {
+                return coag.campaign.Coverage.fail(
+                    fail_id("transcript", "argv"),
+                    "argv ${show_words(c.argv.clone())} want ${show_words(aorte.split_command(want_cmds[i].clone()))}",
+                )
+            }
+            i += 1u64
+        }
+        let edges: Vec<coag.corpus.EdgeBucket> = [
+            coag.corpus.EdgeBucket { slot: 1u32, bucket: class8(blocks) },
+            coag.corpus.EdgeBucket { slot: 2u32, bucket: class8(want_cmds.len()) },
+        ]
+        coag.campaign.Coverage.hit(edges)
+    }
+}
+
 /// One campaign over `T`: its corpus stays under `.coag/`, its ledger row goes to `ledger`.
 pub fn campaign<T: coag.campaign.Target>(
     ledger: str,

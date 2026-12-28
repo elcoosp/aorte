@@ -50,6 +50,10 @@ test "gate: completion candidates, man roff, provenance, config file, scan vs cl
                     let _ = dbg(gate<ScanVsCliTarget>(root.clone(), "scan_vs_cli")?)
                     let _ = dbg(gate<BytesTotalTarget>(root.clone(), "bytes_total")?)
                     let _ = dbg(gate<DeterminismTarget>(root.clone(), "determinism")?)
+                    let _ = dbg(gate<LayeredTarget>(root.clone(), "layered")?)
+                    let _ = dbg(gate<CompletionReplyTarget>(root.clone(), "completion_reply")?)
+                    let _ = dbg(gate<GoldenTarget>(root.clone(), "golden")?)
+                    let _ = dbg(gate<TranscriptTarget>(root.clone(), "transcript")?)
                     assert true
                 }
             }
@@ -72,6 +76,10 @@ test "gate: the committed ledger is not regressed" {
                     let _ = dbg(ratchet<ScanVsCliTarget>(root.clone(), "scan_vs_cli")?)
                     let _ = dbg(ratchet<BytesTotalTarget>(root.clone(), "bytes_total")?)
                     let _ = dbg(ratchet<DeterminismTarget>(root.clone(), "determinism")?)
+                    let _ = dbg(ratchet<LayeredTarget>(root.clone(), "layered")?)
+                    let _ = dbg(ratchet<CompletionReplyTarget>(root.clone(), "completion_reply")?)
+                    let _ = dbg(ratchet<GoldenTarget>(root.clone(), "golden")?)
+                    let _ = dbg(ratchet<TranscriptTarget>(root.clone(), "transcript")?)
                     assert true
                 }
             }
@@ -126,6 +134,76 @@ test "scan-vs-cli deep subcommand descent agrees with std.cli" {
         }
         i += 1u64
     }
+    assert true
+}
+
+test "layered precedence resolves cli, env, file and defaults end to end" {
+    let ext: aorte.Ext = fuzz_layered_ext()
+    let env: Vec<(str, str)> = [("APP_PORT", "8000"), ("APP_TLS", "true"), ("APP_CONFIG", "ce")]
+    let files: Vec<(str, str)> = [("serve.port", "7000"), ("serve.tls", "false"), ("serve.config", "cf")]
+    let l = aorte.parse_layered<FuzzServe>(ext.clone(), ["--port", "9000"], env, files)?
+    assert l.value.port == 9000
+    assert l.value.tls
+    assert l.value.config == "ce"
+    assert aorte.origin_text(l.rows[0].from.clone()) == "cli port"
+    assert aorte.origin_text(l.rows[1].from.clone()) == "env APP_TLS"
+    assert aorte.origin_text(l.rows[2].from.clone()) == "env APP_CONFIG"
+    let empty: Vec<(str, str)> = []
+    let d = aorte.parse_layered<FuzzServe>(ext, [], empty.clone(), empty)?
+    assert d.value.port == 8080
+    assert !d.value.tls
+    assert d.value.config == ""
+    assert aorte.origin_text(d.rows[0].from.clone()) == "default"
+    assert true
+}
+
+test "completion reply puts one control-free candidate per line and ends in directive" {
+    let items: Vec<aorte.Item> = [
+        aorte.Item { value: "cand\nnext", desc: "d\tx" },
+        aorte.Item { value: "plain" },
+        aorte.Item { value: "bad\u{0}value", desc: "\u{85}" },
+    ]
+    let reply = aorte.complete_reply_items(items, aorte.DIRECTIVE_NO_FILE_COMP)
+    let lines = reply.split("\n")
+    assert lines.len() == 4
+    assert lines[3] == ":4"
+    let parts = lines[0].split("\t")
+    assert parts.len() == 2
+    assert parts[0] == "candnext"
+    assert parts[1] == "dx"
+    assert lines[1] == "plain"
+    assert lines[2] == "badvalue\t"
+    assert true
+}
+
+test "golden encoding round-trips hostile strings and counts malformed lines" {
+    let rec: aorte.GoldenRecord = aorte.GoldenRecord {
+        spec: "s\"p\\ec",
+        argv: ["a\nb", "c\td", "café"],
+        expect_ok: false,
+        err_kind: "Bad\"Kind",
+        origin: "orig\nline",
+    }
+    let line = aorte.encode_golden(rec)
+    assert line.split("\n").len() == 1
+    let report = aorte.parse_golden_counted("not json\n${line}\n")
+    assert report.malformed == 1
+    assert report.records.len() == 1
+    assert report.records[0].argv[0] == "a\nb"
+    assert report.records[0].err_kind == "Bad\"Kind"
+    assert true
+}
+
+test "transcript parser keeps fences, stderr, exit status and argv split" {
+    let text = "```console\n$ tool \"a b\"\nout\n? err x\n[exit: 2]\n```\n"
+    let cases = aorte.transcript_cases(text)
+    assert cases.len() == 1
+    assert cases[0].command == "tool \"a b\""
+    assert cases[0].expected == "out"
+    assert cases[0].stderr == "err x"
+    assert cases[0].exit_code == 2
+    assert cases[0].argv.len() == 2
+    assert cases[0].argv[1] == "a b"
     assert true
 }
 

@@ -134,3 +134,21 @@ lint: clean (0 warnings)
   directory at a413e0e (pkg lock -> check -> test).
 - Open from the audit: S4 (Redacted), S7 (real TOML + file path provenance), D1 run_layered, D2-D8,
   P1-P7, S8a/h/i.
+
+## Audit wave (second)
+
+- S4: `Resolved` keeps the secret behind `std.Redacted`; the rendered value is `[redacted]` for
+  secret binds and the Show impl redacts, so a renderer cannot leak by accident.
+- S7: config files go through `pkg/config` snapshot loaders and the `File` origin carries the real
+  path; `load_file_values` no longer mangles quotes.
+- S8a: a bind without `env` no longer reads an environment variable named like the field; opt in
+  with `Bind.env_fallback` / `Ext.bind_field_env`.
+- D1: `aorte.run_layered<T>(ext, sources, body)` and `parse_layered` wire `ext.binds` into the entry
+  point (Cli > Env > File > Default through `resolve`, `--aorte-explain` prints the real chain);
+  `examples/config-layered` no longer hand-rolls an argv scanner. `aorte.run` and `aorte.parse`
+  signatures unchanged.
+- P1/P2: long flag names binary-searched from a per-node sorted slot list, shorts a direct byte
+  map, duplicate detection a per-node hit bitmask instead of cloning `Scratch`; S2 (<=7 compares
+  at 40 flags) is now a test. Measured 57 -> 40 ns on this host, 0 heap allocs.
+- CI: `ci.yml` runs install + `blood pkg fetch` + load/check/lint/test on ubuntu; halyard job paused
+  until prebuilt binaries land.

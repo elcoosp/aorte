@@ -56,7 +56,7 @@ pub fn resolve_call(calls: Vec<str>, argv0: str, args: Vec<str>) -> Option<str> 
 pub fn call_help(calls: Vec<str>, program: str) -> str {
     let shown = sanitize(program)
     let out: Vec<str> = []
-    out.push("${shown}: unknown call name")
+    out.push("${shown}: unknown call name [AOR-0005]")
     out.push("available calls:")
     let i: u64 = 0
     while i < calls.len() {
@@ -65,4 +65,53 @@ pub fn call_help(calls: Vec<str>, program: str) -> str {
     }
     out.push("usage: ${shown} --aorte-as <name> [args]")
     std.text.join(out, "\n")
+}
+
+/// Run one call from a multicall binary against explicit `argv0` and `args`:
+/// resolve the call, drop the dispatch tokens it consumed, parse the rest as
+/// `T` with `ext_for(name)`, and answer the call table on an unknown name.
+pub fn run_multicall_with<T: cli.Command>(
+    calls: Vec<str>,
+    argv0: str,
+    args: Vec<str>,
+    ext_for: str -> Ext,
+    body: (str, T) -> u8,
+) -> u8 needs { std.sys.Env, std.sys.Stdio } {
+    match resolve_call_args(calls, argv0, args) {
+        .Some(call) => {
+            let name = call.name.clone()
+            let ext = ext_for(name.clone())
+            run_args<T>(ext, call.args, { t => body(name.clone(), t) })
+        },
+        .None => {
+            let shown = call_help(calls, base_name(argv0))
+            std.sys.Stdio.eprintln(shown)
+            2
+        },
+    }
+}
+
+/// The one-call entry point for a multicall binary: resolve the call from
+/// `self_path()` basename, `--aorte-as <name>`, or the first argument, drop the
+/// tokens dispatch consumed, parse with `ext_for(name)`, and print help on an
+/// unknown call.
+pub fn run_multicall<T: cli.Command>(
+    calls: Vec<str>,
+    ext_for: str -> Ext,
+    body: (str, T) -> u8,
+) -> u8 needs { std.sys.Env, std.sys.Stdio, std.sys.Process } {
+    let args = std.os.args()
+    let argv0 = std.sys.Process.self_path() catch {
+        std.sys.IoError { .. } => "multicall",
+    }
+    run_multicall_with<T>(calls, argv0, args, ext_for, body)
+}
+
+/// Alias for `run_multicall`.
+pub fn multicall<T: cli.Command>(
+    calls: Vec<str>,
+    ext_for: str -> Ext,
+    body: (str, T) -> u8,
+) -> u8 needs { std.sys.Env, std.sys.Stdio, std.sys.Process } {
+    run_multicall<T>(calls, ext_for, body)
 }

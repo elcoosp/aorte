@@ -1,43 +1,43 @@
 namespace multicall
 
+/// The operands every call accepts.
+@derive(cli.Command)
+pub struct CallArgs {
+    @cli.Command(positional: true, help: "Operands")
+    operands: Vec<str>,
+}
+
 /// Every call name this binary answers to.
 pub fn calls() -> Vec<str> {
     let out: Vec<str> = ["add", "rm"]
     out
 }
 
-fn add(args: Vec<str>) -> u8 needs { std.sys.Stdio } {
-    std.sys.Stdio.write_out("add: ${args.len()} operand(s)\n") catch {
-        std.sys.IoError { .. } => return 1,
-    }
-    0
+/// The aorte metadata for the selected call.
+fn ext_for(name: str) -> aorte.Ext {
+    aorte.Ext.new(name.clone()).about("multicall example: ${name}")
 }
 
-fn rm(args: Vec<str>) -> u8 needs { std.sys.Stdio } {
-    std.sys.Stdio.write_out("rm: ${args.len()} operand(s)\n") catch {
-        std.sys.IoError { .. } => return 1,
+fn run_call(name: str, args: CallArgs) -> u8 needs { std.sys.Stdio } {
+    let n = args.operands.len()
+    if name == "add" {
+        std.sys.Stdio.write_out("add: ${n} operand(s)\n") catch {
+            std.sys.IoError { .. } => return 1,
+        }
+        return 0
     }
-    0
+    if name == "rm" {
+        std.sys.Stdio.write_out("rm: ${n} operand(s)\n") catch {
+            std.sys.IoError { .. } => return 1,
+        }
+        return 0
+    }
+    2
 }
 
 /// One binary, many names: `ln -s multicall add; ln -s multicall rm`.
 pub fn main() -> u8 needs { std.sys.Env, std.sys.Stdio, std.sys.Process } {
-    let args = std.os.args()
-    let argv0 = std.sys.Process.self_path() catch {
-        std.sys.IoError { .. } => "multicall",
-    }
-    let hit = aorte.resolve_call_args(calls(), argv0, args)
-    if hit is .Some(call) {
-        if call.name == "add" {
-            return add(call.args)
-        }
-        if call.name == "rm" {
-            return rm(call.args)
-        }
-    }
-    let shown = aorte.call_help(calls(), "multicall")
-    std.sys.Stdio.eprintln(shown)
-    2
+    aorte.run_multicall<CallArgs>(calls(), ext_for, run_call)
 }
 
 test "argv0 selects the call" {

@@ -87,3 +87,29 @@ test "code_for finds the registered code" {
     assert code_for(REGISTRY, "refinement-violation") == "AOR-0003"
     assert code_for(REGISTRY, "nope") == ""
 }
+
+test "error_code maps usage refusals into the registry" {
+    let unknown = cli.ParseError.UnknownFlag { cmd: cli.ROOT_CMD, flag: "--nope", suggestion: .None }
+    assert error_code(unknown) == "AOR-0008"
+    let custom = cli.ParseError.Custom { cmd: cli.ROOT_CMD, message: "bad" }
+    assert error_code(custom) == "AOR-0008"
+}
+
+test "rich render carries the AOR code in its envelope" {
+    let spec = cli.describe<DiagServe>("serve")
+    let err = cli.ParseError.UnknownFlag { cmd: cli.ROOT_CMD, flag: "--nope", suggestion: .None }
+    let argv: Vec<str> = ["serve", "--nope"]
+    let text = rich_render(err, spec, argv)
+    assert text.contains("error[AOR-0008]:")
+}
+
+test "rich render colors only when asked" {
+    let spec = cli.describe<DiagServe>("serve")
+    let err = cli.ParseError.UnknownFlag { cmd: cli.ROOT_CMD, flag: "--nope", suggestion: .None }
+    let argv: Vec<str> = ["serve", "--nope"]
+    let plain = rich_render_color(err, spec, argv, false)
+    assert !plain.contains("\u{1b}")
+    let colored = rich_render_color(err, spec, argv, true)
+    assert colored.contains("\u{1b}[")
+    assert colored.contains("--nope")
+}

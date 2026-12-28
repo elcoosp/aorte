@@ -202,17 +202,40 @@ fn blanks(n: u64) -> str {
     out
 }
 
+/// The AOR code registered for a usage refusal.
+pub fn error_code(err: cli.ParseError) -> str {
+    match err {
+        cli.ParseError.InvalidValue { .. } => "AOR-0003",
+        cli.ParseError.UnknownFlag { .. } => "AOR-0008",
+        cli.ParseError.UnknownSubcommand { .. } => "AOR-0008",
+        cli.ParseError.UnexpectedArgument { .. } => "AOR-0008",
+        cli.ParseError.UnexpectedValue { .. } => "AOR-0008",
+        cli.ParseError.MissingValue { .. } => "AOR-0008",
+        cli.ParseError.Duplicate { .. } => "AOR-0008",
+        cli.ParseError.MissingRequired { .. } => "AOR-0008",
+        cli.ParseError.MissingSubcommand { .. } => "AOR-0008",
+        cli.ParseError.Conflict { .. } => "AOR-0008",
+        cli.ParseError.MissingDependency { .. } => "AOR-0008",
+        cli.ParseError.Custom { .. } => "AOR-0008",
+    }
+}
+
 /// A rustc-style render: the echoed command line, a caret under the offending
 /// token, then std's own message. User tokens are sanitized before echo.
 pub fn rich_render(err: cli.ParseError, spec: cli.Spec, argv: Vec<str>) -> str {
-    let token = sanitize(offending_token(err.clone()))
+    rich_render_color(err, spec, argv, false)
+}
+
+/// A rustc-style render with optional ANSI color on the prompt and caret.
+pub fn rich_render_color(err: cli.ParseError, spec: cli.Spec, argv: Vec<str>, color: bool) -> str {
+    let token = sanitize(offending_token(err))
     let shown: Vec<str> = []
     let i: u64 = 0
     while i < argv.len() {
         shown.push(sanitize(argv[i]))
         i += 1
     }
-    let line = std.text.join(shown.clone(), " ")
+    let line = std.text.join(shown, " ")
     let col: u64 = 2
     let width: u64 = 0
     if token.len() > 0 {
@@ -237,11 +260,22 @@ pub fn rich_render(err: cli.ParseError, spec: cli.Spec, argv: Vec<str>) -> str {
         }
     }
     let out: Vec<str> = []
-    out.push("$ ${line}")
-    if width > 0 {
-        out.push("${blanks(col)}${carets(width)}")
+    if color {
+        out.push("\u{1b}[36m$\u{1b}[0m ${line}")
+    } else {
+        out.push("$ ${line}")
     }
-    out.push(cli.render_error(spec, err, cli.ErrorStyle.Compact { prefix: "error:" }))
+    if width > 0 {
+        let span = "${blanks(col)}${carets(width)}"
+        if color {
+            out.push("\u{1b}[1;31m${span}\u{1b}[0m")
+        } else {
+            out.push(span)
+        }
+    }
+    let code = error_code(err)
+    let prefix = if code.len() > 0 { "error[${code}]:" } else { "error:" }
+    out.push(cli.render_error(spec, err, cli.ErrorStyle.Compact { prefix: prefix }))
     std.text.join(out, "\n")
 }
 

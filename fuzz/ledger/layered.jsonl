@@ -1,0 +1,1 @@
+{"schema_version":1,"campaign":"layered","run":"2026-12-28T22:23:10.245738Z","execs":1024,"exec_per_s":2991,"edges":16,"edge_buckets":7,"milestones":0,"corpus":{"entries":9,"minimised":9,"bytes":2451},"fitness":{"mode":"fast","mean_energy":1.0905218317358893,"explore_ratio":0.7},"verdict":"Sampled","failures":[]}

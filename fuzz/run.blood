@@ -92,6 +92,18 @@ pub fn main() -> u8 needs { std.sys.Env, std.sys.Stdio, std.sys.Fs, std.sys.Cloc
     if target == "all" || target == "determinism" {
         bad += report<DeterminismTarget>(root.clone(), "determinism", seed, execs, workers)
     }
+    if target == "all" || target == "layered" {
+        bad += report<LayeredTarget>(root.clone(), "layered", seed, execs, workers)
+    }
+    if target == "all" || target == "completion_reply" {
+        bad += report<CompletionReplyTarget>(root.clone(), "completion_reply", seed, execs, workers)
+    }
+    if target == "all" || target == "golden" {
+        bad += report<GoldenTarget>(root.clone(), "golden", seed, execs, workers)
+    }
+    if target == "all" || target == "transcript" {
+        bad += report<TranscriptTarget>(root.clone(), "transcript", seed, execs, workers)
+    }
     if bad > 0u64 { 1u8 } else { 0u8 }
 }
 }

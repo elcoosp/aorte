@@ -14,15 +14,101 @@ fn fence(text: str) -> str {
     marker
 }
 
+/// One rendered markdown page: `name` is the command path, `anchor` its stable id.
+pub struct MarkdownPage {
+    pub name: str,
+    pub anchor: str,
+    pub body: str,
+}
+
+/// One command in the tree, with its parsed doc and stable anchor.
+struct MarkdownEntry {
+    pub name: str,
+    pub anchor: str,
+    pub doc: CommandDoc,
+}
+
+fn collect_markdown_entries(spec: cli.Spec, move ext: Ext, cmd: cli.CmdId, move name: str, move anchor: str) -> Vec<MarkdownEntry> {
+    let doc = parse_help(cli.help(spec, cmd, cli.HelpLevel.All), name.clone())
+    let out: Vec<MarkdownEntry> = []
+    out.push(MarkdownEntry { name: name.clone(), anchor: anchor.clone(), doc: doc.clone() })
+    let i: u64 = 0
+    while i < doc.commands.len() {
+        let child = doc.commands[i].value.clone()
+        if spec.find_child(cmd, child) is .Some(child_cmd) {
+            let children = collect_markdown_entries(spec, ext.clone(), child_cmd, "${name} ${child}", "${anchor}-${child}")
+            let j: u64 = 0
+            while j < children.len() {
+                out.push(children[j].clone())
+                j += 1
+            }
+        }
+        i += 1
+    }
+    out
+}
+
+fn sub_markdown_ext(ext: Ext, move name: str, move about: str) -> Ext {
+    let e = ext.clone()
+    e.name = name
+    e.about = about
+    e.examples = []
+    e
+}
+
+/// One markdown page per command in `spec`'s tree, root first.
+pub fn markdown_pages(spec: cli.Spec, move ext: Ext) -> Vec<MarkdownPage> {
+    let anchor = ext.name.replace(" ", "-")
+    let entries = collect_markdown_entries(spec, ext.clone(), cli.ROOT_CMD, ext.name.clone(), anchor)
+    let out: Vec<MarkdownPage> = []
+    let i: u64 = 0
+    while i < entries.len() {
+        let e = entries[i]
+        let page_ext = if i == 0 {
+            ext.clone()
+        } else {
+            sub_markdown_ext(ext, e.name.clone(), e.doc.about.clone())
+        }
+        let see: Vec<(str, str)> = []
+        let j: u64 = 0
+        while j < entries.len() {
+            if j != i {
+                let other = entries[j]
+                see.push((other.name.clone(), other.anchor.clone()))
+            }
+            j += 1
+        }
+        let page_anchor = if i == 0 { "" } else { e.anchor.clone() }
+        let body = markdown_render(e.doc, page_ext, page_anchor, see)
+        out.push(MarkdownPage { name: e.name.clone(), anchor: e.anchor.clone(), body: body })
+        i += 1
+    }
+    out
+}
+
 /// A markdown page for the command described by `spec` and `ext`.
 pub fn markdown_page(spec: cli.Spec, move ext: Ext) -> str {
-    let doc = parse_help(cli.help(spec, cli.ROOT_CMD, cli.HelpLevel.All), ext.name.clone())
-    markdown_from_doc(doc, ext)
+    let pages = markdown_pages(spec, ext)
+    let out: Vec<str> = []
+    let i: u64 = 0
+    while i < pages.len() {
+        out.push(pages[i].body.clone())
+        i += 1
+    }
+    std.text.join(out, "\n\n---\n\n")
 }
 
 /// A markdown page for an already-parsed `CommandDoc`.
 pub fn markdown_from_doc(doc: CommandDoc, move ext: Ext) -> str {
+    markdown_render(doc, ext, "", [])
+}
+
+fn markdown_render(doc: CommandDoc, move ext: Ext, move anchor: str, move see: Vec<(str, str)>) -> str {
     let out: Vec<str> = []
+    if anchor.len() > 0 {
+        out.push("<a id=\"${anchor}\"></a>")
+        out.push("")
+    }
     out.push("# ${ext.name}")
     out.push("")
     let about = if ext.about.len() > 0 { ext.about.clone() } else { doc.about.clone() }
@@ -126,6 +212,16 @@ pub fn markdown_from_doc(doc: CommandDoc, move ext: Ext) -> str {
             out.push("")
             n += 1
         }
+    }
+    if see.len() > 0 {
+        out.push("## See also")
+        out.push("")
+        let s: u64 = 0
+        while s < see.len() {
+            out.push("- [${see[s].0}](#${see[s].1})")
+            s += 1
+        }
+        out.push("")
     }
     std.text.join(out, "\n")
 }

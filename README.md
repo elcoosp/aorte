@@ -6,11 +6,13 @@
 
 Derive-first commands stay exactly as `std.cli` wrote them. aorte adds the layers std leaves out, and a fast path that beats `std.cli` by 14× without breaking a single test against it.
 
-[![ci](https://img.shields.io/github/actions/workflow/status/elcoosp/aorte/ci.yml?style=flat-square&label=ci)](https://github.com/elcoosp/aorte/actions/workflows/ci.yml)
-[![release](https://img.shields.io/github/v/release/elcoosp/aorte?style=flat-square)](https://github.com/elcoosp/aorte/releases)
-[![license](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue?style=flat-square)](LICENSE-MIT)
-![blood](https://img.shields.io/badge/blood-0.0.25-red?style=flat-square)
-![tests](https://img.shields.io/badge/tests-159%20passing-brightgreen?style=flat-square)
+<a href="https://github.com/elcoosp/aorte/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/elcoosp/aorte/ci.yml?style=flat-square&label=ci" alt="CI status"/></a>
+<a href="https://github.com/elcoosp/aorte/releases/latest"><img src="https://img.shields.io/github/v/release/elcoosp/aorte?style=flat-square" alt="Latest release"/></a>
+<a href="LICENSE-MIT"><img src="https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue?style=flat-square" alt="License: MIT OR Apache-2.0"/></a>
+<a href="workspace.blood"><img src="https://img.shields.io/badge/blood-0.0.25-B3122E?style=flat-square" alt="Blood toolchain 0.0.25"/></a>
+<a href="STATUS.md"><img src="https://img.shields.io/badge/tests-159%20passing-brightgreen?style=flat-square" alt="Tests passing"/></a>
+<a href="aorte/scanner.blood"><img src="https://img.shields.io/badge/proof-Proof.Proved-B3122E?style=flat-square" alt="Scanner proof"/></a>
+<img src="https://img.shields.io/badge/unsafe-0-brightgreen?style=flat-square" alt="Zero unsafe"/>
 
 <p align="center"><a href="#quickstart">Quickstart</a> • <a href="#features">Features</a> • <a href="#the-fast-path">Fast path</a> • <a href="#usage">Usage</a> • <a href="#status">Status</a></p>
 
@@ -237,8 +239,3 @@ accepted a line with nothing before the `=` as a binding with an empty key.
 - [bench/CLAIMS.md](bench/CLAIMS.md) — the numbers and their ledger records
 - [examples/](examples) — greet, todo, multicall, config-layered, orm
 - [docs/launch.md](docs/launch.md) — the pitch and release notes
-
-## License
-
-Dual-licensed under either of [MIT](LICENSE-MIT) or
-[Apache-2.0](LICENSE-APACHE), at your option.

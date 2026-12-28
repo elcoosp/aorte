@@ -6,6 +6,7 @@ pub struct Bind {
     pub key: str,
     pub env: str = "",
     pub secret: bool = false,
+    pub env_fallback: bool = false,
 }
 
 /// One worked example shown in help, man, and markdown.
@@ -97,6 +98,13 @@ pub fn Ext.bind(move e: Ext, move field: str, move key: str) -> Ext {
 /// Bind a field to a config key with an env fallback.
 pub fn Ext.bind_env(move e: Ext, move field: str, move key: str, move env: str) -> Ext {
     e.binds.push(Bind { field: field, key: key, env: env })
+    e
+}
+
+/// Bind a field to a config key and opt in to an environment variable named
+/// after the field.
+pub fn Ext.bind_field_env(move e: Ext, move field: str, move key: str) -> Ext {
+    e.binds.push(Bind { field: field, key: key, env_fallback: true })
     e
 }
 

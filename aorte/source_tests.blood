@@ -30,9 +30,9 @@ test "shadowed layers are recorded in order" {
     let rows = resolve(ext.binds, cli, env, file)
     let port = rows[0]
     assert port.shadowed.len() == 2
-    assert origin_text(port.shadowed[0].clone()) == "env PORT"
-    assert origin_text(port.shadowed[1].clone()) == "file file:serve.port"
-    assert origin_text(port.from.clone()) == "cli port"
+    assert origin_text(port.shadowed[0]) == "env PORT"
+    assert origin_text(port.shadowed[1]) == "file file:serve.port"
+    assert origin_text(port.from) == "cli port"
 }
 
 test "env wins when cli is silent" {
@@ -42,14 +42,14 @@ test "env wins when cli is silent" {
     let file: Vec<(str, str)> = [("serve.port", "7000")]
     let rows = resolve(ext.binds, cli, env, file)
     assert rows[0].value == "8000"
-    assert origin_text(rows[0].from.clone()) == "env PORT"
+    assert origin_text(rows[0].from) == "env PORT"
 }
 
 test "nothing set is the default" {
     let ext = bind_ext()
     let none: Vec<(str, str)> = []
-    let rows = resolve(ext.binds, none.clone(), none.clone(), none)
-    assert origin_text(rows[0].from.clone()) == "default"
+    let rows = resolve(ext.binds, none, none, none)
+    assert origin_text(rows[0].from) == "default"
     assert rows[0].value == ""
 }
 
@@ -57,7 +57,7 @@ test "explain redacts secrets" {
     let ext = bind_ext()
     let cli: Vec<(str, str)> = [("token", "s3cr3t")]
     let none: Vec<(str, str)> = []
-    let rows = resolve(ext.binds, cli, none.clone(), none)
+    let rows = resolve(ext.binds, cli, none, none)
     let lines = explain_rows(rows)
     assert lines[2].contains("[redacted]")
     assert !lines[2].contains("s3cr3t")
@@ -70,4 +70,106 @@ test "load_file_values parses key = value lines" {
     assert vals[0].0 == "serve.port"
     assert vals[0].1 == "8080"
     assert vals[1].1 == "true"
+}
+
+test "a bind without env ignores a field-named environment variable" {
+    let ext = Ext.new("serve").bind("tls", "serve.tls")
+    let env: Vec<(str, str)> = [("tls", "true")]
+    let none: Vec<(str, str)> = []
+    let rows = resolve(ext.binds, none, env, none)
+    assert rows[0].value == ""
+    assert origin_text(rows[0].from) == "default"
+}
+
+test "field-named env fallback is opt-in" {
+    let ext = Ext.new("serve").bind_field_env("tls", "serve.tls")
+    let env: Vec<(str, str)> = [("tls", "true")]
+    let none: Vec<(str, str)> = []
+    let rows = resolve(ext.binds, none, env, none)
+    assert rows[0].value == "true"
+    assert origin_text(rows[0].from) == "env tls"
+}
+
+test "bind_env keeps its explicit env behaviour" {
+    let ext = bind_ext()
+    let env: Vec<(str, str)> = [("PORT", "8000")]
+    let none: Vec<(str, str)> = []
+    let rows = resolve(ext.binds, none, env, none)
+    assert rows[0].value == "8000"
+    assert origin_text(rows[0].from) == "env PORT"
+}
+
+test "secret bytes appear in no explain row or normal rendering" {
+    let ext = Ext.new("serve").bind_secret("token", "serve.token")
+    let none: Vec<(str, str)> = []
+    let state: u64 = 48271u64
+    let round: u64 = 0
+    while round < 64 {
+        state = (state * 16807u64) % 2147483647u64
+        let secret = "tok-${state}-secret"
+        let cli: Vec<(str, str)> = [("token", secret.clone())]
+        let rows = resolve(ext.binds, cli, none, none)
+        let rendered_row = "${rows[0]}"
+        let rendered_value = "${rows[0].value}"
+        assert !rendered_row.contains(secret)
+        assert !rendered_value.contains(secret)
+        assert !rows[0].value.contains(secret)
+        let lines = explain_rows(rows)
+        let i: u64 = 0
+        while i < lines.len() {
+            assert !lines[i].contains(secret)
+            i += 1
+        }
+        round += 1
+    }
+}
+
+fn snap_text(s: config.Snapshot, key: str) -> str {
+    if s.get_str(key) is Option.Some(v) {
+        return v.to_owned()
+    }
+    ""
+}
+
+test "load_file_snapshot parses TOML quotes, comments and table keys" {
+    let text = "# config\n[server]\nport = 8080 # listen\nnote = \"he said \\\"hi\\\"\"\nlit = 'a # b'\n"
+    let snap = load_file_snapshot(text, "serve.toml")?
+    assert snap_text(snap, "server.port") == "8080"
+    assert snap_text(snap, "server.note") == "he said \"hi\""
+    assert snap_text(snap, "server.lit") == "a # b"
+}
+
+test "load_file_snapshot parses dotenv quoting and comments" {
+    let text = "PORT = 8080 # listen\nNAME='Ada Lovelace'\nQUOTED=\"he said \\\"hi\\\"\"\n"
+    let snap = load_file_snapshot(text, ".env")?
+    assert snap_text(snap, "PORT") == "8080"
+    assert snap_text(snap, "NAME") == "Ada Lovelace"
+    assert snap_text(snap, "QUOTED") == "he said \"hi\""
+}
+
+test "resolve_snapshot carries the real file path in provenance" {
+    let ext = Ext.new("serve").bind("port", "server.port")
+    let snap = load_file_snapshot("server.port = 7000\n", "etc/serve.toml")?
+    let none: Vec<(str, str)> = []
+    let rows = resolve_snapshot(ext.binds, none, none, snap)
+    assert rows[0].value == "7000"
+    assert origin_text(rows[0].from) == "file etc/serve.toml:server.port"
+}
+
+test "resolve accepts the file path for its file origin" {
+    let ext = Ext.new("serve").bind("port", "serve.port")
+    let vals = load_file_values("serve.port = 7000\n", "serve.toml")
+    let none: Vec<(str, str)> = []
+    let rows = resolve(ext.binds, none, none, vals, "serve.toml")
+    assert rows[0].value == "7000"
+    assert origin_text(rows[0].from) == "file serve.toml:serve.port"
+}
+
+test "shadowed file origins keep the real path" {
+    let ext = Ext.new("serve").bind("port", "serve.port")
+    let cli: Vec<(str, str)> = [("port", "9000")]
+    let vals = load_file_values("serve.port = 7000\n", "serve.toml")
+    let none: Vec<(str, str)> = []
+    let rows = resolve(ext.binds, cli, none, vals, "serve.toml")
+    assert origin_text(rows[0].shadowed[0]) == "file serve.toml:serve.port"
 }

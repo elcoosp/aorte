@@ -3,8 +3,8 @@ namespace aorte
 /// A trace of how `argv` maps onto `doc`: one row per token.
 pub fn explain_text(ext: Ext, doc: CommandDoc, argv: Vec<str>) -> str {
     let out: Vec<str> = []
-    out.push("aorte explain — ${sanitize(ext.name.clone())}")
-    out.push("usage: ${sanitize(doc.usage.clone())}")
+    out.push("aorte explain — ${sanitize(ext.name)}")
+    out.push("usage: ${sanitize(doc.usage)}")
     let i: u64 = 0
     while i < argv.len() {
         out.push("argv[${i}] = ${sanitize(argv[i])}")
@@ -40,7 +40,13 @@ fn provenance_note(ext: Ext, spelling: str) -> str {
     while i < ext.binds.len() {
         let b = ext.binds[i]
         if b.field == field && out.len() == 0 {
-            let env = if b.env.len() > 0 { b.env.clone() } else { "unset" }
+            let env = if b.env.len() > 0 {
+                b.env.clone()
+            } else if b.env_fallback {
+                b.field.clone()
+            } else {
+                "unset"
+            }
             out = "  ← config ${b.key} (env ${env})"
         }
         i += 1

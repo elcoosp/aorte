@@ -1,0 +1,530 @@
+namespace aorte
+
+// Drift gate for tools/aorte-gen: regenerate the glue for the example commands
+// and compare it byte-for-byte with the committed output. The generator is a
+// Python script, but the aorte package does not hold the Process capability in
+// tests, so this gate mirrors the generator's rules and fails on any drift.
+
+struct DriftField {
+    name: str,
+    ty: str,
+    default: str,
+    positional: bool,
+    count: bool,
+    flag: bool,
+}
+
+struct DriftVariant {
+    name: str,
+    fields: Vec<DriftField>,
+    braced: bool,
+}
+
+struct DriftDecl {
+    kind: str,
+    fields: Vec<DriftField>,
+    variants: Vec<DriftVariant>,
+}
+
+fn strip_comma(s: str) -> str {
+    let t = s.trim()
+    if t.ends_with(",") {
+        return t[0..t.len() - 1].trim().clone()
+    }
+    t.clone()
+}
+
+fn split_top(s: str) -> Vec<str> {
+    let out: Vec<str> = []
+    let start: u64 = 0
+    let depth: u64 = 0
+    let in_str = false
+    let i: u64 = 0
+    while i < s.len() {
+        let b = s.byte(i)
+        if in_str {
+            if b == 92 {
+                i += 1
+            } else if b == 34 {
+                in_str = false
+            }
+        } else if b == 34 {
+            in_str = true
+        } else if b == 40 || b == 60 || b == 91 || b == 123 {
+            depth += 1
+        } else if b == 41 || b == 62 || b == 93 || b == 125 {
+            if depth > 0 {
+                depth -= 1
+            }
+        } else if b == 44 && depth == 0 {
+            out.push(s[start..i].trim().clone())
+            start = i + 1
+        }
+        i += 1
+    }
+    if start < s.len() {
+        out.push(s[start..s.len()].trim().clone())
+    }
+    out
+}
+
+fn find_or_len(s: str, needle: str) -> u64 {
+    return s.find(needle) catch {
+        NotFound { .. } => s.len(),
+    }
+}
+
+fn parse_field(spec: str, positional: bool, count: bool, flag: bool) -> DriftField {
+    let text = strip_comma(spec)
+    let colon = find_or_len(text.clone(), ":")
+    let name = text[0..colon].trim().clone()
+    let rest = text[colon + 1..text.len()].trim().clone()
+    let eq = find_or_len(rest.clone(), "=")
+    let ty = rest[0..eq].trim().clone()
+    let default = if eq < rest.len() { rest[eq + 1..rest.len()].trim().clone() } else { "" }
+    DriftField { name: name, ty: ty, default: default, positional: positional, count: count, flag: flag }
+}
+
+fn parse_struct_fields(lines: Vec<str>, start: u64) -> Vec<DriftField> {
+    let fields: Vec<DriftField> = []
+    let positional = false
+    let count = false
+    let flag = false
+    let i: u64 = start + 1
+    while i < lines.len() {
+        let t = lines[i].trim()
+        if t == "}" {
+            return fields
+        }
+        if t.len() == 0 || t.starts_with("//") {
+            i += 1
+            continue
+        }
+        if t.starts_with("@cli.Command(") {
+            if t.contains("positional: true") {
+                positional = true
+            }
+            if t.contains("count: true") {
+                count = true
+            }
+            if t.contains("flag: true") {
+                flag = true
+            }
+            i += 1
+            continue
+        }
+        fields.push(parse_field(t.clone(), positional, count, flag))
+        positional = false
+        count = false
+        flag = false
+        i += 1
+    }
+    fields
+}
+
+fn parse_enum_variants(lines: Vec<str>, start: u64) -> Vec<DriftVariant> {
+    let out: Vec<DriftVariant> = []
+    let i: u64 = start + 1
+    while i < lines.len() {
+        let t = lines[i].trim()
+        if t == "}" {
+            return out
+        }
+        if t.len() == 0 || t.starts_with("//") {
+            i += 1
+            continue
+        }
+        let entry = strip_comma(t.clone())
+        if entry.contains("{") && entry.contains("}") {
+            let open = find_or_len(entry.clone(), "{")
+            let close = entry.len() - 1
+            let name = entry[0..open].trim().clone()
+            let body = entry[open + 1..close].trim().clone()
+            let parts = split_top(body)
+            let fields: Vec<DriftField> = []
+            let k: u64 = 0
+            while k < parts.len() {
+                if parts[k].len() > 0 {
+                    fields.push(parse_field(parts[k].clone(), false, false, false))
+                }
+                k += 1
+            }
+            out.push(DriftVariant { name: name, fields: fields, braced: true })
+        } else {
+            out.push(DriftVariant { name: entry, fields: [], braced: false })
+        }
+        i += 1
+    }
+    out
+}
+
+fn parse_decl(source: str, name: str) -> DriftDecl {
+    let lines = source.split("\n")
+    let start: u64 = lines.len()
+    let kind = ""
+    let i: u64 = 0
+    while i < lines.len() {
+        let t = lines[i].trim()
+        if start == lines.len() {
+            if t.starts_with("pub struct ${name}") {
+                start = i
+                kind = "struct"
+            } else if t.starts_with("pub enum ${name}") {
+                start = i
+                kind = "enum"
+            }
+        }
+        i += 1
+    }
+    if kind == "struct" {
+        let fields = parse_struct_fields(lines.clone(), start)
+        return DriftDecl { kind: "struct", fields: fields, variants: [] }
+    }
+    if kind == "enum" {
+        let variants = parse_enum_variants(lines.clone(), start)
+        return DriftDecl { kind: "enum", fields: [], variants: variants }
+    }
+    return DriftDecl { kind: "", fields: [], variants: [] }
+}
+
+fn find_namespace(source: str) -> str {
+    let lines = source.split("\n")
+    let i: u64 = 0
+    while i < lines.len() {
+        let t = lines[i].trim()
+        if t.starts_with("namespace ") {
+            return t[10..t.len()].trim().clone()
+        }
+        i += 1
+    }
+    "app"
+}
+
+fn base_type(ty: str) -> str {
+    if ty.starts_with("Option<") {
+        return "Option"
+    }
+    if ty.starts_with("Vec<") {
+        return "Vec"
+    }
+    if ty.starts_with("(") {
+        return "tuple"
+    }
+    ty.trim().clone()
+}
+
+fn inner_type(ty: str) -> str {
+    if ty.starts_with("Option<") {
+        return ty[7..ty.len() - 1].trim().clone()
+    }
+    if ty.starts_with("Vec<") {
+        return ty[4..ty.len() - 1].trim().clone()
+    }
+    ty.clone()
+}
+
+fn num_default(default: str, ty: str) -> str {
+    let t = default.trim()
+    if t.len() == 0 {
+        if ty == "f64" {
+            return "0.0"
+        }
+        return "0"
+    }
+    if ty == "f64" && !t.contains(".") && !t.contains("e") && !t.contains("E") {
+        return "${t}.0"
+    }
+    t.clone()
+}
+
+fn str_default(default: str) -> str {
+    let t = default.trim()
+    if t.len() == 0 {
+        return "\"\""
+    }
+    t.clone()
+}
+
+fn cast_expr(expr: str, ty: str) -> str {
+    if ty == "u64" || ty == "i64" || ty == "f64" {
+        return expr.clone()
+    }
+    return "(${expr}).to_${ty}()"
+}
+
+fn parse_unsigned_text(text_expr: str, ty: str, fallback: str) -> str {
+    let parsed = "std.num.parse_u64(${text_expr}) ?? ${fallback}"
+    return cast_expr("(${parsed})", ty)
+}
+
+fn parse_signed_text(text_expr: str, ty: str, fallback: str) -> str {
+    let parsed = "std.num.parse_i64(${text_expr}) ?? ${fallback}"
+    return cast_expr("(${parsed})", ty)
+}
+
+fn render_field(f: DriftField, indent: str, mut prelude: Vec<str>) -> str {
+    let base = base_type(f.ty.clone())
+    if base == "Option" {
+        let inner = inner_type(f.ty.clone())
+        if inner == "str" {
+            return "s.text(table, argv, \"${f.name}\")"
+        }
+        let var = "__aorte_${f.name}_v"
+        let fallback = num_default(f.default.clone(), inner.clone())
+        let parsed = if inner == "f64" {
+            "std.num.parse_f64(${var}) ?? ${fallback}"
+        } else if inner.starts_with("u") {
+            parse_unsigned_text(var.clone(), inner.clone(), fallback.clone())
+        } else {
+            parse_signed_text(var.clone(), inner.clone(), fallback.clone())
+        }
+        return "(if s.text(table, argv, \"${f.name}\") is .Some(${var}) { .Some(${parsed}) } else { .None })"
+    }
+    if base == "Vec" {
+        let inner = inner_type(f.ty.clone())
+        let words = "__aorte_${f.name}_words"
+        prelude.push("${indent}let ${words} = s.words(table, argv, \"${f.name}\")")
+        if inner == "str" {
+            return words
+        }
+        let vals = "__aorte_${f.name}_vals"
+        let idx = "__aorte_${f.name}_i"
+        prelude.push("${indent}let ${vals}: Vec<${inner}> = []")
+        prelude.push("${indent}let ${idx}: u64 = 0")
+        prelude.push("${indent}while ${idx} < ${words}.len() {")
+        let fallback = num_default("", inner.clone())
+        let parsed = if inner == "f64" {
+            "std.num.parse_f64(${words}[${idx}].clone()) ?? ${fallback}"
+        } else if inner.starts_with("u") {
+            parse_unsigned_text("${words}[${idx}].clone()", inner.clone(), fallback.clone())
+        } else {
+            parse_signed_text("${words}[${idx}].clone()", inner.clone(), fallback.clone())
+        }
+        prelude.push("${indent}    ${vals}.push(${parsed})")
+        prelude.push("${indent}    ${idx} += 1")
+        prelude.push("${indent}}")
+        return vals
+    }
+    if base == "tuple" {
+        let inner = f.ty[1..f.ty.len() - 1].trim().clone()
+        let parts = split_top(inner)
+        let t0 = "__aorte_${f.name}_t0"
+        prelude.push("${indent}let ${t0} = s.text(table, argv, \"${f.name}\") ?? \"\"")
+        let extra = "__aorte_${f.name}_extra"
+        prelude.push("${indent}let ${extra} = s.extras(table, argv, \"${f.name}\")")
+        let names: Vec<str> = []
+        names.push(t0)
+        let k: u64 = 1
+        while k < parts.len() {
+            let ti = "__aorte_${f.name}_t${k}"
+            prelude.push("${indent}let ${ti} = if ${extra}.len() > ${k - 1} { ${extra}[${k - 1}].clone() } else { \"\" }")
+            names.push(ti)
+            k += 1
+        }
+        let out = "("
+        let j: u64 = 0
+        while j < names.len() {
+            if j > 0 {
+                out.push(", ")
+            }
+            out.push(names[j].clone())
+            j += 1
+        }
+        out.push(")")
+        return out
+    }
+    if base == "str" {
+        return "s.text(table, argv, \"${f.name}\") ?? ${str_default(f.default.clone())}"
+    }
+    if base == "bool" {
+        if f.default.trim() == "true" {
+            return "(s.count(table, \"${f.name}\") == 0 || s.flag(table, \"${f.name}\"))"
+        }
+        return "s.flag(table, \"${f.name}\")"
+    }
+    if base == "u8" || base == "u16" || base == "u32" || base == "u64" {
+        if f.count {
+            let expr = "s.count(table, \"${f.name}\")"
+            return cast_expr(expr, base.clone())
+        }
+        let fallback = num_default(f.default.clone(), base.clone())
+        let expr = "s.uint(table, argv, \"${f.name}\", ${fallback})"
+        return cast_expr(expr, base.clone())
+    }
+    if base == "i8" || base == "i16" || base == "i32" || base == "i64" {
+        let fallback = num_default(f.default.clone(), base.clone())
+        return parse_signed_text("s.text(table, argv, \"${f.name}\") ?? \"${fallback}\"", base.clone(), fallback.clone())
+    }
+    if base == "f64" {
+        let fallback = num_default(f.default.clone(), base.clone())
+        return "std.num.parse_f64(s.text(table, argv, \"${f.name}\") ?? \"${fallback}\") ?? ${fallback}"
+    }
+    return "${f.ty}.from_found(s, table, argv)"
+}
+
+fn render_struct_fields(fields: Vec<DriftField>, indent: str, mut prelude: Vec<str>) -> Vec<str> {
+    let values: Vec<str> = []
+    let i: u64 = 0
+    while i < fields.len() {
+        let f = fields[i]
+        if f.positional && f.ty.starts_with("Vec<") && inner_type(f.ty.clone()) == "str" {
+            values.push("s.rest(argv)")
+        } else {
+            values.push(render_field(f, indent, mut prelude))
+        }
+        i += 1
+    }
+    return values
+}
+
+fn kebab(name: str) -> str {
+    let upper = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+    let lower = "abcdefghijklmnopqrstuvwxyz"
+    let out = ""
+    let i: u64 = 0
+    while i < name.len() {
+        let c = name[i..i + 1].clone()
+        let at = find_or_len(upper.clone(), c.clone())
+        if at < upper.len() {
+            if i > 0 {
+                let prev = name.byte(i - 1)
+                if (prev >= 97 && prev <= 122) || (prev >= 48 && prev <= 57) {
+                    out.push("-")
+                }
+            }
+            out.push(lower[at..at + 1].clone())
+        } else if c == "_" {
+            out.push("-")
+        } else {
+            out.push(c)
+        }
+        i += 1
+    }
+    out
+}
+
+fn render_variant(enum_name: str, v: DriftVariant, indent: str) -> Vec<str> {
+    let out: Vec<str> = []
+    if !v.braced {
+        out.push("${indent}${enum_name}.${v.name}")
+        return out
+    }
+    let prelude: Vec<str> = []
+    let values = render_struct_fields(v.fields.clone(), indent.clone(), mut prelude)
+    let p: u64 = 0
+    while p < prelude.len() {
+        out.push(prelude[p].clone())
+        p += 1
+    }
+    out.push("${indent}${enum_name}.${v.name} {")
+    let i: u64 = 0
+    while i < v.fields.len() {
+        out.push("${indent}    ${v.fields[i].name}: ${values[i]},")
+        i += 1
+    }
+    out.push("${indent}}")
+    out
+}
+
+fn render_source(path: str, name: str, source: str) -> str {
+    let decl = parse_decl(source.clone(), name.clone())
+    let lines: Vec<str> = []
+    lines.push("// generated by tools/aorte-gen/gen.py from ${path} (${name}) — edit the source, not this file")
+    lines.push("namespace ${find_namespace(source.clone())}")
+    lines.push("")
+    lines.push("impl aorte.FromFound for ${name} {")
+    lines.push("    fn from_found(s: aorte.Scratch, table: aorte.FastTable, argv: Vec<str>) -> ${name} {")
+    if decl.kind == "struct" {
+        let prelude: Vec<str> = []
+        let values = render_struct_fields(decl.fields.clone(), "        ", mut prelude)
+        let p: u64 = 0
+        while p < prelude.len() {
+            lines.push(prelude[p].clone())
+            p += 1
+        }
+        lines.push("        ${name} {")
+        let i: u64 = 0
+        while i < decl.fields.len() {
+            lines.push("            ${decl.fields[i].name}: ${values[i]},")
+            i += 1
+        }
+        lines.push("        }")
+    } else if decl.kind == "enum" {
+        lines.push("        let __aorte_sub = s.sub(table)")
+        let i: u64 = 0
+        while i < decl.variants.len() {
+            let v = decl.variants[i]
+            if decl.variants.len() == 1 {
+                lines.push("        let _ = __aorte_sub")
+                let vlines = render_variant(name.clone(), v, "        ")
+                let k: u64 = 0
+                while k < vlines.len() {
+                    lines.push(vlines[k].clone())
+                    k += 1
+                }
+            } else if i == 0 {
+                lines.push("        if __aorte_sub == \"${kebab(v.name.clone())}\" {")
+                let vlines = render_variant(name.clone(), v, "            ")
+                let k: u64 = 0
+                while k < vlines.len() {
+                    lines.push(vlines[k].clone())
+                    k += 1
+                }
+            } else if i + 1 < decl.variants.len() {
+                lines.push("        } else if __aorte_sub == \"${kebab(v.name.clone())}\" {")
+                let vlines = render_variant(name.clone(), v, "            ")
+                let k: u64 = 0
+                while k < vlines.len() {
+                    lines.push(vlines[k].clone())
+                    k += 1
+                }
+            } else {
+                lines.push("        } else {")
+                let vlines = render_variant(name.clone(), v, "            ")
+                let k: u64 = 0
+                while k < vlines.len() {
+                    lines.push(vlines[k].clone())
+                    k += 1
+                }
+                lines.push("        }")
+            }
+            i += 1
+        }
+    }
+    lines.push("    }")
+    lines.push("}")
+    let out = ""
+    let i: u64 = 0
+    while i < lines.len() {
+        out.push(lines[i].clone())
+        out.push("\n")
+        i += 1
+    }
+    out
+}
+
+fn check_drift(source_path: str, type_name: str, committed_path: str) -> () needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed } {
+    let source = std.sys.Fs.read_text(source_path)?
+    let want = std.sys.Fs.read_text(committed_path)?
+    let got = render_source(source_path.clone(), type_name.clone(), source)
+    if got != want {
+        assert "drift in ${committed_path} for ${source_path} (${type_name}):\ngenerated:\n${got}\ncommitted:\n${want}" == ""
+    }
+}
+
+test "generated glue matches the committed example output" {
+    provide { std.sys.Host } {
+        check_drift("examples/greet/main.blood", "Greet", "examples/greet/fast.blood")?
+        check_drift("examples/config-layered/main.blood", "Serve", "tools/aorte-gen/golden/config-layered-Serve.blood")?
+        check_drift("examples/todo/main.blood", "Todo", "tools/aorte-gen/golden/todo-Todo.blood")?
+        check_drift("examples/multicall/main.blood", "CallArgs", "tools/aorte-gen/golden/multicall-CallArgs.blood")?
+        check_drift("examples/orm/main.blood", "Cmd", "tools/aorte-gen/golden/orm-Cmd.blood")?
+    }
+}
+
+test "generated glue matches the committed type-map fixture" {
+    provide { std.sys.Host } {
+        check_drift("tools/aorte-gen/testdata/types.blood", "Types", "tools/aorte-gen/golden/types-Types.blood")?
+        check_drift("tools/aorte-gen/testdata/types.blood", "Mode", "tools/aorte-gen/golden/types-Mode.blood")?
+    }
+}

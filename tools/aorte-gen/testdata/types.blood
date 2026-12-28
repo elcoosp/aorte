@@ -1,0 +1,51 @@
+namespace fixture_types
+
+@derive(cli.Command)
+pub struct Types {
+    @cli.Command(short: "a", long: "small", help: "small")
+    small: u8 = 7,
+    @cli.Command(short: "b", long: "port", help: "port")
+    port: u16 = 8080,
+    @cli.Command(short: "c", long: "limit", help: "limit")
+    limit: u32 = 100,
+    @cli.Command(short: "d", long: "count", help: "count")
+    count: u64 = 1,
+    @cli.Command(short: "e", long: "delta", help: "delta")
+    delta: i8 = -1,
+    @cli.Command(short: "f", long: "offset", help: "offset")
+    offset: i16 = -2,
+    @cli.Command(short: "g", long: "num", help: "num")
+    num: i32 = -3,
+    @cli.Command(short: "h", long: "big", help: "big")
+    big: i64 = -4,
+    @cli.Command(short: "r", long: "ratio", help: "ratio")
+    ratio: f64 = 1.5,
+    @cli.Command(long: "tls", help: "tls")
+    tls: bool = true,
+    @cli.Command(long: "plain", help: "plain")
+    plain: bool = false,
+    @cli.Command(long: "name", help: "name")
+    name: str = "a\"b\\c\n",
+    @cli.Command(long: "opt", help: "opt")
+    opt: Option<u16>,
+    @cli.Command(long: "opt-str", help: "opt str")
+    opt_str: Option<str>,
+    @cli.Command(long: "verbose", count: true, help: "verbose")
+    verbose: u8 = 0,
+    @cli.Command(long: "debug", help: "debug")
+    debug: bool = false,
+    @cli.Command(long: "ports", help: "ports")
+    ports: Vec<u16>,
+    @cli.Command(long: "tags", help: "tags")
+    tags: Vec<str>,
+    @cli.Command(long: "pair", arity: 2, help: "pair")
+    pair: (str, str),
+    @cli.Command(positional: true, help: "files")
+    files: Vec<str>,
+}
+
+@derive(cli.Command)
+pub enum Mode {
+    Run { fast: bool = true, label: str = "x" },
+    Check,
+}

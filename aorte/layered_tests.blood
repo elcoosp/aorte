@@ -1,0 +1,72 @@
+namespace aorte
+
+@derive(cli.Command)
+pub struct LayeredServe {
+    @cli.Command(short: "p", help: "Listen port")
+    port: u16 = 8080,
+    @cli.Command(long: "tls", help: "Enable TLS")
+    tls: bool = false,
+}
+
+fn layered_ext() -> Ext {
+    Ext.new("serve")
+        .bind_env("port", "serve.port", "PORT")
+        .bind("tls", "serve.tls")
+        .with_explain()
+}
+
+test "layered default only keeps the field initializer" {
+    let none: Vec<(str, str)> = []
+    let l = parse_layered<LayeredServe>(layered_ext(), [], none.clone(), none)?
+    assert l.value.port == 8080
+    assert !l.value.tls
+    assert l.rows.len() == 2
+    assert origin_text(l.rows[0].from.clone()) == "default"
+}
+
+test "layered env overrides the default" {
+    let env: Vec<(str, str)> = [("PORT", "8000")]
+    let files: Vec<(str, str)> = [("serve.port", "7000")]
+    let l = parse_layered<LayeredServe>(layered_ext(), [], env, files)?
+    assert l.value.port == 8000
+    assert origin_text(l.rows[0].from.clone()) == "env PORT"
+}
+
+test "layered file value is shadowed by a flag" {
+    let env: Vec<(str, str)> = []
+    let files: Vec<(str, str)> = [("serve.port", "7000")]
+    let l = parse_layered<LayeredServe>(layered_ext(), ["--port", "9000"], env, files)?
+    assert l.value.port == 9000
+    assert origin_text(l.rows[0].from.clone()) == "cli port"
+    assert l.rows[0].shadowed.len() == 1
+    assert origin_text(l.rows[0].shadowed[0].clone()) == "file file:serve.port"
+}
+
+test "layered explain shows the winning origin chain" {
+    let env: Vec<(str, str)> = [("PORT", "8000")]
+    let files: Vec<(str, str)> = [("serve.port", "7000")]
+    let d = layered_directive<LayeredServe>(layered_ext(), ["--aorte-explain", "--port", "9000"], env, files)
+    let u = d ?? cli.refuse("none")
+    assert u.code == 0
+    assert u.message.contains("config layers:")
+    assert u.message.contains("port = 9000")
+    assert u.message.contains("cli port")
+    assert u.message.contains("shadowed: env PORT")
+    assert u.message.contains("file file:serve.port")
+}
+
+test "layered explain names env as the winner when no flag is set" {
+    let env: Vec<(str, str)> = [("PORT", "8000")]
+    let files: Vec<(str, str)> = [("serve.port", "7000")]
+    let d = layered_directive<LayeredServe>(layered_ext(), ["--aorte-explain"], env, files)
+    let u = d ?? cli.refuse("none")
+    assert u.message.contains("port = 8000")
+    assert u.message.contains("<- env PORT")
+}
+
+test "layered bool values come from the file layer" {
+    let env: Vec<(str, str)> = []
+    let files: Vec<(str, str)> = [("serve.tls", "true")]
+    let l = parse_layered<LayeredServe>(layered_ext(), [], env, files)?
+    assert l.value.tls
+}

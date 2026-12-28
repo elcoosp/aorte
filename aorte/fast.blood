@@ -9,6 +9,27 @@ pub const FALSE_ARG: u32 = 4_294_967_294
 /// The hit capacity of one `Scratch`. Overflow is a typed error, never truncation.
 pub const SLOTS: u64 = 32
 
+/// An empty short-option entry in a node's direct byte map.
+pub const NO_FLAG: u32 = 4_294_967_295
+
+/// The size of the direct short-option byte map.
+pub const SHORT_SLOTS: u64 = 256
+
+/// Bitmask words per node for the flag hit set (512 flags).
+pub const HIT_WORDS: u64 = 8
+
+/// One long spelling and its flag index, sorted by name.
+pub struct LongSlot {
+    pub name: str,
+    pub index: u32,
+}
+
+/// A lookup result with the number of name comparisons it took.
+pub struct Lookup {
+    pub idx: i64,
+    pub compares: u64,
+}
+
 /// One option in the fast table.
 pub struct FlagSpec {
     pub field: str,
@@ -27,6 +48,8 @@ pub struct Node {
     pub name: str,
     pub flag_start: u32,
     pub flag_end: u32,
+    pub long_slots: Vec<LongSlot>,
+    pub short_slots: [u32; 256],
     pub subs: Vec<u32>,
     pub aliases: Vec<str>,
     pub has_rest: bool,
@@ -53,6 +76,7 @@ pub struct Scratch {
     pub extras: [u32; 32],
     pub extra_start: [u32; 32],
     pub extra_count: [u32; 32],
+    pub hit_bits: [u64; 8],
     pub hit_len: u32,
     pub rest_len: u32,
     pub extra_len: u32,
@@ -85,6 +109,7 @@ pub fn Scratch.new() -> Scratch {
         extras: [0u32; 32],
         extra_start: [0u32; 32],
         extra_count: [0u32; 32],
+        hit_bits: [0u64; 8],
         hit_len: 0u32,
         rest_len: 0u32,
         extra_len: 0u32,
@@ -231,6 +256,70 @@ fn push_flags(mut table: FastTable, doc: CommandDoc, spec: cli.Spec, ext: Ext, c
     }
 }
 
+/// Three-way bytewise name order: -1 for `a < b`, 0 for equal, 1 for `a > b`.
+fn name_order(a: str, b: str) -> i8 {
+    let n = if a.len() < b.len() { a.len() } else { b.len() }
+    let i: u64 = 0
+    while i < n {
+        let ab = a.byte(i)
+        let bb = b.byte(i)
+        if ab < bb {
+            return -1i8
+        }
+        if ab > bb {
+            return 1i8
+        }
+        i += 1
+    }
+    if a.len() < b.len() {
+        return -1i8
+    }
+    if a.len() > b.len() {
+        return 1i8
+    }
+    0i8
+}
+
+/// Long spellings for one node, insertion-sorted by name at table build.
+fn build_long_slots(flags: Vec<FlagSpec>, start: u32, end: u32) -> Vec<LongSlot> {
+    let out: Vec<LongSlot> = []
+    let i = start.to_u64()
+    while i < end.to_u64() {
+        let name = flags[i].long.clone()
+        if name.len() > 0 {
+            let at = out.len()
+            out.push(LongSlot { name: "", index: 0u32 })
+            let j = at
+            while j > 0 && name_order(out[j - 1].name.clone(), name.clone()) > 0 {
+                out[j].name = out[j - 1].name.clone()
+                out[j].index = out[j - 1].index
+                j -= 1
+            }
+            out[j].name = name
+            out[j].index = i.to_u32()
+        }
+        i += 1
+    }
+    out
+}
+
+/// Direct byte map from a short spelling's single byte to its flag index.
+fn build_short_slots(flags: Vec<FlagSpec>, start: u32, end: u32) -> [u32; 256] {
+    let slots = [NO_FLAG; 256]
+    let i = start.to_u64()
+    while i < end.to_u64() {
+        let short = flags[i].short.clone()
+        if short.len() == 2 && short.byte(0) == 45 {
+            let b = short.byte(1).to_u64()
+            if slots[b] == NO_FLAG {
+                slots[b] = i.to_u32()
+            }
+        }
+        i += 1
+    }
+    slots
+}
+
 /// Add one command node (and its children) to the table; returns its index.
 fn add_node(mut table: FastTable, spec: cli.Spec, ext: Ext, cmd: cli.CmdId, move name: str) -> u32 {
     let id = table.nodes.len().to_u32()
@@ -244,6 +333,8 @@ fn add_node(mut table: FastTable, spec: cli.Spec, ext: Ext, cmd: cli.CmdId, move
     }
     push_flags(mut table, doc.clone(), spec, ext.clone(), cmd)
     let end = table.flags.len().to_u32()
+    let long_slots = build_long_slots(table.flags, start, end)
+    let short_slots = build_short_slots(table.flags, start, end)
     let alias = alias_of(ext.clone(), name.clone())
     let aliases: Vec<str> = []
     if alias.len() > 0 {
@@ -268,6 +359,8 @@ fn add_node(mut table: FastTable, spec: cli.Spec, ext: Ext, cmd: cli.CmdId, move
         name: name,
         flag_start: start,
         flag_end: end,
+        long_slots: long_slots,
+        short_slots: short_slots,
         subs: [],
         aliases: aliases,
         has_rest: has_rest,
@@ -295,29 +388,82 @@ pub fn fast_table(spec: cli.Spec, move ext: Ext) -> FastTable {
     table
 }
 
-/// The flag index for a long or short spelling in `node`, or -1.
-fn flag_index_long(table: FastTable, node: u32, name: str) -> i64 {
-    let n = table.nodes[node.to_u64()]
-    let i = n.flag_start.to_u64()
-    while i < n.flag_end.to_u64() {
-        if table.flags[i].long == name {
-            return i.to_i64()
+/// Binary-search the node's sorted long spellings; counts name comparisons.
+fn lookup_long(table: FastTable, node: u32, name: str) -> Lookup {
+    let slots = table.nodes[node.to_u64()].long_slots
+    let lo: u64 = 0
+    let hi = slots.len()
+    let compares: u64 = 0
+    while lo < hi {
+        let mid = lo + (hi - lo) / 2
+        let ord = name_order(slots[mid].name, name)
+        compares += 1
+        if ord == 0 {
+            return Lookup { idx: slots[mid].index.to_i64(), compares: compares }
         }
-        i += 1
+        if ord < 0 {
+            lo = mid + 1
+        } else {
+            hi = mid
+        }
     }
-    -1i64
+    Lookup { idx: -1i64, compares: compares }
 }
 
-fn flag_index_short(table: FastTable, node: u32, short: str) -> i64 {
-    let n = table.nodes[node.to_u64()]
-    let i = n.flag_start.to_u64()
-    while i < n.flag_end.to_u64() {
-        if table.flags[i].short == short {
-            return i.to_i64()
+/// The flag index for a long spelling in `node`, or -1.
+fn flag_index_long(table: FastTable, node: u32, name: str) -> i64 {
+    lookup_long(table, node, name).idx
+}
+
+/// The flag index for a short byte in `node`, or -1, via the direct byte map.
+fn flag_index_short(table: FastTable, node: u32, code: u8) -> i64 {
+    if code.to_u64() >= SHORT_SLOTS {
+        return -1i64
+    }
+    let slot = table.nodes[node.to_u64()].short_slots[code.to_u64()]
+    if slot == NO_FLAG {
+        return -1i64
+    }
+    slot.to_i64()
+}
+
+/// Whether flag `idx` already has a hit: O(1) bit in the node's hit mask.
+fn hit_of(s: Scratch, table: FastTable, idx: i64) -> bool {
+    let n = table.nodes[s.node.to_u64()]
+    let bit = idx - n.flag_start.to_i64()
+    if bit >= 0 && bit < (HIT_WORDS * 64u64).to_i64() {
+        let b = bit.to_u64()
+        let word = b / 64
+        let mask = 1u64 << (b % 64)
+        return (s.hit_bits[word] & mask) != 0
+    }
+    let i: u64 = 0
+    while i < s.hit_len.to_u64() {
+        if s.hits[i].to_i64() == idx {
+            return true
         }
         i += 1
     }
-    -1i64
+    false
+}
+
+/// Mark flag `idx` as hit in the node's bitmask.
+fn mark_hit(mut s: Scratch, table: FastTable, idx: i64) {
+    let n = table.nodes[s.node.to_u64()]
+    let bit = idx - n.flag_start.to_i64()
+    if bit >= 0 && bit < (HIT_WORDS * 64u64).to_i64() {
+        let b = bit.to_u64()
+        s.hit_bits[b / 64] = s.hit_bits[b / 64] | (1u64 << (b % 64))
+    }
+}
+
+/// Clear the current node's hit mask.
+fn clear_hits(mut s: Scratch) {
+    let i: u64 = 0
+    while i < HIT_WORDS {
+        s.hit_bits[i] = 0u64
+        i += 1
+    }
 }
 
 fn sub_index(table: FastTable, node: u32, name: str) -> i64 {
@@ -341,23 +487,12 @@ fn sub_index(table: FastTable, node: u32, name: str) -> i64 {
     -1i64
 }
 
-/// Whether flag `idx` already has a hit.
-fn hit_of(s: Scratch, idx: i64) -> bool {
-    let i: u64 = 0
-    while i < s.hit_len.to_u64() {
-        if s.hits[i].to_i64() == idx {
-            return true
-        }
-        i += 1
-    }
-    false
-}
-
 /// Push one hit into the scratch; returns its hit index.
-fn push_hit(mut s: Scratch, flag: i64, text: u32, off: u32) -> u32 fails { ScanError } {
+fn push_hit(mut s: Scratch, table: FastTable, flag: i64, text: u32, off: u32) -> u32 fails { ScanError } {
     if s.hit_len.to_u64() >= SLOTS {
         fail ScanError.Overflow { slot: "hits" }
     }
+    mark_hit(mut s, table, flag)
     let at = s.hit_len
     s.hits[at.to_u64()] = flag.to_u32()
     s.texts[at.to_u64()] = text
@@ -398,6 +533,7 @@ fn eq_at(tok: str) -> u64 {
 /// clusters, subcommand descent and the positional rest. No allocation.
 pub fn scan(table: FastTable, argv: Vec<str>, mut s: Scratch) -> u32 fails { ScanError } {
     s.node = 0u32
+    clear_hits(mut s)
     s.hit_len = 0u32
     s.rest_len = 0u32
     s.extra_len = 0u32
@@ -412,14 +548,14 @@ pub fn scan(table: FastTable, argv: Vec<str>, mut s: Scratch) -> u32 fails { Sca
         } else if tok.len() > 2 && tok.starts_with("--") {
             let eq = eq_at(tok)
             let name = tok[0..eq].clone()
-            let idx = flag_index_long(table, s.node, name.clone())
+            let idx = flag_index_long(table, s.node, name)
             if idx < 0 {
                 let hyphen_ok = table.nodes[s.node.to_u64()].allow_hyphen_values
                 if name.starts_with("--no-") {
                     let base = "--${name[5..name.len()]}"
                     let bidx = flag_index_long(table, s.node, base)
                     if bidx >= 0 && table.flags[bidx.to_u64()].negate {
-                        push_hit(mut s, bidx, FALSE_ARG, 0u32)?
+                        push_hit(mut s, table, bidx, FALSE_ARG, 0u32)?
                     } else if hyphen_ok {
                         push_rest(mut s, i.to_u32())?
                     } else {
@@ -432,7 +568,7 @@ pub fn scan(table: FastTable, argv: Vec<str>, mut s: Scratch) -> u32 fails { Sca
                 }
             } else if table.flags[idx.to_u64()].takes_value {
                 let arity = table.flags[idx.to_u64()].arity.to_u64()
-                if hit_of(s.clone(), idx) && !table.flags[idx.to_u64()].last_wins {
+                if hit_of(s, table, idx) && !table.flags[idx.to_u64()].last_wins {
                     fail ScanError.Duplicate { flag: name.clone() }
                 }
                 if eq < tok.len() {
@@ -440,7 +576,7 @@ pub fn scan(table: FastTable, argv: Vec<str>, mut s: Scratch) -> u32 fails { Sca
                     if i + need >= argv.len() {
                         fail ScanError.MissingValue { flag: name.clone() }
                     }
-                    let hit = push_hit(mut s, idx, i.to_u32(), (eq + 1).to_u32())?
+                    let hit = push_hit(mut s, table, idx, i.to_u32(), (eq + 1).to_u32())?
                     let k: u64 = 0
                     while k < need {
                         add_extra(mut s, hit, (i + 1 + k).to_u32())?
@@ -451,7 +587,7 @@ pub fn scan(table: FastTable, argv: Vec<str>, mut s: Scratch) -> u32 fails { Sca
                     if i + arity >= argv.len() {
                         fail ScanError.MissingValue { flag: name.clone() }
                     }
-                    let hit = push_hit(mut s, idx, (i + 1).to_u32(), 0u32)?
+                    let hit = push_hit(mut s, table, idx, (i + 1).to_u32(), 0u32)?
                     let k: u64 = 0
                     while k < arity - 1 {
                         add_extra(mut s, hit, (i + 2 + k).to_u32())?
@@ -462,7 +598,7 @@ pub fn scan(table: FastTable, argv: Vec<str>, mut s: Scratch) -> u32 fails { Sca
             } else if eq < tok.len() {
                 fail ScanError.UnknownFlag { token: name.clone() }
             } else {
-                push_hit(mut s, idx, NO_ARG, 0u32)?
+                push_hit(mut s, table, idx, NO_ARG, 0u32)?
             }
         } else if tok.starts_with("-") && tok.len() > 1 {
             let mut_i: u64 = 1
@@ -477,7 +613,7 @@ pub fn scan(table: FastTable, argv: Vec<str>, mut s: Scratch) -> u32 fails { Sca
                     }
                 } else {
                     let c = tok[mut_i..mut_i + 1].clone()
-                    let idx = flag_index_short(table, s.node, "-${c}")
+                    let idx = flag_index_short(table, s.node, tok.byte(mut_i))
                     if idx < 0 {
                         if table.nodes[s.node.to_u64()].allow_hyphen_values && mut_i == 1 {
                             rest_it = true
@@ -487,7 +623,7 @@ pub fn scan(table: FastTable, argv: Vec<str>, mut s: Scratch) -> u32 fails { Sca
                         }
                     } else if table.flags[idx.to_u64()].takes_value {
                         let arity = table.flags[idx.to_u64()].arity.to_u64()
-                        if hit_of(s.clone(), idx) && !table.flags[idx.to_u64()].last_wins {
+                        if hit_of(s, table, idx) && !table.flags[idx.to_u64()].last_wins {
                             fail ScanError.Duplicate { flag: "-${c}" }
                         }
                         if mut_i + 1 < tok.len() {
@@ -495,7 +631,7 @@ pub fn scan(table: FastTable, argv: Vec<str>, mut s: Scratch) -> u32 fails { Sca
                             if i + need >= argv.len() {
                                 fail ScanError.MissingValue { flag: tok.clone() }
                             }
-                            let hit = push_hit(mut s, idx, i.to_u32(), (mut_i + 1).to_u32())?
+                            let hit = push_hit(mut s, table, idx, i.to_u32(), (mut_i + 1).to_u32())?
                             let k: u64 = 0
                             while k < need {
                                 add_extra(mut s, hit, (i + 1 + k).to_u32())?
@@ -506,7 +642,7 @@ pub fn scan(table: FastTable, argv: Vec<str>, mut s: Scratch) -> u32 fails { Sca
                             if i + arity >= argv.len() {
                                 fail ScanError.MissingValue { flag: tok.clone() }
                             }
-                            let hit = push_hit(mut s, idx, (i + 1).to_u32(), 0u32)?
+                            let hit = push_hit(mut s, table, idx, (i + 1).to_u32(), 0u32)?
                             let k: u64 = 0
                             while k < arity - 1 {
                                 add_extra(mut s, hit, (i + 2 + k).to_u32())?
@@ -516,7 +652,7 @@ pub fn scan(table: FastTable, argv: Vec<str>, mut s: Scratch) -> u32 fails { Sca
                         }
                         mut_i = tok.len()
                     } else {
-                        push_hit(mut s, idx, NO_ARG, 0u32)?
+                        push_hit(mut s, table, idx, NO_ARG, 0u32)?
                         mut_i += 1
                     }
                 }
@@ -524,10 +660,14 @@ pub fn scan(table: FastTable, argv: Vec<str>, mut s: Scratch) -> u32 fails { Sca
             if rest_it {
                 push_rest(mut s, i.to_u32())?
             }
-        } else if sub_index(table, s.node, tok.clone()) >= 0 {
-            s.node = sub_index(table, s.node, tok.clone()).to_u32()
         } else {
-            push_rest(mut s, i.to_u32())?
+            let sub = sub_index(table, s.node, tok)
+            if sub >= 0 {
+                s.node = sub.to_u32()
+                clear_hits(mut s)
+            } else {
+                push_rest(mut s, i.to_u32())?
+            }
         }
         i += 1
     }
@@ -543,7 +683,7 @@ pub fn scan(table: FastTable, argv: Vec<str>, mut s: Scratch) -> u32 fails { Sca
     }
     let k = node.flag_start.to_u64()
     while k < node.flag_end.to_u64() {
-        if table.flags[k].required && !hit_of(s.clone(), k.to_i64()) {
+        if table.flags[k].required && !hit_of(s, table, k.to_i64()) {
             fail ScanError.MissingRequired { field: table.flags[k].field.clone() }
         }
         k += 1

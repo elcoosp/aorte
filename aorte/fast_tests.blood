@@ -285,3 +285,309 @@ test "the fast path agrees with std across the generated fuzz corpus" {
     }
     assert checked == 60
 }
+
+
+@derive(cli.Command)
+pub struct FastForty {
+    @cli.Command(help: "Flag f00")
+    f00: bool = false,
+    @cli.Command(help: "Flag f01")
+    f01: bool = false,
+    @cli.Command(help: "Flag f02")
+    f02: bool = false,
+    @cli.Command(help: "Flag f03")
+    f03: bool = false,
+    @cli.Command(help: "Flag f04")
+    f04: bool = false,
+    @cli.Command(help: "Flag f05")
+    f05: bool = false,
+    @cli.Command(help: "Flag f06")
+    f06: bool = false,
+    @cli.Command(help: "Flag f07")
+    f07: bool = false,
+    @cli.Command(help: "Flag f08")
+    f08: bool = false,
+    @cli.Command(help: "Flag f09")
+    f09: bool = false,
+    @cli.Command(help: "Flag f10")
+    f10: bool = false,
+    @cli.Command(help: "Flag f11")
+    f11: bool = false,
+    @cli.Command(help: "Flag f12")
+    f12: bool = false,
+    @cli.Command(help: "Flag f13")
+    f13: bool = false,
+    @cli.Command(help: "Flag f14")
+    f14: bool = false,
+    @cli.Command(help: "Flag f15")
+    f15: bool = false,
+    @cli.Command(help: "Flag f16")
+    f16: bool = false,
+    @cli.Command(help: "Flag f17")
+    f17: bool = false,
+    @cli.Command(help: "Flag f18")
+    f18: bool = false,
+    @cli.Command(help: "Flag f19")
+    f19: bool = false,
+    @cli.Command(help: "Flag f20")
+    f20: bool = false,
+    @cli.Command(help: "Flag f21")
+    f21: bool = false,
+    @cli.Command(help: "Flag f22")
+    f22: bool = false,
+    @cli.Command(help: "Flag f23")
+    f23: bool = false,
+    @cli.Command(help: "Flag f24")
+    f24: bool = false,
+    @cli.Command(help: "Flag f25")
+    f25: bool = false,
+    @cli.Command(help: "Flag f26")
+    f26: bool = false,
+    @cli.Command(help: "Flag f27")
+    f27: bool = false,
+    @cli.Command(help: "Flag f28")
+    f28: bool = false,
+    @cli.Command(help: "Flag f29")
+    f29: bool = false,
+    @cli.Command(help: "Flag f30")
+    f30: bool = false,
+    @cli.Command(help: "Flag f31")
+    f31: bool = false,
+    @cli.Command(help: "Flag f32")
+    f32: bool = false,
+    @cli.Command(help: "Flag f33")
+    f33: bool = false,
+    @cli.Command(help: "Flag f34")
+    f34: bool = false,
+    @cli.Command(help: "Flag f35")
+    f35: bool = false,
+    @cli.Command(help: "Flag f36")
+    f36: bool = false,
+    @cli.Command(help: "Flag f37")
+    f37: bool = false,
+    @cli.Command(help: "Flag f38")
+    f38: bool = false,
+    @cli.Command(help: "Flag f39")
+    f39: bool = false,
+}
+
+@derive(cli.Command)
+pub struct FastWide {
+    @cli.Command(help: "Value f00")
+    f00: u64 = 0,
+    @cli.Command(help: "Value f01")
+    f01: u64 = 0,
+    @cli.Command(help: "Value f02")
+    f02: u64 = 0,
+    @cli.Command(help: "Value f03")
+    f03: u64 = 0,
+    @cli.Command(help: "Value f04")
+    f04: u64 = 0,
+    @cli.Command(help: "Value f05")
+    f05: u64 = 0,
+    @cli.Command(help: "Value f06")
+    f06: u64 = 0,
+    @cli.Command(help: "Value f07")
+    f07: u64 = 0,
+    @cli.Command(help: "Value f08")
+    f08: u64 = 0,
+    @cli.Command(help: "Value f09")
+    f09: u64 = 0,
+    @cli.Command(help: "Value f10")
+    f10: u64 = 0,
+    @cli.Command(help: "Value f11")
+    f11: u64 = 0,
+    @cli.Command(help: "Value f12")
+    f12: u64 = 0,
+    @cli.Command(help: "Value f13")
+    f13: u64 = 0,
+    @cli.Command(help: "Value f14")
+    f14: u64 = 0,
+    @cli.Command(help: "Value f15")
+    f15: u64 = 0,
+    @cli.Command(help: "Value f16")
+    f16: u64 = 0,
+    @cli.Command(help: "Value f17")
+    f17: u64 = 0,
+    @cli.Command(help: "Value f18")
+    f18: u64 = 0,
+    @cli.Command(help: "Value f19")
+    f19: u64 = 0,
+    @cli.Command(help: "Value f20")
+    f20: u64 = 0,
+    @cli.Command(help: "Value f21")
+    f21: u64 = 0,
+    @cli.Command(help: "Value f22")
+    f22: u64 = 0,
+    @cli.Command(help: "Value f23")
+    f23: u64 = 0,
+    @cli.Command(help: "Value f24")
+    f24: u64 = 0,
+    @cli.Command(help: "Value f25")
+    f25: u64 = 0,
+    @cli.Command(help: "Value f26")
+    f26: u64 = 0,
+    @cli.Command(help: "Value f27")
+    f27: u64 = 0,
+    @cli.Command(help: "Value f28")
+    f28: u64 = 0,
+    @cli.Command(help: "Value f29")
+    f29: u64 = 0,
+    @cli.Command(help: "Value f30")
+    f30: u64 = 0,
+    @cli.Command(help: "Value f31")
+    f31: u64 = 0,
+    @cli.Command(help: "Value f32")
+    f32: u64 = 0,
+    @cli.Command(help: "Value f33")
+    f33: u64 = 0,
+    @cli.Command(help: "Value f34")
+    f34: u64 = 0,
+    @cli.Command(help: "Value f35")
+    f35: u64 = 0,
+    @cli.Command(help: "Value f36")
+    f36: u64 = 0,
+    @cli.Command(help: "Value f37")
+    f37: u64 = 0,
+    @cli.Command(help: "Value f38")
+    f38: u64 = 0,
+    @cli.Command(help: "Value f39")
+    f39: u64 = 0,
+    @cli.Command(help: "Value f40")
+    f40: u64 = 0,
+    @cli.Command(help: "Value f41")
+    f41: u64 = 0,
+    @cli.Command(help: "Value f42")
+    f42: u64 = 0,
+    @cli.Command(help: "Value f43")
+    f43: u64 = 0,
+    @cli.Command(help: "Value f44")
+    f44: u64 = 0,
+    @cli.Command(help: "Value f45")
+    f45: u64 = 0,
+    @cli.Command(help: "Value f46")
+    f46: u64 = 0,
+    @cli.Command(help: "Value f47")
+    f47: u64 = 0,
+    @cli.Command(help: "Value f48")
+    f48: u64 = 0,
+    @cli.Command(help: "Value f49")
+    f49: u64 = 0,
+    @cli.Command(help: "Value f50")
+    f50: u64 = 0,
+    @cli.Command(help: "Value f51")
+    f51: u64 = 0,
+    @cli.Command(help: "Value f52")
+    f52: u64 = 0,
+    @cli.Command(help: "Value f53")
+    f53: u64 = 0,
+    @cli.Command(help: "Value f54")
+    f54: u64 = 0,
+    @cli.Command(help: "Value f55")
+    f55: u64 = 0,
+    @cli.Command(help: "Value f56")
+    f56: u64 = 0,
+    @cli.Command(help: "Value f57")
+    f57: u64 = 0,
+    @cli.Command(help: "Value f58")
+    f58: u64 = 0,
+    @cli.Command(help: "Value f59")
+    f59: u64 = 0,
+    @cli.Command(help: "Value f60")
+    f60: u64 = 0,
+    @cli.Command(help: "Value f61")
+    f61: u64 = 0,
+    @cli.Command(help: "Value f62")
+    f62: u64 = 0,
+    @cli.Command(help: "Value f63")
+    f63: u64 = 0,
+    @cli.Command(help: "Value f64")
+    f64: u64 = 0,
+    @cli.Command(help: "Value f65")
+    f65: u64 = 0,
+    @cli.Command(help: "Value f66")
+    f66: u64 = 0,
+    @cli.Command(help: "Value f67")
+    f67: u64 = 0,
+    @cli.Command(help: "Value f68")
+    f68: u64 = 0,
+    @cli.Command(help: "Value f69")
+    f69: u64 = 0,
+}
+
+fn fast_forty() -> FastTable {
+    fast_table(cli.describe<FastForty>("forty"), Ext.new("forty"))
+}
+
+fn fast_wide() -> FastTable {
+    fast_table(cli.describe<FastWide>("wide"), Ext.new("wide"))
+}
+
+test "S2: 40 flags resolve by binary search in at most 7 compares" {
+    let t = fast_forty()
+    let names: Vec<str> = ["--f00", "--f01", "--f02", "--f03", "--f04", "--f05", "--f06", "--f07", "--f08", "--f09", "--f10", "--f11", "--f12", "--f13", "--f14", "--f15", "--f16", "--f17", "--f18", "--f19", "--f20", "--f21", "--f22", "--f23", "--f24", "--f25", "--f26", "--f27", "--f28", "--f29", "--f30", "--f31", "--f32", "--f33", "--f34", "--f35", "--f36", "--f37", "--f38", "--f39"]
+    assert names.len() == 40
+    let i: u64 = 0
+    while i < names.len() {
+        let r = lookup_long(t, 0u32, names[i])
+        assert r.idx >= 0
+        assert r.compares <= 7
+        assert t.flags[r.idx.to_u64()].long == names[i]
+        i += 1
+    }
+    let miss = lookup_long(t, 0u32, "--zzz")
+    assert miss.idx < 0
+    assert miss.compares <= 7
+}
+
+test "short lookup uses the direct byte map" {
+    let t = fast_serve()
+    assert flag_index_short(t, 0u32, 112u8) == 0
+    assert flag_index_short(t, 0u32, 120u8) < 0
+}
+
+test "hit mask deduplicates flags in every word without copying the scratch" {
+    let t = fast_wide()
+    let ok_argv: Vec<str> = ["--f00", "1", "--f64", "2"]
+    let ok_s = Scratch.new()
+    let n = scan(t, ok_argv, mut ok_s)?
+    assert n == 2
+    assert ok_s.uint(t, ok_argv, "f00", 0) == 1
+    assert ok_s.uint(t, ok_argv, "f64", 0) == 2
+    let dup_argv: Vec<str> = ["--f00", "1", "--f00", "2"]
+    let low = try {
+        let s = Scratch.new()
+        let _ = scan(t, dup_argv, mut s)?
+        "ok"
+    } catch {
+        ScanError.Duplicate { flag } => "duplicate:${flag}",
+        ScanError.UnknownFlag { .. } => "other",
+        ScanError.MissingValue { .. } => "other",
+        ScanError.Overflow { .. } => "other",
+        ScanError.UnexpectedArgument { .. } => "other",
+        ScanError.UnknownSubcommand { .. } => "other",
+        ScanError.MissingRequired { .. } => "other",
+        ScanError.MissingSubcommand { .. } => "other",
+        ScanError.MissingDependency { .. } => "other",
+        ScanError.Conflict { .. } => "other",
+    }
+    assert low == "duplicate:--f00"
+    let dup64_argv: Vec<str> = ["--f64", "1", "--f64", "2"]
+    let high = try {
+        let s = Scratch.new()
+        let _ = scan(t, dup64_argv, mut s)?
+        "ok"
+    } catch {
+        ScanError.Duplicate { flag } => "duplicate:${flag}",
+        ScanError.UnknownFlag { .. } => "other",
+        ScanError.MissingValue { .. } => "other",
+        ScanError.Overflow { .. } => "other",
+        ScanError.UnexpectedArgument { .. } => "other",
+        ScanError.UnknownSubcommand { .. } => "other",
+        ScanError.MissingRequired { .. } => "other",
+        ScanError.MissingSubcommand { .. } => "other",
+        ScanError.MissingDependency { .. } => "other",
+        ScanError.Conflict { .. } => "other",
+    }
+    assert high == "duplicate:--f64"
+}

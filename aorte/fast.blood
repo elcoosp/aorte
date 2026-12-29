@@ -25,6 +25,7 @@ pub struct LongSlot {
 }
 
 /// A lookup result with the number of name comparisons it took.
+@derive(Copy)
 pub struct Lookup {
     pub idx: i64,
     pub compares: u64,
@@ -176,18 +177,67 @@ fn alias_of(ext: Ext, name: str) -> str {
     ""
 }
 
-/// Whitespace-separated usage tokens outside `[...]` (the required part of the line).
-fn required_tokens(usage: str) -> Vec<str> {
-    let out: Vec<str> = []
-    let depth: u64 = 0
-    let start: u64 = NO_ARG.to_u64()
+/// True for ASCII whitespace bytes.
+fn is_ws(b: u8) -> bool {
+    b == 32 || b == 9 || b == 13 || b == 10
+}
+
+/// Byte equality of `text[a..b]` with `word`.
+fn slice_eq(text: str, a: u64, b: u64, word: str) -> bool {
+    if b - a != word.len() {
+        return false
+    }
     let i: u64 = 0
-    while i < usage.len() {
-        let b = usage.byte(i)
+    while i < word.len() {
+        if text.byte(a + i) != word.byte(i) {
+            return false
+        }
+        i += 1
+    }
+    true
+}
+
+/// Whether one trimmed help line `text[a..b]` equals `word`.
+fn line_is(text: str, a: u64, b: u64, word: str) -> bool {
+    slice_eq(text, a, b, word)
+}
+
+/// Whether one trimmed help line `text[a..b]` starts with `prefix`.
+fn line_starts(text: str, a: u64, b: u64, prefix: str) -> bool {
+    if b - a < prefix.len() {
+        return false
+    }
+    slice_eq(text, a, a + prefix.len(), prefix)
+}
+
+/// Offset of the first run of two spaces in `text[a..b]`, or `b - a`.
+fn two_spaces_at(text: str, a: u64, b: u64) -> u64 {
+    let i: u64 = 0
+    while a + i + 1 < b {
+        if text.byte(a + i) == 32 && text.byte(a + i + 1) == 32 {
+            return i
+        }
+        i += 1
+    }
+    b - a
+}
+
+/// Whether usage text `text[ua..ub]` lists `spelling` outside `[...]`.
+fn usage_has(text: str, ua: u64, ub: u64, spelling: str) -> bool {
+    if spelling.len() == 0 || ub <= ua {
+        return false
+    }
+    let depth: u64 = 0
+    let start: u64 = ub
+    let i: u64 = ua
+    while i < ub {
+        let b = text.byte(i)
         if b == 91 {
-            if start != NO_ARG.to_u64() {
-                out.push(usage[start..i].clone())
-                start = NO_ARG.to_u64()
+            if start < ub {
+                if slice_eq(text, start, i, spelling) {
+                    return true
+                }
+                start = ub
             }
             depth += 1
         } else if b == 93 {
@@ -196,88 +246,141 @@ fn required_tokens(usage: str) -> Vec<str> {
             }
         } else if depth == 0 {
             if b == 32 || b == 9 {
-                if start != NO_ARG.to_u64() {
-                    out.push(usage[start..i].clone())
-                    start = NO_ARG.to_u64()
+                if start < ub {
+                    if slice_eq(text, start, i, spelling) {
+                        return true
+                    }
+                    start = ub
                 }
-            } else if start == NO_ARG.to_u64() {
+            } else if start == ub {
                 start = i
             }
-        } else if start != NO_ARG.to_u64() {
-            out.push(usage[start..i].clone())
-            start = NO_ARG.to_u64()
+        } else if start < ub {
+            if slice_eq(text, start, i, spelling) {
+                return true
+            }
+            start = ub
         }
         i += 1
     }
-    if start != NO_ARG.to_u64() {
-        out.push(usage[start..usage.len()].clone())
-    }
-    out
-}
-
-fn tokens_has(tokens: Vec<str>, spelling: str) -> bool {
-    if spelling.len() == 0 {
-        return false
-    }
-    let i: u64 = 0
-    while i < tokens.len() {
-        if tokens[i] == spelling {
-            return true
-        }
-        i += 1
+    if start < ub {
+        return slice_eq(text, start, ub, spelling)
     }
     false
 }
 
-/// How many value words an option's help metavar string describes.
-fn value_arity(value: str) -> u8 {
-    if value.len() == 0 {
+/// How many value words an option's help metavar `text[a..b]` describes.
+fn value_arity_range(text: str, a: u64, b: u64) -> u8 {
+    if b <= a {
         return 1
     }
-    let parts = value.split(" ")
-    let n: u64 = 0
-    let i: u64 = 0
-    while i < parts.len() {
-        if parts[i].trim().len() > 0 {
-            n += 1
+    let count: u64 = 0
+    let seg_start: u64 = a
+    let i: u64 = a
+    while i <= b {
+        if i == b || text.byte(i) == 32 {
+            let ta: u64 = seg_start
+            let tb: u64 = i
+            while ta < tb && is_ws(text.byte(ta)) {
+                ta += 1
+            }
+            while tb > ta && is_ws(text.byte(tb - 1)) {
+                tb -= 1
+            }
+            if tb > ta {
+                count += 1
+            }
+            seg_start = i + 1
         }
         i += 1
     }
-    if n == 0 {
+    if count == 0 {
         return 1
     }
-    if n > 255 {
+    if count > 255 {
         return 255
     }
-    n.to_u8()
+    count.to_u8()
 }
 
-/// Add the options of one help document to the table's flag list.
-fn push_flags(mut table: FastTable, doc: CommandDoc, spec: cli.Spec, ext: Ext, cmd: cli.CmdId) {
-    let req = required_tokens(doc.usage.clone())
-    let i: u64 = 0
-    while i < doc.options.len() {
-        let o = doc.options[i]
-        let spelling = if o.long.len() > 0 { o.long.clone() } else { o.short.clone() }
-        if spelling.len() > 0 && spelling != "--help" && spelling != "-h" {
-            let field: str = ""
-            if spec.find_option(cmd, spelling.clone()) is .Some(id) {
-                field = spec.field(id).to_owned()
+/// Add one help row of `Options:` to the table's flag list.
+fn push_option_row(mut table: FastTable, text: str, a: u64, b: u64, usage_a: u64, usage_b: u64, spec: cli.Spec, ext: Ext, cmd: cli.CmdId) {
+    let cut = two_spaces_at(text, a, b)
+    let head_end = a + cut
+    let long: str = ""
+    let short: str = ""
+    let val_a: u64 = 0
+    let val_b: u64 = 0
+    let part_start: u64 = a
+    let p: u64 = a
+    while p <= head_end {
+        if p == head_end || text.byte(p) == 44 {
+            let qa: u64 = part_start
+            let qb: u64 = p
+            while qa < qb && is_ws(text.byte(qa)) {
+                qa += 1
             }
-            let required = tokens_has(req.clone(), o.long.clone()) || tokens_has(req.clone(), o.short.clone())
-            table.flags.push(FlagSpec {
-                field: field.clone(),
-                long: o.long.clone(),
-                short: o.short.clone(),
-                takes_value: o.value.len() > 0,
-                negate: negated_by(ext, field.clone()),
-                delim: delimiter_of(ext, field),
-                required: required,
-                arity: value_arity(o.value.clone()),
-                last_wins: false,
-            })
+            while qb > qa && is_ws(text.byte(qb - 1)) {
+                qb -= 1
+            }
+            if qb > qa {
+                let sp: u64 = qb
+                let t: u64 = qa
+                while t < qb {
+                    if text.byte(t) == 32 {
+                        sp = t
+                        t = qb
+                    } else {
+                        t += 1
+                    }
+                }
+                let he = sp
+                let va: u64 = sp
+                let vb: u64 = qb
+                while va < vb && is_ws(text.byte(va)) {
+                    va += 1
+                }
+                while vb > va && is_ws(text.byte(vb - 1)) {
+                    vb -= 1
+                }
+                if he - qa >= 2 && text.byte(qa) == 45 && text.byte(qa + 1) == 45 {
+                    long = text[qa..he].clone()
+                    if vb > va {
+                        val_a = va
+                        val_b = vb
+                    }
+                } else if he - qa >= 1 && text.byte(qa) == 45 {
+                    short = text[qa..he].clone()
+                    if vb > va {
+                        val_a = va
+                        val_b = vb
+                    }
+                }
+            }
+            part_start = p + 1
         }
-        i += 1
+        p += 1
+    }
+    let has_long = long.len() > 0
+    let has_short = short.len() > 0
+    let is_help = if has_long { long == "--help" } else { short == "-h" }
+    if (has_long || has_short) && !is_help {
+        let field: str = ""
+        let oid: Option<cli.ArgId> = if has_long { spec.find_option(cmd, long) } else { spec.find_option(cmd, short) }
+        if oid is .Some(id) {
+            field = spec.field(id).to_owned()
+        }
+        table.flags.push(FlagSpec {
+            field: field,
+            long: long,
+            short: short,
+            takes_value: val_b > val_a,
+            negate: negated_by(ext, field),
+            delim: delimiter_of(ext, field),
+            required: usage_has(text, usage_a, usage_b, long) || usage_has(text, usage_a, usage_b, short),
+            arity: value_arity_range(text, val_a, val_b),
+            last_wins: false,
+        })
     }
 }
 
@@ -307,23 +410,27 @@ fn name_order(a: str, b: str) -> i8 {
 
 /// Long spellings for one node, insertion-sorted by name at table build.
 fn build_long_slots(flags: Vec<FlagSpec>, start: u32, end: u32) -> Vec<LongSlot> {
-    let out: Vec<LongSlot> = []
+    let order: Vec<u32> = Vec.with_capacity<u32>(end.to_u64() - start.to_u64())
     let i = start.to_u64()
     while i < end.to_u64() {
-        let name = flags[i].long.clone()
-        if name.len() > 0 {
-            let at = out.len()
-            out.push(LongSlot { name: "", index: 0u32 })
+        if flags[i].long.len() > 0 {
+            let at = order.len()
+            order.push(i.to_u32())
             let j = at
-            while j > 0 && name_order(out[j - 1].name.clone(), name.clone()) > 0 {
-                out[j].name = out[j - 1].name.clone()
-                out[j].index = out[j - 1].index
+            while j > 0 && name_order(flags[order[j - 1].to_u64()].long, flags[i].long) > 0 {
+                order[j] = order[j - 1]
                 j -= 1
             }
-            out[j].name = name
-            out[j].index = i.to_u32()
+            order[j] = i.to_u32()
         }
         i += 1
+    }
+    let out: Vec<LongSlot> = Vec.with_capacity<LongSlot>(order.len())
+    let k: u64 = 0
+    while k < order.len() {
+        let idx = order[k]
+        out.push(LongSlot { name: flags[idx.to_u64()].long.clone(), index: idx })
+        k += 1
     }
     out
 }
@@ -333,9 +440,8 @@ fn build_short_slots(flags: Vec<FlagSpec>, start: u32, end: u32) -> [u32; 256] {
     let slots = [NO_FLAG; 256]
     let i = start.to_u64()
     while i < end.to_u64() {
-        let short = flags[i].short.clone()
-        if short.len() == 2 && short.byte(0) == 45 {
-            let b = short.byte(1).to_u64()
+        if flags[i].short.len() == 2 && flags[i].short.byte(0) == 45 {
+            let b = flags[i].short.byte(1).to_u64()
             if slots[b] == NO_FLAG {
                 slots[b] = i.to_u32()
             }
@@ -349,36 +455,83 @@ fn build_short_slots(flags: Vec<FlagSpec>, start: u32, end: u32) -> [u32; 256] {
 fn add_node(mut table: FastTable, spec: cli.Spec, ext: Ext, cmd: cli.CmdId, move name: str) -> u32 {
     let id = table.nodes.len().to_u32()
     let start = table.flags.len().to_u32()
-    let doc = parse_help(cli.help(spec, cmd, cli.HelpLevel.All), name.clone())
+    let text = cli.help(spec, cmd, cli.HelpLevel.All)
     let sub_names: Vec<str> = []
-    let i: u64 = 0
-    while i < doc.commands.len() {
-        sub_names.push(doc.commands[i].value.clone())
-        i += 1
+    let usage_a: u64 = 0
+    let usage_b: u64 = 0
+    let has_usage = false
+    let section: u64 = 0
+    let positional_count: u32 = 0
+    let required_positionals: u32 = 0
+    let has_rest = false
+    let line_start: u64 = 0
+    while line_start <= text.len() {
+        let mut_e: u64 = line_start
+        while mut_e < text.len() && text.byte(mut_e) != 10 {
+            mut_e += 1
+        }
+        let line_a: u64 = line_start
+        let line_b: u64 = mut_e
+        let ta: u64 = line_a
+        let tb: u64 = line_b
+        // trim the line bounds
+        let a2: u64 = ta
+        let b2: u64 = tb
+        while a2 < b2 && is_ws(text.byte(a2)) {
+            a2 += 1
+        }
+        while b2 > a2 && is_ws(text.byte(b2 - 1)) {
+            b2 -= 1
+        }
+        if a2 < b2 {
+            if line_starts(text, a2, b2, "Usage:") {
+                section = 1
+                let ua: u64 = a2 + 6
+                while ua < b2 && is_ws(text.byte(ua)) {
+                    ua += 1
+                }
+                if ua < b2 {
+                    usage_a = ua
+                    usage_b = b2
+                    has_usage = true
+                }
+            } else if line_is(text, a2, b2, "Arguments:") {
+                section = 2
+            } else if line_is(text, a2, b2, "Options:") {
+                section = 3
+            } else if line_is(text, a2, b2, "Commands:") {
+                section = 4
+            } else if section == 1 {
+                if !has_usage {
+                    usage_a = a2
+                    usage_b = b2
+                    has_usage = true
+                }
+            } else if section == 2 {
+                let cut = two_spaces_at(text, a2, b2)
+                positional_count += 1
+                if text.byte(a2) == 60 {
+                    required_positionals += 1
+                }
+                if cut >= 3 && text.byte(a2 + cut - 1) == 46 && text.byte(a2 + cut - 2) == 46 && text.byte(a2 + cut - 3) == 46 {
+                    has_rest = true
+                }
+            } else if section == 3 {
+                push_option_row(mut table, text, a2, b2, usage_a, usage_b, spec, ext, cmd)
+            } else if section == 4 {
+                let cut = two_spaces_at(text, a2, b2)
+                sub_names.push(text[a2..a2 + cut].clone())
+            }
+        }
+        line_start = mut_e + 1
     }
-    push_flags(mut table, doc.clone(), spec, ext.clone(), cmd)
     let end = table.flags.len().to_u32()
     let long_slots = build_long_slots(table.flags, start, end)
     let short_slots = build_short_slots(table.flags, start, end)
-    let alias = alias_of(ext.clone(), name.clone())
+    let alias = alias_of(ext, name)
     let aliases: Vec<str> = []
     if alias.len() > 0 {
         aliases.push(alias)
-    }
-    let has_rest = false
-    let positional_count: u32 = 0
-    let required_positionals: u32 = 0
-    let k: u64 = 0
-    while k < doc.arguments.len() {
-        let value = doc.arguments[k].value.clone()
-        positional_count += 1u32
-        if value.starts_with("<") {
-            required_positionals += 1u32
-        }
-        if value.ends_with("...") {
-            has_rest = true
-        }
-        k += 1
     }
     table.nodes.push(Node {
         name: name,
@@ -391,13 +544,13 @@ fn add_node(mut table: FastTable, spec: cli.Spec, ext: Ext, cmd: cli.CmdId, move
         has_rest: has_rest,
         positional_count: positional_count,
         required_positionals: required_positionals,
-        requires_subcommand: doc.commands.len() > 0,
+        requires_subcommand: sub_names.len() > 0,
         allow_hyphen_values: false,
     })
     let j: u64 = 0
     while j < sub_names.len() {
-        if spec.find_child(cmd, sub_names[j].clone()) is .Some(child) {
-            let child_id = add_node(mut table, spec, ext.clone(), child, sub_names[j].clone())
+        if spec.find_child(cmd, sub_names[j]) is .Some(child) {
+            let child_id = add_node(mut table, spec, ext, child, sub_names[j].clone())
             table.nodes[id.to_u64()].subs.push(child_id)
         }
         j += 1
@@ -407,42 +560,54 @@ fn add_node(mut table: FastTable, spec: cli.Spec, ext: Ext, cmd: cli.CmdId, move
 
 /// Distinct field names sorted for binary search, keeping the first flag index.
 fn build_fields(flags: Vec<FlagSpec>) -> Vec<FieldSlot> {
-    let out: Vec<FieldSlot> = []
+    let order: Vec<u32> = Vec.with_capacity<u32>(flags.len())
     let i: u64 = 0
     while i < flags.len() {
-        let name = flags[i].field.clone()
-        let mut_lo: u64 = 0
-        let mut_hi = out.len()
+        let name = flags[i].field
+        let lo: u64 = 0
+        let hi = order.len()
+        let mut_lo: u64 = lo
+        let mut_hi: u64 = hi
         while mut_lo < mut_hi {
             let mid = mut_lo + (mut_hi - mut_lo) / 2
-            if name_order(out[mid].name.clone(), name.clone()) < 0 {
+            if name_order(flags[order[mid].to_u64()].field, name) < 0 {
                 mut_lo = mid + 1
             } else {
                 mut_hi = mid
             }
         }
-        let present = mut_lo < out.len() && out[mut_lo].name == name
+        let present = mut_lo < order.len() && flags[order[mut_lo].to_u64()].field == name
         if !present {
-            let at = out.len()
-            out.push(FieldSlot { name: "", index: 0u32 })
+            let at = order.len()
+            order.push(i.to_u32())
             let j = at
             while j > mut_lo {
-                out[j].name = out[j - 1].name.clone()
-                out[j].index = out[j - 1].index
+                order[j] = order[j - 1]
                 j -= 1
             }
-            out[mut_lo].name = name
-            out[mut_lo].index = i.to_u32()
+            order[mut_lo] = i.to_u32()
         }
         i += 1
+    }
+    let out: Vec<FieldSlot> = Vec.with_capacity<FieldSlot>(order.len())
+    let k: u64 = 0
+    while k < order.len() {
+        let idx = order[k].to_u64()
+        out.push(FieldSlot { name: flags[idx].field.clone(), index: order[k] })
+        k += 1
     }
     out
 }
 
 /// Build the fast table for `T`'s whole command tree.
 pub fn fast_table(spec: cli.Spec, move ext: Ext) -> FastTable {
-    let table = FastTable { nodes: [], flags: [], fields: [], relations: ext.relations.clone() }
-    let root = add_node(mut table, spec, ext.clone(), cli.ROOT_CMD, ext.name.clone())
+    let table = FastTable {
+        nodes: Vec.with_capacity<Node>(spec.cmds.len()),
+        flags: Vec.with_capacity<FlagSpec>(spec.args.len()),
+        fields: [],
+        relations: ext.relations.clone(),
+    }
+    let root = add_node(mut table, spec, ext, cli.ROOT_CMD, ext.name.clone())
     let _ = root
     let fields = build_fields(table.flags)
     table.fields = fields
@@ -901,8 +1066,8 @@ pub fn Scratch.words_at(s: Scratch, table: FastTable, argv: Vec<str>, f: Field) 
     while i < s.hit_len.to_u64() {
         if s.hits[i].to_i64() == idx {
             let text = hit_text(s, argv, i)
-            if sep.len() > 0 && text.contains(sep.clone()) {
-                let parts = text.split(sep.clone())
+            if sep.len() > 0 && text.contains(sep) {
+                let parts = text.split(sep)
                 let j: u64 = 0
                 while j < parts.len() {
                     out.push(parts[j].clone())
@@ -973,8 +1138,8 @@ pub fn validate(s: Scratch, table: FastTable, ext: Ext) -> Vec<Violation> {
     let i: u64 = 0
     while i < ext.relations.len() {
         let r = ext.relations[i]
-        let has_a = s.count(table, r.field.clone()) > 0
-        let has_b = s.count(table, r.other.clone()) > 0
+        let has_a = s.count(table, r.field) > 0
+        let has_b = s.count(table, r.other) > 0
         if r.kind == "require" && has_a && !has_b {
             out.push(Violation { kind: "require", field: r.field.clone(), other: r.other.clone() })
         }
@@ -992,8 +1157,8 @@ pub fn check_relations(s: Scratch, table: FastTable) -> () fails { ScanError } {
     let i: u64 = 0
     while i < table.relations.len() {
         let r = table.relations[i]
-        let has_a = s.count(table.clone(), r.field.clone()) > 0
-        let has_b = s.count(table.clone(), r.other.clone()) > 0
+        let has_a = s.count(table, r.field) > 0
+        let has_b = s.count(table, r.other) > 0
         if r.kind == "require" && has_a && !has_b {
             fail ScanError.MissingDependency { field: r.field.clone(), other: r.other.clone() }
         }
@@ -1006,7 +1171,7 @@ pub fn check_relations(s: Scratch, table: FastTable) -> () fails { ScanError } {
 
 /// Opt a table into `last_wins` for the named field (the help text carries no such bit).
 pub fn with_last_wins(move t: FastTable, field: str) -> FastTable {
-    let idx = field_index(t.clone(), field)
+    let idx = field_index(t, field)
     if idx >= 0 {
         t.flags[idx.to_u64()].last_wins = true
     }

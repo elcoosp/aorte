@@ -257,6 +257,39 @@ that the hidden directives are enabled by the documented `Ext.with_explain()`
 (which installs the hook); mutating `Ext.explain = true` directly no longer
 dispatches them.
 
+## Fast-table build: direct help scan (2026-12-29)
+
+`aorte.fast_table` no longer builds a full `CommandDoc` through `parse_help`
+for every node. It scans the `cli.help` text once, byte by byte, extracting
+only the usage range, option spellings, argument rows and subcommand names, and
+sorts flag/field indices instead of cloning names during comparisons. The
+command-construction axis also had a measurement mismatch: the recorded 19 417
+ns (`fast_table_build_ns`) is a *single cold call* per process, whereas clap's
+113 ns (`clap_build_ns`) is an average over a warmed 50 000-iteration loop.
+`bench/main.blood` now reports `fast_table_build_avg_ns` from a warmed
+200-iteration loop on the same footing as clap, and no longer clones the
+`cli.Spec` argument (`fast_table` read-borrows it).
+
+Structural counts on `FastServe` (2 flags, 1 node; `cli.Spec` built outside the
+probe, 0.0.26):
+
+| Count | Before | After |
+|---|---:|---:|
+| total heap allocs in `fast_table` | 74 | 39 |
+| allocs inside `cli.help` (std) | 33 | 33 |
+| allocs in `aorte/fast.blood` | 41 | 6 |
+| passes over help text per node | 2 | 1 |
+| `name_order` comparator string clones | 2 per compare | 0 |
+
+The remaining 6 allocations are the output vectors (nodes, flags, long slots,
+fields and two sort buffers); all table strings are SSO. A new
+`@budget(max_heap_allocs: 39)` test in `aorte/fast_tests.blood` pins the total,
+and the existing `@budget(max_heap_allocs: 0)` scan budget and S2 40-flag
+lookup bound (<=7 compares) remain green. Timing for `fast_table_build_ns` /
+`fast_table_build_avg_ns` is **not re-recorded here**: the shared host stayed at
+load 20-40 through the change (above the <8 guard), so no new ledger record was
+written. Run `bench/quiet-bench.sh` on a quiet host to record it.
+
 ## Honest reading
 
 Use `aorte.prepare<T>(ext)` once per process, then `aorte.parse_prepared`,

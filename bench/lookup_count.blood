@@ -1,0 +1,384 @@
+namespace bench.lookup_count
+
+/// A 40-option root command; every option has a short spelling too.
+@derive(cli.Command, Copy)
+pub struct LookupForty {
+    @cli.Command(short: "a", long: "f00", help: "Flag f00")
+    f00: bool = false,
+    @cli.Command(short: "b", long: "f01", help: "Flag f01")
+    f01: bool = false,
+    @cli.Command(short: "c", long: "f02", help: "Flag f02")
+    f02: bool = false,
+    @cli.Command(short: "d", long: "f03", help: "Flag f03")
+    f03: bool = false,
+    @cli.Command(short: "e", long: "f04", help: "Flag f04")
+    f04: bool = false,
+    @cli.Command(short: "f", long: "f05", help: "Flag f05")
+    f05: bool = false,
+    @cli.Command(short: "g", long: "f06", help: "Flag f06")
+    f06: bool = false,
+    @cli.Command(short: "h", long: "f07", help: "Flag f07")
+    f07: bool = false,
+    @cli.Command(short: "i", long: "f08", help: "Flag f08")
+    f08: bool = false,
+    @cli.Command(short: "j", long: "f09", help: "Flag f09")
+    f09: bool = false,
+    @cli.Command(short: "k", long: "f10", help: "Flag f10")
+    f10: bool = false,
+    @cli.Command(short: "l", long: "f11", help: "Flag f11")
+    f11: bool = false,
+    @cli.Command(short: "m", long: "f12", help: "Flag f12")
+    f12: bool = false,
+    @cli.Command(short: "n", long: "f13", help: "Flag f13")
+    f13: bool = false,
+    @cli.Command(short: "o", long: "f14", help: "Flag f14")
+    f14: bool = false,
+    @cli.Command(short: "p", long: "f15", help: "Flag f15")
+    f15: bool = false,
+    @cli.Command(short: "q", long: "f16", help: "Flag f16")
+    f16: bool = false,
+    @cli.Command(short: "r", long: "f17", help: "Flag f17")
+    f17: bool = false,
+    @cli.Command(short: "s", long: "f18", help: "Flag f18")
+    f18: bool = false,
+    @cli.Command(short: "t", long: "f19", help: "Flag f19")
+    f19: bool = false,
+    @cli.Command(short: "u", long: "f20", help: "Flag f20")
+    f20: bool = false,
+    @cli.Command(short: "v", long: "f21", help: "Flag f21")
+    f21: bool = false,
+    @cli.Command(short: "w", long: "f22", help: "Flag f22")
+    f22: bool = false,
+    @cli.Command(short: "x", long: "f23", help: "Flag f23")
+    f23: bool = false,
+    @cli.Command(short: "y", long: "f24", help: "Flag f24")
+    f24: bool = false,
+    @cli.Command(short: "z", long: "f25", help: "Flag f25")
+    f25: bool = false,
+    @cli.Command(short: "0", long: "f26", help: "Flag f26")
+    f26: bool = false,
+    @cli.Command(short: "1", long: "f27", help: "Flag f27")
+    f27: bool = false,
+    @cli.Command(short: "2", long: "f28", help: "Flag f28")
+    f28: bool = false,
+    @cli.Command(short: "3", long: "f29", help: "Flag f29")
+    f29: bool = false,
+    @cli.Command(short: "4", long: "f30", help: "Flag f30")
+    f30: bool = false,
+    @cli.Command(short: "5", long: "f31", help: "Flag f31")
+    f31: bool = false,
+    @cli.Command(short: "6", long: "f32", help: "Flag f32")
+    f32: bool = false,
+    @cli.Command(short: "7", long: "f33", help: "Flag f33")
+    f33: bool = false,
+    @cli.Command(short: "8", long: "f34", help: "Flag f34")
+    f34: bool = false,
+    @cli.Command(short: "9", long: "f35", help: "Flag f35")
+    f35: bool = false,
+    @cli.Command(short: "A", long: "f36", help: "Flag f36")
+    f36: bool = false,
+    @cli.Command(short: "B", long: "f37", help: "Flag f37")
+    f37: bool = false,
+    @cli.Command(short: "C", long: "f38", help: "Flag f38")
+    f38: bool = false,
+    @cli.Command(short: "D", long: "f39", help: "Flag f39")
+    f39: bool = false,
+}
+
+/// The third level of the subcommand tree.
+@derive(cli.Command, Copy)
+pub enum LookupLeaf {
+    Red {
+        @cli.Command(long: "red", help: "Red leaf")
+        red: bool = false,
+    },
+    Green,
+    Blue,
+}
+
+/// The second level of the subcommand tree.
+@derive(cli.Command, Copy)
+pub enum LookupMid {
+    One {
+        leaf: LookupLeaf,
+    },
+    Two {
+        leaf: LookupLeaf,
+    },
+    Three {
+        leaf: LookupLeaf,
+    },
+}
+
+/// The first level of the subcommand tree.
+@derive(cli.Command, Copy)
+pub enum LookupTree {
+    Alpha {
+        mid: LookupMid,
+    },
+    Beta {
+        mid: LookupMid,
+    },
+    Gamma {
+        mid: LookupMid,
+    },
+}
+
+/// One lookup walk: the resolved node or flag index and the work it took.
+@derive(Copy)
+pub struct Walk {
+    pub idx: i64,
+    pub compares: u64,
+}
+
+/// The comparison maxima across every lookup of the benchmark command.
+@derive(Copy)
+pub struct Report {
+    pub long_hits: u64,
+    pub long_max: u64,
+    pub short_hits: u64,
+    pub short_max: u64,
+    pub sub_hits: u64,
+    pub sub_max: u64,
+    pub overall_max: u64,
+}
+
+fn name_order(a: str, b: str) -> i8 {
+    let n = if a.len() < b.len() { a.len() } else { b.len() }
+    let i: u64 = 0
+    while i < n {
+        let ab = a.byte(i)
+        let bb = b.byte(i)
+        if ab < bb {
+            return -1i8
+        }
+        if ab > bb {
+            return 1i8
+        }
+        i += 1
+    }
+    if a.len() < b.len() {
+        return -1i8
+    }
+    if a.len() > b.len() {
+        return 1i8
+    }
+    0i8
+}
+
+/// The binary search `aorte.fast.blood` runs for a long spelling, counted.
+pub fn walk_long(t: aorte.FastTable, node: u32, name: str) -> Walk {
+    let slots = t.nodes[node.to_u64()].long_slots
+    let lo: u64 = 0
+    let hi = slots.len()
+    let compares: u64 = 0
+    while lo < hi {
+        let mid = lo + (hi - lo) / 2
+        let ord = name_order(slots[mid].name, name)
+        compares += 1
+        if ord == 0 {
+            return Walk { idx: slots[mid].index.to_i64(), compares: compares }
+        }
+        if ord < 0 {
+            lo = mid + 1
+        } else {
+            hi = mid
+        }
+    }
+    Walk { idx: -1i64, compares: compares }
+}
+
+/// The direct byte-map probe `aorte.fast.blood` runs for a short spelling.
+pub fn walk_short(t: aorte.FastTable, node: u32, code: u8) -> Walk {
+    if code.to_u64() >= aorte.SHORT_SLOTS {
+        return Walk { idx: -1i64, compares: 0u64 }
+    }
+    let slot = t.nodes[node.to_u64()].short_slots[code.to_u64()]
+    if slot == aorte.NO_FLAG {
+        return Walk { idx: -1i64, compares: 0u64 }
+    }
+    Walk { idx: slot.to_i64(), compares: 1u64 }
+}
+
+/// The linear scan `aorte.fast.blood` runs for a subcommand name, counted.
+pub fn walk_sub(t: aorte.FastTable, node: u32, name: str) -> Walk {
+    let n = t.nodes[node.to_u64()]
+    let i: u64 = 0
+    let compares: u64 = 0
+    while i < n.subs.len() {
+        let child = n.subs[i]
+        let c = t.nodes[child.to_u64()]
+        compares += 1
+        if c.name == name {
+            return Walk { idx: child.to_i64(), compares: compares }
+        }
+        let j: u64 = 0
+        while j < c.aliases.len() {
+            compares += 1
+            if c.aliases[j] == name {
+                return Walk { idx: child.to_i64(), compares: compares }
+            }
+            j += 1
+        }
+        i += 1
+    }
+    Walk { idx: -1i64, compares: compares }
+}
+
+fn max_of(a: u64, b: u64) -> u64 {
+    if a > b { a } else { b }
+}
+
+/// Count every long and short lookup of the 40-option command's root node.
+pub fn count_flags(t: aorte.FastTable, node: u32) -> Report {
+    let long_hits: u64 = 0
+    let long_max: u64 = 0
+    let slots = t.nodes[node.to_u64()].long_slots
+    let i: u64 = 0
+    while i < slots.len() {
+        let w = walk_long(t, node, slots[i].name.clone())
+        if w.idx == slots[i].index.to_i64() {
+            long_hits += 1
+        }
+        long_max = max_of(long_max, w.compares)
+        i += 1
+    }
+    long_max = max_of(long_max, walk_long(t, node, "--zzz").compares)
+    let short_hits: u64 = 0
+    let short_max: u64 = 0
+    let code: u64 = 0
+    while code < aorte.SHORT_SLOTS {
+        let slot = t.nodes[node.to_u64()].short_slots[code]
+        if slot != aorte.NO_FLAG {
+            let w = walk_short(t, node, code.to_u8())
+            if w.idx == slot.to_i64() {
+                short_hits += 1
+            }
+            short_max = max_of(short_max, w.compares)
+        }
+        code += 1
+    }
+    Report {
+        long_hits: long_hits,
+        long_max: long_max,
+        short_hits: short_hits,
+        short_max: short_max,
+        sub_hits: 0u64,
+        sub_max: 0u64,
+        overall_max: max_of(long_max, short_max),
+    }
+}
+
+/// Count every subcommand lookup in the tree: each name and alias, plus a miss.
+pub fn count_subs(t: aorte.FastTable, flags: Report) -> Report {
+    let hits: u64 = 0
+    let worst: u64 = 0
+    let node: u64 = 0
+    while node < t.nodes.len() {
+        let n = t.nodes[node]
+        if n.subs.len() > 0 {
+            let i: u64 = 0
+            while i < n.subs.len() {
+                let child = n.subs[i]
+                let c = t.nodes[child.to_u64()]
+                let wn = walk_sub(t, node.to_u32(), c.name)
+                if wn.idx == child.to_i64() {
+                    hits += 1
+                }
+                worst = max_of(worst, wn.compares)
+                let j: u64 = 0
+                while j < c.aliases.len() {
+                    let wa = walk_sub(t, node.to_u32(), c.aliases[j])
+                    if wa.idx == child.to_i64() {
+                        hits += 1
+                    }
+                    worst = max_of(worst, wa.compares)
+                    j += 1
+                }
+                i += 1
+            }
+            worst = max_of(worst, walk_sub(t, node.to_u32(), "zzz").compares)
+        }
+        node += 1
+    }
+    Report {
+        long_hits: flags.long_hits,
+        long_max: flags.long_max,
+        short_hits: flags.short_hits,
+        short_max: flags.short_max,
+        sub_hits: hits,
+        sub_max: worst,
+        overall_max: max_of(max_of(flags.long_max, flags.short_max), worst),
+    }
+}
+
+/// The whole benchmark command tree: 40 options and a 3-level subcommand tree.
+pub fn benchmark_table() -> aorte.FastTable {
+    let ext = aorte.Ext.new("forty")
+        .alias("alpha", "a")
+        .alias("one", "o")
+        .alias("red", "r")
+    aorte.fast_table(cli.describe<LookupForty>("forty"), ext)
+}
+
+/// The subcommand tree table.
+pub fn tree_table() -> aorte.FastTable {
+    let ext = aorte.Ext.new("tree")
+        .alias("alpha", "a")
+        .alias("one", "o")
+        .alias("red", "r")
+    aorte.fast_table(cli.describe<LookupTree>("tree"), ext)
+}
+
+/// Count the flag and subcommand lookups of the benchmark tree.
+pub fn measure() -> Report {
+    let flags = count_flags(benchmark_table(), 0u32)
+    count_subs(tree_table(), flags)
+}
+
+fn env_or(name: str, fallback: str) -> str needs { std.sys.Env } {
+    std.sys.Env.var(name) ?? fallback
+}
+
+fn load_text() -> str needs { std.sys.Env } {
+    match std.sys.Env.var("BENCH_LOAD") {
+        .Some(v) => v,
+        .None => "unknown",
+    }
+}
+
+fn append_ledger(line: str) -> () needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed } {
+    let path = "bench/ledger.jsonl"
+    let old = if std.sys.Fs.exists(path)? {
+        std.sys.Fs.read_text(path)?
+    } else {
+        ""
+    }
+    std.sys.write_text(path, "${old}${line}\n")?
+}
+
+pub fn main() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } {
+    let r = measure()
+    let toolchain = env_or("BENCH_TOOLCHAIN", "blood 0.0.26")
+    let date = env_or("BENCH_DATE", "2026-12-29")
+    let commit = env_or("BENCH_COMMIT", "uncommitted")
+    let host = try { std.sys.Env.hostname()? } catch { std.sys.IoError { .. } => "unknown" }
+    let command = env_or("BENCH_COMMAND", "blood build bench.lookup_count.main -o /tmp/aorte_lookup_count && /tmp/aorte_lookup_count")
+    let load = load_text()
+    let note = "40-option root: long max ${r.long_max} of ${r.long_hits} hits, short direct-map probes ${r.short_max} of ${r.short_hits} hits, 3-level subcommand max ${r.sub_max} of ${r.sub_hits} hits; miss probes included"
+    let record = "{\"scenario\":\"S2\",\"metric\":\"lookup_compares_max\",\"value\":${r.overall_max},\"budget\":7,\"toolchain\":\"${toolchain}\",\"date\":\"${date}\",\"host\":\"${host}\",\"load\":\"${load}\",\"command\":\"${command}\",\"commit\":\"${commit}\",\"note\":\"${note}\"}"
+    std.sys.Stdio.write_out("long_hits=${r.long_hits} long_max=${r.long_max} short_hits=${r.short_hits} short_max=${r.short_max} sub_hits=${r.sub_hits} sub_max=${r.sub_max} overall_max=${r.overall_max} load=${load}\n") catch {
+        std.sys.IoError { .. } => return 1,
+    }
+    let appended = try {
+        append_ledger(record)?
+        1u8
+    } catch {
+        std.sys.IoError { .. } => 0u8,
+        std.Malformed { .. } => 0u8,
+    }
+    if r.long_max > 7 || r.long_hits != 40 || r.short_hits != 40 || appended == 0u8 {
+        return 1
+    }
+    0
+}

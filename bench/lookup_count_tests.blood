@@ -1,0 +1,54 @@
+namespace bench.lookup_count
+
+test "S2: 40 long spellings resolve in at most 7 binary-search compares" {
+    let t = benchmark_table()
+    let r = count_flags(t, 0u32)
+    assert r.long_hits == 40
+    assert r.long_max <= 7
+    assert r.long_max == 6
+    let hit = walk_long(t, 0u32, "--f39")
+    assert hit.idx >= 0
+    assert hit.compares <= 7
+    let miss = walk_long(t, 0u32, "--zzz")
+    assert miss.idx < 0
+    assert miss.compares <= 7
+}
+
+test "short spellings hit the direct byte map in one probe" {
+    let t = benchmark_table()
+    let r = count_flags(t, 0u32)
+    assert r.short_hits == 40
+    assert r.short_max == 1
+    let a = walk_short(t, 0u32, 97u8)
+    assert a.idx == 0
+    assert a.compares == 1
+    let missing = walk_short(t, 0u32, 33u8)
+    assert missing.idx < 0
+    assert missing.compares == 0
+}
+
+test "subcommands resolve by name and alias across three levels" {
+    let t = tree_table()
+    let root = walk_sub(t, 0u32, "alpha")
+    assert root.idx > 0
+    assert root.compares <= 7
+    let alias = walk_sub(t, 0u32, "a")
+    assert alias.idx == root.idx
+    let second = walk_sub(t, root.idx.to_u32(), "one")
+    assert second.idx > 0
+    let third = walk_sub(t, second.idx.to_u32(), "red")
+    assert third.idx > 0
+    let missing = walk_sub(t, 0u32, "zzz")
+    assert missing.idx < 0
+    assert missing.compares <= 7
+}
+
+test "the combined report stays under the S2 budget" {
+    let r = measure()
+    assert r.overall_max <= 7
+    assert r.long_hits == 40
+    assert r.short_hits == 40
+    assert r.sub_hits >= 28
+    assert r.sub_max <= 7
+    assert r.long_max == 6
+}

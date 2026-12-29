@@ -1,45 +1,68 @@
 # aorte — validated claims
 
-Every row cites a record in `bench/ledger.jsonl` by metric, toolchain and date.
-The canonical records are on `mac-mini-2.home` (arm64), blood 0.0.25 (also
-measured on 0.0.23), release build (`blood build bench.main`), 50 000 iterations
-per loop, min of two runs. The 2026-12-28 re-measurement ran on
-`Mac-mini-2.local` (arm64) under shared-host load 55–68; those figures come from
-the 2026-12-28 ledger records.
+Every row cites a record in `bench/ledger.jsonl` by metric, toolchain, date and
+host. The canonical 0.0.26 records were measured on `Mac-mini-2.local` (arm64)
+on 2026-12-29 in a quiet window (1-minute load average 7.79 at start; the shared
+host rose to 23.92 by the end of the run), release build, 50 000 iterations per
+loop, min of five runs; process timings are median of 100 runs after 3 warmups.
+The exact command was `sh bench/run.sh /tmp/aorte-bench`; each 0.0.26 record
+carries that `command`, the host and the `load` in its ledger line. Older
+0.0.25 and 0.0.23 records on `mac-mini-2.home` stay in the ledger as history.
 
 | Scenario | Metric | Budget | Measured | Ledger record | Status |
 |---|---|---|---|---|---|
-| S1 | heap allocs, `aorte.parse<Ping>` | 0 | **10** (2 in `cli.describe`, 8 in spec clone + `Matches`) | `heap_allocs_parse_total`, 0.0.23, 2026-12-26 | open |
-| S1 | `cli.describe<Ping>` | — | 155 ns (0.0.25) | `describe_ns`, 0.0.25, 2026-12-27 | — |
-| S1 | `cli.Spec` clone | — | 134 ns (0.0.25) | `spec_clone_ns`, 0.0.25, 2026-12-27 | — |
-| S1 | `cli.matches` (clone + match) | — | 515 ns (0.0.25) | `matches_ns`, 0.0.25, 2026-12-27 | — |
-| S1 | `aorte.parse<Ping>` (3-token argv) | ≤ 180 | **654 ns** (0.0.25; 532 on 0.0.23) | `parse_ns_per_call`, 0.0.25 2026-12-27; 0.0.23 2026-12-26 | open |
-| S1 | `aorte.parse_prepared<Ping>` (spec built once) | ≤ 180 | **654 ns** (0.0.25; 470 on 0.0.23) | `parse_prepared_ns_per_call`, 0.0.25 2026-12-27; 0.0.23 2026-12-26 | open |
-| S1 | `aorte.scan<Ping>` (own matcher, zero-alloc scratch) | ≤ 180 | **45 ns** (0.0.25; 132 ns re-measured on 2026-12-28) | `fast_scan_ns`, 0.0.25, 2026-12-27; 0.0.25, 2026-12-28 | **met** |
-| S1 | heap allocs, `aorte.scan<Ping>` | 0 | **0** (`@budget(0)` green) | `fast_scan_heap_allocs`, 0.0.25, 2026-12-27 | **met** |
-| S1 | `aorte.fast_table` build (once per process) | — | 19 700 ns (22 250 ns on 2026-12-28, noisy) | `fast_table_build_ns`, 0.0.25, 2026-12-27; 0.0.25, 2026-12-28 | — |
-| S1 | field access by name (`count` + `flag`, 2 lookups) | — | **8 ns** | `fast_access_field_ns`, 0.0.25, 2026-12-28 | — |
-| S1 | field access by `table.field` handle (`count_at` + `flag_at`) | — | **1 ns** | `fast_access_handle_ns`, 0.0.25, 2026-12-28 | — |
-| S3 | 200 positionals + caller-owned spill | ≤ 1 spill block | **1 block** (`Vec.with_capacity(200)`; scan 0 extra allocs) | `spill_heap_allocs`, 0.0.25, 2026-12-28 | **met** |
-| S3 | 200-positional scan with spill | ≤ 12 000 ns (60 ns/token) | **2 551 ns** (~12.8 ns/token) | `spill_scan_200_ns`, 0.0.25, 2026-12-28 | **met** |
-| S7 | `aorte.man_page` (spec → man) | ≤ 2 ms | 3308 ns (0.0.25) | `man_page_ns`, 0.0.25, 2026-12-27 | met |
-| S7 | `aorte.man_prepared` (prepared → man) | ≤ 2 ms | **749 ns** (4.4× faster) | `man_prepared_ns`, 0.0.25, 2026-12-27 | met |
+| S1 | heap allocs, `aorte.parse<Ping>` | 0 | **10** (2 in `cli.describe`, 8 in spec clone + `Matches`; not re-measured on 0.0.26) | `heap_allocs_parse_total`, 0.0.23, 2026-12-26 | open |
+| S1 | setup: argv clone | — | 16 ns | `argv_clone_ns`, 0.0.26, 2026-12-29 | — |
+| S1 | setup: `ping_ext()` build | — | 21 ns | `ext_build_ns`, 0.0.26, 2026-12-29 | — |
+| S1 | setup: `aorte.Scratch.new()` | — | 9 ns | `scratch_new_ns`, 0.0.26, 2026-12-29 | — |
+| S1 | `cli.describe<Ping>` | — | 175 ns | `describe_ns`, 0.0.26, 2026-12-29 | — |
+| S1 | `cli.Spec` clone | — | 138 ns | `spec_clone_ns`, 0.0.26, 2026-12-29 | — |
+| S1 | `cli.matches` (clone + match) | — | 444 ns | `matches_ns`, 0.0.26, 2026-12-29 | — |
+| S1 | `aorte.parse<Ping>` (3-token argv, incl. per-call ext build + argv clone) | ≤ 180 | **612 ns** | `parse_ns_per_call`, 0.0.26, 2026-12-29 | open |
+| S1 | `aorte.parse_prepared<Ping>` (same argv clone, no ext build/describe) | ≤ 180 | **493 ns** | `parse_prepared_ns_per_call`, 0.0.26, 2026-12-29 | open |
+| S1 | `aorte.scan<Ping>` (own matcher, reusable table + scratch, no clone) | ≤ 180 | **27 ns** | `fast_scan_ns`, 0.0.26, 2026-12-29 | **met** |
+| S1 | `aorte.scan<Ping>` with the same per-call argv clone as parse | ≤ 180 | **42 ns** | `fast_scan_clone_ns`, 0.0.26, 2026-12-29 | **met** |
+| S1 | heap allocs, `aorte.scan<Ping>` | 0 | **0** (`@budget(0)` green) | `fast_scan_heap_allocs`, 0.0.26, 2026-12-29 | **met** |
+| S1 | `aorte.fast_table` build (once per process) | — | 19 417 ns | `fast_table_build_ns`, 0.0.26, 2026-12-29 | — |
+| S1 | field access by name (`count` + `flag`, 2 lookups) | — | **8 ns** | `fast_access_field_ns`, 0.0.26, 2026-12-29 | — |
+| S1 | field access by `table.field` handle (`count_at` + `flag_at`) | — | **1 ns** | `fast_access_handle_ns`, 0.0.26, 2026-12-29 | — |
+| S3 | 200 positionals + caller-owned spill | ≤ 1 spill block | **1 block** (0.0.25 allocation test) | `spill_heap_allocs`, 0.0.25, 2026-12-28 | **met** |
+| S3 | 200-positional scan with spill | ≤ 12 000 ns (60 ns/token) | **496 ns** (~2.5 ns/token) | `spill_scan_200_ns`, 0.0.26, 2026-12-29 | **met** |
+| S4 | startup `--version` path, median wall ms | no regression > 5% vs std.cli | **3.856 ms** vs **5.733 ms** std.cli (−32.7%); clap **5.461 ms** | `startup_version_aorte_ms`, `startup_version_std_ms`, `startup_version_clap_ms`, 0.0.26, 2026-12-29 | **met** |
+| S4 | startup `--version` path, p95 wall ms | — | **7.232 ms** vs **15.211 ms** std.cli; clap **9.639 ms** | `startup_version_aorte_p95_ms`, `startup_version_std_p95_ms`, `startup_version_clap_p95_ms`, 0.0.26, 2026-12-29 | — |
+| S4 | process wall ms, argv `-n 2 --tls`, median | — | **4.513 ms** vs **5.592 ms** std.cli; clap **5.487 ms** | `parse_wall_aorte_ms`, `parse_wall_std_ms`, `parse_wall_clap_ms`, 0.0.26, 2026-12-29 | — |
+| S5 | binary size, same Ping app | ≤ +15 KB vs std.cli | **699 706 B** vs **633 432 B** = **+66 274 B (+64.7 KiB)**, budget missed; clap **518 016 B** | `startup_aorte_bytes`, `startup_std_bytes`, `binary_delta_bytes`, `startup_clap_bytes`, 0.0.26, 2026-12-29 | **missed** |
+| C1 | clap `Command` build per call | — | 113 ns | `clap_build_ns`, 0.0.26, 2026-12-29 | — |
+| C1 | clap `clone()` + `try_get_matches_from` (3-token argv) | — | 4005 ns | `clap_parse_ns`, 0.0.26, 2026-12-29 | — |
+| S7 | `aorte.man_page` (spec → man) | ≤ 2 ms | 4052 ns | `man_page_ns`, 0.0.26, 2026-12-29 | met |
+| S7 | `aorte.man_prepared` (prepared → man) | ≤ 2 ms | **1892 ns** (2.1× faster) | `man_prepared_ns`, 0.0.26, 2026-12-29 | met |
 
 ## Breaking std's ceiling
 
-On blood 0.0.23 `std.cli`'s reusable-spec parse floor was 470 ns (ledger
-`parse_prepared_ns_per_call`), and 654 ns on 0.0.25 (`parse_ns_per_call`),
-because `cli.Spec` is `move`-only and `cli.Matches` is sealed. aorte's answer is
-its own matcher, `aorte.fast.blood`: `aorte.fast_table(spec, ext)` builds a tiny
-table once (spellings → field names), and `aorte.scan(table, argv, mut scratch)`
-parses into a caller-owned `aorte.Scratch` — hits are `(flag index, argv index)`
-pairs, so no text is copied — and accessors (`uint`, `flag`, `text`, `words`,
-`rest`, `sub`) read it. **45 ns per 3-token argv, zero heap allocations**
-(blood 0.0.25, `mac-mini-2.home` arm64, 2026-12-27; ledger `fast_scan_ns` = 45,
-`fast_scan_heap_allocs` = 0), against 654 ns for `aorte.parse` (ledger
-`parse_ns_per_call`). The table is built once (19 700 ns; ledger
-`fast_table_build_ns`, 0.0.25, 2026-12-27) and covers subcommands (with Ext
-aliases), `--no-<flag>` negation, `require`/`conflict` relations and delimiters.
+On blood 0.0.26 `std.cli`'s reusable-spec parse floor measured 493 ns
+(`parse_prepared_ns_per_call`; includes a per-call argv clone and `spec.clone()`),
+and 612 ns for `aorte.parse` (`parse_ns_per_call`, which also builds `ping_ext()`
+and runs `cli.describe`). `cli.Spec` is still `move`-only and `cli.Matches` is
+sealed. aorte's answer is its own matcher, `aorte.fast.blood`:
+`aorte.fast_table(spec, ext)` builds a tiny table once (19 417 ns;
+`fast_table_build_ns`), and `aorte.scan(table, argv, mut scratch)` parses into a
+caller-owned `aorte.Scratch` — hits are `(flag index, argv index)` pairs, so no
+text is copied — and accessors (`uint`, `flag`, `text`, `words`, `rest`, `sub`)
+read it.
+
+**27 ns per 3-token argv with zero heap allocations, 42 ns with the same per-call
+argv clone the parse loop pays** (0.0.26, `Mac-mini-2.local` arm64, 2026-12-29;
+`fast_scan_ns`, `fast_scan_clone_ns`, `fast_scan_heap_allocs`), against 612 ns
+for `aorte.parse` (`parse_ns_per_call`) and 493 ns for `aorte.parse_prepared`
+(`parse_prepared_ns_per_call`). That is 14.6× like-for-like (42 ns vs 612 ns)
+and 22.7× for the scan itself (27 ns vs 612 ns).
+
+Setup is now measured separately so parse and scan share the same footing:
+`argv_clone_ns` 16, `ext_build_ns` 21, `scratch_new_ns` 9, `describe_ns` 175,
+`spec_clone_ns` 138, `matches_ns` 444. Both the parse loops and the
+`fast_scan_clone_ns` loop clone `args3` once per iteration; `fast_scan_ns` has
+no clone and no accessor calls inside its timed loop (accessors are priced in
+`fast_access_field_ns` / `fast_access_handle_ns`).
 
 Determinism is checked four ways: a 10-case argv matrix, a 43-vector
 `argv-golden-v1` parity corpus (`aorte/differential_tests.blood`) covering
@@ -50,25 +73,46 @@ against `std.cli`, and `@budget(max_heap_allocs: 0)`. `tools/aorte-gen` emits th
 `aorte.FromFound` glue from the struct source, so `aorte.parse_fast<T>` is a
 one-line call.
 
-## Where the time goes
+## Competitor comparison: clap 4.6.10
+
+`bench/competitors/clap` is a tiny Rust `clap` CLI parsing the same 3-token
+argv (`-n 2 --tls`). It is built only by `bench/run.sh`, never by CI. Same host,
+same load window, release profiles:
+
+| metric | aorte | std.cli | clap | ledger keys |
+|---|---|---|---|---|
+| in-process parse (with argv clone) | **493 ns** (`parse_prepared_ns_per_call`) | **444 ns** (`matches_ns`, clone+match only) | **4005 ns** (`clap_parse_ns`) | aorte 8.1× faster than clap |
+| in-process scan (no clone) | **27 ns** (`fast_scan_ns`) | — | — | 148× faster than clap's parse |
+| command build per call | 175 ns (`describe_ns`) | — | **113 ns** (`clap_build_ns`) | **clap wins** |
+| startup `--version`, median | **3.856 ms** (`startup_version_aorte_ms`) | 5.733 ms (`startup_version_std_ms`) | 5.461 ms (`startup_version_clap_ms`) | aorte wins |
+| process parse `-n 2 --tls`, median | **4.513 ms** (`parse_wall_aorte_ms`) | 5.592 ms (`parse_wall_std_ms`) | 5.487 ms (`parse_wall_clap_ms`) | aorte wins |
+| binary size (same 3-token Ping app) | 699 706 B (`startup_aorte_bytes`) | 633 432 B (`startup_std_bytes`) | **518 016 B** (`startup_clap_bytes`) | **clap wins** |
+
+Where aorte loses: clap builds a command 1.5× faster than `cli.describe` (113 vs
+175 ns) and ships a binary 181 690 B smaller than aorte's (177.4 KiB; clap also
+beats the std.cli baseline). Where aorte wins: parsing latency (27–493 ns vs
+4005 ns) and process wall time under the same load. The comparisons are
+like-for-like in the sense that each parse loop pays one argv clone per call;
+clap's parse also clones its prebuilt `Command`, mirroring aorte's
+`spec.clone()`.
+
+## Where the time goes (0.0.26)
 
 ```
-aorte.parse (0.0.23)            532 ns
-  describe                      146 ns
-  cli.matches                   401 ns
-  spec clone                    131 ns
-aorte.parse_prepared (0.0.23)   470 ns
-aorte.parse (0.0.25)            654 ns
-  describe                      155 ns
-  cli.matches                   515 ns
-  spec clone                    134 ns
-aorte.parse_prepared (0.0.25)   654 ns
+aorte.parse                     612 ns   (parse_ns_per_call)
+  setup: argv clone              16 ns   (argv_clone_ns)
+  setup: ext build               21 ns   (ext_build_ns)
+  describe                      175 ns   (describe_ns)
+  prepared parse (clone + match) 493 ns  (parse_prepared_ns_per_call)
+aorte.parse_prepared            493 ns   (parse_prepared_ns_per_call)
+  spec clone                    138 ns   (spec_clone_ns)
+  cli.matches (clone + match)   444 ns   (matches_ns)
+aorte.scan (no clone)            27 ns   (fast_scan_ns)
+aorte.scan (+ argv clone)        42 ns   (fast_scan_clone_ns)
 ```
 
-Each row is a ledger record on `mac-mini-2.home` (arm64): `parse_ns_per_call`,
-`describe_ns`, `matches_ns`, `spec_clone_ns`,
-`parse_prepared_ns_per_call`, dated 2026-12-26 for 0.0.23 and 2026-12-27 for
-0.0.25. Every number above is inside `std.cli`. aorte cannot shorten them:
+Each row is its own min-of-five measurement, so the parts do not sum exactly.
+Every number above is inside `std.cli`. aorte cannot shorten them:
 
 - `cli.Spec` is passed by `move` into `cli.matches` / `cli.parse_spec`, so a
   reusable copy holds no value — each call must hand over a fresh spec, and
@@ -76,28 +120,25 @@ Each row is a ledger record on `mac-mini-2.home` (arm64): `parse_ns_per_call`,
   build a lighter spec.
 - `cli.Matches` / `cli.Hit` have private fields and are sealed to `std.cli`, so
   aorte cannot feed its own matcher output into `T.decode` — any bypass would
-  have to reimplement decoding, which needs a compiler-side deriver that
-  v0.0.23 refuses (ARCHITECTURE.md ADR-0004).
+  have to reimplement decoding, which needs a compiler-side deriver that the
+  toolchain refuses (ARCHITECTURE.md ADR-0004).
 
-So the honest ceiling for a fresh parse in 0.0.23 is 470 ns with `prepare`, and
-532 ns without (both ledger records above). What *is* ours to win, we won:
-`aorte.man_prepared` renders in 749 ns against 3308 ns for `aorte.man_page`
-(ledger `man_prepared_ns`, `man_page_ns`, 0.0.25, 2026-12-27), and
-`aorte.parse_prepared` drops the `describe` rebuild.
+So the honest ceiling for a fresh std parse is 493 ns with `parse_prepared`, and
+612 ns for `aorte.parse` (both ledger records above). What *is* ours to win, we
+won: `aorte.man_prepared` renders in 1892 ns against 4052 ns for
+`aorte.man_page` (ledger `man_prepared_ns`, `man_page_ns`, 0.0.26, 2026-12-29),
+and `aorte.scan` parses in 27 ns (`fast_scan_ns`).
 
-## P3/P4/P5: field handles, spill, and accessor budgets (2026-12-28)
+## P3/P4/P5: field handles, spill, and accessor budgets
 
-`aorte.fast_table` now precomputes `fields: Vec<FieldSlot>` sorted by field
-name; `field_index` binary-searches it instead of scanning every flag, and
+`aorte.fast_table` precomputes `fields: Vec<FieldSlot>` sorted by field name;
+`field_index` binary-searches it instead of scanning every flag, and
 `table.field("port")` returns a reusable `Field` handle accepted by every
-`*_at` accessor. Measured on Mac-mini-2.local (arm64), blood 0.0.25, release
-build, 50 000 iterations per loop, min of four runs on a shared host (load
-average 55–68; absolute timings are noisy, the handle/name ratio is stable):
-by-name `count` + `flag` = 8 ns; handle `count_at` + `flag_at` = 1 ns;
-fast-table build = 22 250 ns; fast scan = 132 ns; 200-positional spill scan =
-2 551 ns (~12.8 ns/token). Each figure is the matching 2026-12-28 ledger
-record (`fast_access_field_ns`, `fast_access_handle_ns`, `fast_table_build_ns`,
-`fast_scan_ns`, `spill_scan_200_ns`).
+`*_at` accessor. 0.0.26 quiet-window numbers: by-name `count` + `flag` = 8 ns
+(`fast_access_field_ns`); handle `count_at` + `flag_at` = 1 ns
+(`fast_access_handle_ns`); fast-table build = 19 417 ns
+(`fast_table_build_ns`); fast scan = 27 ns (`fast_scan_ns`); 200-positional
+spill scan = 496 ns (`spill_scan_200_ns`).
 
 The fixed 32-slot scratch is unchanged for <=32 hits. `Scratch.with_spill`
 attaches a caller-owned `Vec<u32>`; positionals beyond slot 32 spill there
@@ -116,12 +157,32 @@ returned Vec + split parts), `extras_at` (1 block for the returned Vec), and
 to those zero-alloc accessors; the allocating ones carry pinned budgets in
 their tests.
 
+## P6/P7: harness footing and double work (2026-12-29)
+
+- `bench/main.blood` prices setup separately (`argv_clone_ns`, `ext_build_ns`,
+  `scratch_new_ns`) and runs the scan loop with the same per-call `args3.clone()`
+  as the parse loops (`fast_scan_clone_ns`); the pure scan loop no longer creates
+  a `Scratch` or calls accessors inside the timed region.
+- `aorte.parse_bytes` no longer calls `cli.matches_bytes` before
+  `cli.parse_bytes`; it validates once (`aorte/parse_tests.blood`).
+- `eq_at` in `aorte/fast.blood` uses one `find("=")` instead of `contains` +
+  `find` (`aorte/fast_tests.blood`).
+- S4 (startup), S5 (binary size) and a clap 4.6.10 competitor are measured;
+  S2 (lookup compares) and S6 (p95 completion) remain unmeasured.
+
 ## How to reproduce
 
 ```sh
 export PATH="$HOME/.blood/bin:$PATH"
-blood build bench -o /tmp/aorte_bench && /tmp/aorte_bench
+export BLOOD_TOOLCHAIN=local
+sh bench/run.sh /tmp/aorte-bench
 ```
+
+`bench/run.sh` builds `bench.main`, the two startup baselines
+(`bench.startup_aorte.main`, `bench.startup_std.main`) and the Rust clap
+competitor (not built by CI), then prints the in-process metrics (5 runs, min),
+process wall-clock timings (100 runs), and binary sizes. Wait until `uptime`
+shows the 1-minute load average below 8 before recording numbers.
 
 Run the P3/P4/P5 allocation tests with:
 
@@ -134,4 +195,7 @@ blood test aorte/fast_tests.blood
 Use `aorte.prepare<T>(ext)` once per process, then `aorte.parse_prepared`,
 `man_prepared`, `markdown_prepared`, `candidates_prepared`, `explain_prepared`.
 The remaining gap to the 0-alloc / 60 ns-per-token budgets is a std.cli API
-question: it needs a spec that can be reused across parses upstream.
+question: it needs a spec that can be reused across parses upstream. The binary
+size budget (S5, ≤ +15 KB) is not met: the aorte Ping binary is 66 274 B larger
+than the std.cli Ping binary (`binary_delta_bytes`), and clap is 181 690 B
+smaller than aorte (`startup_clap_bytes` vs `startup_aorte_bytes`).

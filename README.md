@@ -126,12 +126,13 @@ CI) measured the same way:
 |---|---|---|---|
 | startup `--version`, median | **3.856 ms** | 5.733 ms | 5.461 ms |
 | process `-n 2 --tls`, median | **4.513 ms** | 5.592 ms | 5.487 ms |
-| binary size | 699 706 B | 633 432 B | **518 016 B** |
+| binary size | 633 451 B (+18 B vs std.cli) | 633 433 B | **518 016 B** |
 | in-process parse (with argv clone) | **493 ns** | 444 ns | 4005 ns |
 
-aorte wins on parse latency and process wall time; it loses on binary size
-(+66 274 B over the +15 KB S5 budget, and clap is 181 690 B smaller than aorte)
-and on command construction (`describe_ns` 175 vs clap's 113). The ledger keys
+aorte wins on parse latency, process wall time and binary size against std.cli
+(+18 B, inside the +15 KB S5 budget after the explain stack became opt-in); it
+loses on command construction (`describe_ns` 175 vs clap's 113) and clap is
+115 435 B smaller than aorte. The ledger keys
 are `startup_version_aorte_ms`, `startup_version_std_ms`,
 `startup_version_clap_ms`, `parse_wall_aorte_ms`, `parse_wall_std_ms`,
 `parse_wall_clap_ms`, `startup_aorte_bytes`, `startup_std_bytes`,

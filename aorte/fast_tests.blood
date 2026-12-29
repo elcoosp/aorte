@@ -831,3 +831,14 @@ test "per-accessor allocation budgets hold" {
     let pair_argv: Vec<str> = ["--pair", "a", "b"]
     assert extras_at_budget(pt, pair_argv) == 1
 }
+
+@budget(max_heap_allocs: 39)
+fn fast_table_build_budget(spec: cli.Spec, move ext: Ext) -> u64 {
+    let t = fast_table(spec, move ext)
+    t.flags.len()
+}
+
+test "fast-table build allocation budget holds" {
+    let spec = cli.describe<FastServe>("serve")
+    assert fast_table_build_budget(spec, move Ext.new("serve")) == 2
+}

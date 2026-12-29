@@ -1,3 +1,5 @@
+<!-- internal: launch kit, not part of the published docs site -->
+
 # aorte — launch kit
 
 ## The one-line pitch

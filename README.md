@@ -273,4 +273,3 @@ accepted a line with nothing before the `=` as a binding with an empty key.
 - [STATUS.md](STATUS.md) — handoff log
 - [bench/CLAIMS.md](bench/CLAIMS.md) — the numbers and their ledger records
 - [examples/](examples) — greet, todo, multicall, config-layered, orm
-- [docs/launch.md](docs/launch.md) — the pitch and release notes

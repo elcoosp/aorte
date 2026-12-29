@@ -28,6 +28,44 @@ pub fn main() -> u8 needs { std.sys.Env, std.sys.Stdio } {
     let args3: Vec<str> = ["-n", "2", "--tls"]
     let out: Vec<str> = []
 
+    // Setup costs measured on their own so parse and scan can be compared on
+    // the same footing: both timed loops below pay the same argv clone.
+    let ac0 = std.perf.now_ns()
+    let aci: u64 = 0
+    while aci < iterations {
+        let c = args3.clone()
+        if c.len() == 999 {
+            return 1
+        }
+        aci += 1
+    }
+    let ac1 = std.perf.now_ns()
+    out.push("argv_clone_ns=${per_call(ac1 - ac0, iterations)}")
+
+    let e0 = std.perf.now_ns()
+    let ei: u64 = 0
+    while ei < iterations {
+        let e = ping_ext()
+        if e.name.len() == 999 {
+            return 1
+        }
+        ei += 1
+    }
+    let e1 = std.perf.now_ns()
+    out.push("ext_build_ns=${per_call(e1 - e0, iterations)}")
+
+    let sn0 = std.perf.now_ns()
+    let sni: u64 = 0
+    while sni < iterations {
+        let s = aorte.Scratch.new()
+        if s.hit_len.to_u64() == 999 {
+            return 1
+        }
+        sni += 1
+    }
+    let sn1 = std.perf.now_ns()
+    out.push("scratch_new_ns=${per_call(sn1 - sn0, iterations)}")
+
     let d0 = std.perf.now_ns()
     let i: u64 = 0
     while i < iterations {
@@ -40,25 +78,26 @@ pub fn main() -> u8 needs { std.sys.Env, std.sys.Stdio } {
     let d1 = std.perf.now_ns()
     out.push("describe_ns=${per_call(d1 - d0, iterations)}")
 
+    // Full parse: ext build + argv clone + describe + cli match, as a caller
+    // must pay them. The setup loops above price each setup piece separately.
     let p0 = std.perf.now_ns()
     let j: u64 = 0
+    let psum: u64 = 0
     while j < iterations {
         let p = aorte.parse<Ping>(ping_ext(), args3.clone()) ?? Ping { count: 0, tls: false, hosts: [] }
-        if p.count == 999 {
-            return 1
-        }
+        psum += p.count
         j += 1
     }
     let p1 = std.perf.now_ns()
     out.push("parse_ns=${per_call(p1 - p0, iterations)}")
 
+    // Prepared parse: same argv clone, no ext build or describe.
     let q0 = std.perf.now_ns()
     let k: u64 = 0
+    let qsum: u64 = 0
     while k < iterations {
         let p = aorte.parse_prepared<Ping>(prepared, args3.clone()) ?? Ping { count: 0, tls: false, hosts: [] }
-        if p.count == 999 {
-            return 1
-        }
+        qsum += p.count
         k += 1
     }
     let q1 = std.perf.now_ns()
@@ -97,11 +136,14 @@ pub fn main() -> u8 needs { std.sys.Env, std.sys.Stdio } {
     let ft = aorte.fast_table(spec.clone(), ping_ext())
     let b1 = std.perf.now_ns()
     out.push("fast_table_build_ns=${b1 - b0}")
+    // Scan work alone: reusable table and scratch, no argv clone and no
+    // accessor calls in the loop (accessors are priced separately below).
+    let found = aorte.Scratch.new()
     let f0 = std.perf.now_ns()
     let y: u64 = 0
+    let fsum: u64 = 0
     while y < iterations {
-        let found = aorte.Scratch.new()
-        let _ = aorte.scan(ft, args3, mut found) catch {
+        let hits = aorte.scan(ft, args3, mut found) catch {
             aorte.ScanError.UnknownFlag { .. } => 0u32,
             aorte.ScanError.MissingValue { .. } => 0u32,
             aorte.ScanError.Duplicate { .. } => 0u32,
@@ -113,15 +155,37 @@ pub fn main() -> u8 needs { std.sys.Env, std.sys.Stdio } {
             aorte.ScanError.MissingDependency { .. } => 0u32,
             aorte.ScanError.Conflict { .. } => 0u32,
         }
-        let count = found.count(ft, "count")
-        let tls = found.flag(ft, "tls")
-        if count == 999 && tls {
-            return 1
-        }
+        fsum += hits.to_u64()
         y += 1
     }
     let f1 = std.perf.now_ns()
     out.push("fast_scan_ns=${per_call(f1 - f0, iterations)}")
+
+    // Same scan with the same per-call argv clone that the parse loops pay.
+    let fc0 = std.perf.now_ns()
+    let fci: u64 = 0
+    let fcsum: u64 = 0
+    while fci < iterations {
+        let hits = aorte.scan(ft, args3.clone(), mut found) catch {
+            aorte.ScanError.UnknownFlag { .. } => 0u32,
+            aorte.ScanError.MissingValue { .. } => 0u32,
+            aorte.ScanError.Duplicate { .. } => 0u32,
+            aorte.ScanError.Overflow { .. } => 0u32,
+            aorte.ScanError.UnexpectedArgument { .. } => 0u32,
+            aorte.ScanError.UnknownSubcommand { .. } => 0u32,
+            aorte.ScanError.MissingRequired { .. } => 0u32,
+            aorte.ScanError.MissingSubcommand { .. } => 0u32,
+            aorte.ScanError.MissingDependency { .. } => 0u32,
+            aorte.ScanError.Conflict { .. } => 0u32,
+        }
+        fcsum += hits.to_u64()
+        fci += 1
+    }
+    let fc1 = std.perf.now_ns()
+    out.push("fast_scan_clone_ns=${per_call(fc1 - fc0, iterations)}")
+    if psum == 999 && qsum == 999 && fsum == 999 && fcsum == 999 {
+        return 1
+    }
 
     let scanned = aorte.Scratch.new()
     let _ = aorte.scan(ft, args3, mut scanned) catch {

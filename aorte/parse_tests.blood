@@ -155,3 +155,17 @@ test "entry point exit codes 0, 1 and 2" {
         }
     }
 }
+
+test "parse_bytes decodes raw argv" {
+    let ext = Ext.new("greet")
+    let t = std.bytes.Bytes.new()
+    t.push_str("-n")
+    let n = std.bytes.Bytes.new()
+    n.push_str("2")
+    let who = std.bytes.Bytes.new()
+    who.push_str("ana")
+    let g = parse_bytes<Greet>(ext, [t, n, who])?
+    assert g.count == 2
+    assert g.names.len() == 1
+    assert g.names[0] == "ana"
+}

@@ -1,0 +1,20 @@
+namespace bench.startup_aorte
+
+/// The same 3-token Ping command as `bench.main`, parsed through aorte.
+@derive(cli.Command)
+pub struct Ping {
+    @cli.Command(short: "n", help: "How many pings")
+    count: u64 = 1,
+    @cli.Command(long: "tls", help: "Ping over TLS")
+    tls: bool = false,
+    @cli.Command(positional: true, help: "Hosts")
+    hosts: Vec<str>,
+}
+
+fn ext() -> aorte.Ext {
+    aorte.Ext.new("ping").about("Ping a host").version("0.1.0")
+}
+
+pub fn main() -> u8 needs { std.sys.Env, std.sys.Stdio } {
+    aorte.run<Ping>(ext()) { p => { let _ = p; 0u8 } }
+}

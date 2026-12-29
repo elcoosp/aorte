@@ -33,6 +33,8 @@ carries that `command`, the host and the `load` in its ledger line. Older
 | S1 | `aorte.fast_table` build (once per process) | — | 19 417 ns | `fast_table_build_ns`, 0.0.26, 2026-12-29 | — |
 | S1 | field access by name (`count` + `flag`, 2 lookups) | — | **8 ns** | `fast_access_field_ns`, 0.0.26, 2026-12-29 | — |
 | S1 | field access by `table.field` handle (`count_at` + `flag_at`) | — | **1 ns** | `fast_access_handle_ns`, 0.0.26, 2026-12-29 | — |
+| S2 | 40-option lookup compares max (long, short, subcommand) | ≤ 7 | **6** long; short direct-map **1** probe; 3-level subcommand **4** (miss probes included) | `lookup_compares_max`, 0.0.26, 2026-12-29 | **met** |
+| S6 | completion p95 latency, 40-option tree at 40-candidate prefix fan-out | ≤ 15 ms | **not claimed** — harness built, host load 22.52 exceeded the < 8 guard so no ledger record was written | — | unmeasured on a quiet host |
 | S3 | 200 positionals + caller-owned spill | ≤ 1 spill block | **1 block** (0.0.25 allocation test) | `spill_heap_allocs`, 0.0.25, 2026-12-28 | **met** |
 | S3 | 200-positional scan with spill | ≤ 12 000 ns (60 ns/token) | **496 ns** (~2.5 ns/token) | `spill_scan_200_ns`, 0.0.26, 2026-12-29 | **met** |
 | S4 | startup `--version` path, median wall ms | no regression > 5% vs std.cli | **3.856 ms** vs **5.733 ms** std.cli (−32.7%); clap **5.461 ms** | `startup_version_aorte_ms`, `startup_version_std_ms`, `startup_version_clap_ms`, 0.0.26, 2026-12-29 | **met** |
@@ -174,8 +176,14 @@ their tests.
   `cli.parse_bytes`; it validates once (`aorte/parse_tests.blood`).
 - `eq_at` in `aorte/fast.blood` uses one `find("=")` instead of `contains` +
   `find` (`aorte/fast_tests.blood`).
-- S4 (startup), S5 (binary size) and a clap 4.6.10 competitor are measured;
-  S2 (lookup compares) and S6 (p95 completion) remain unmeasured.
+- S4 (startup), S5 (binary size) and a clap 4.6.10 competitor are measured.
+- S2 (lookup compares) is now recorded: `bench/lookup_count.blood` wraps the
+  aorte compare loops over a 40-option command (long and short) and a 3-level
+  subcommand tree, and appends `lookup_compares_max` to the ledger.
+- S6 (p95 completion) has a harness, `bench/completion_p95.blood`, measuring
+  `complete_with` and `complete_reply` over 100 timed runs on a 40-option tree
+  at 40-candidate prefix fan-out. Its run on 2026-12-29 saw load 22.52 (above
+  the < 8 guard), so no S6 claim or ledger record was written.
 
 ## How to reproduce
 
@@ -190,6 +198,22 @@ sh bench/run.sh /tmp/aorte-bench
 competitor (not built by CI), then prints the in-process metrics (5 runs, min),
 process wall-clock timings (100 runs), and binary sizes. Wait until `uptime`
 shows the 1-minute load average below 8 before recording numbers.
+
+S2 lookup counters (appends one ledger record with the exact command):
+
+```sh
+blood build bench.lookup_count.main -o /tmp/aorte_lookup_count
+BENCH_LOAD=$(uptime | sed 's/.*load averages*: *//' | awk '{print $1}') \
+  BENCH_COMMIT=$(git rev-parse --short HEAD) /tmp/aorte_lookup_count
+```
+
+S6 completion harness (only appends when the observed load is below the guard):
+
+```sh
+blood build bench.completion_p95.main -o /tmp/aorte_completion
+BENCH_LOAD=$(uptime | sed 's/.*load averages*: *//' | awk '{print $1}') \
+  BENCH_APPEND=1 BENCH_COMMIT=$(git rev-parse --short HEAD) /tmp/aorte_completion
+```
 
 Run the P3/P4/P5 allocation tests with:
 

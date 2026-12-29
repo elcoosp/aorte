@@ -1,0 +1,36 @@
+namespace bench.completion_p95
+
+test "the 40-option tree fans out on the --opt prefix" {
+    assert prefix_fanout() == 40
+    let spec = cli.describe<CompletionForty>("complete")
+    let result = aorte.complete_with(spec, completion_ext(), completion_args())
+    assert result.items.len() == 40
+    assert result.items[0].value.starts_with("--opt")
+    assert result.items[39].value.starts_with("--opt")
+}
+
+test "complete_reply writes one candidate per option and the directive" {
+    let reply = aorte.complete_reply(candidate_values(), aorte.DIRECTIVE_NO_FILE_COMP)
+    let lines = reply.lines()
+    assert lines.len() == 41
+    assert lines[0] == "--opt00"
+    assert lines[39] == "--opt39"
+    assert lines[40] == ":4"
+}
+
+test "percentile indexes cover the sorted sample bounds" {
+    assert percentile_index(0u64, 95u64) == 0
+    assert percentile_index(100u64, 0u64) == 0
+    assert percentile_index(100u64, 50u64) == 50
+    assert percentile_index(100u64, 95u64) == 95
+    assert percentile_index(100u64, 100u64) == 99
+}
+
+test "spread sorts before taking p50 and p95" {
+    let s = spread(mut [5u64, 1u64, 3u64])
+    assert s.p50 == 3
+    assert s.p95 == 5
+    let empty = spread(mut [0u64])
+    assert empty.p50 == 0
+    assert empty.p95 == 0
+}

@@ -11,10 +11,6 @@ pub struct Ping {
     hosts: Vec<str>,
 }
 
-fn ext() -> aorte.Ext {
-    aorte.Ext.new("ping").about("Ping a host").version("0.1.0")
-}
-
 pub fn main() -> u8 needs { std.sys.Env, std.sys.Stdio } {
-    aorte.run<Ping>(ext()) { p => { let _ = p; 0u8 } }
+    aorte.run<Ping>(aorte.Ext { name: "ping", version: "0.1.0" }) { p => { let _ = p; 0u8 } }
 }

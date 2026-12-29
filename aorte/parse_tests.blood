@@ -169,3 +169,34 @@ test "parse_bytes decodes raw argv" {
     assert g.names.len() == 1
     assert g.names[0] == "ana"
 }
+
+test "explain hook fills a directive message" {
+    let ext = Ext.new("greet").with_explain()
+    if ext.explain_hook is .Some(hook) {
+        let spec = spec_for<Greet>(ext)
+        let msg: str = ""
+        let ok = hook(spec, ext, ["--aorte-explain"], mut msg)
+        assert ok
+        assert msg.contains("aorte explain")
+    } else {
+        assert false
+    }
+}
+
+test "unversioned ext keeps the cli help unchanged" {
+    let ext = Ext.new("greet")
+    let a = cli.help(spec_for<Greet>(ext), cli.ROOT_CMD, cli.HelpLevel.All)
+    let b = cli.help(cli.describe<Greet>("greet"), cli.ROOT_CMD, cli.HelpLevel.All)
+    assert a == b
+}
+
+test "explain hook dispatches through the entry point" {
+    provide { std.sys.Env.Test } {
+        provide { std.sys.Stdio.Capture } {
+            let code = run_args_style<Greet>(Ext.new("greet").with_explain(), ErrorStyle.Plain, ["--aorte-explain"], { _g => 0 })
+            assert code == 0
+            let out = std.sys.Stdio.Capture.stdout_text()?
+            assert out.contains("aorte explain")
+        }
+    }
+}

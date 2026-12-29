@@ -40,7 +40,7 @@ carries that `command`, the host and the `load` in its ledger line. Older
 | S4 | startup `--version` path, median wall ms | no regression > 5% vs std.cli | **3.856 ms** vs **5.733 ms** std.cli (−32.7%); clap **5.461 ms** | `startup_version_aorte_ms`, `startup_version_std_ms`, `startup_version_clap_ms`, 0.0.26, 2026-12-29 | **met** |
 | S4 | startup `--version` path, p95 wall ms | — | **7.232 ms** vs **15.211 ms** std.cli; clap **9.639 ms** | `startup_version_aorte_p95_ms`, `startup_version_std_p95_ms`, `startup_version_clap_p95_ms`, 0.0.26, 2026-12-29 | — |
 | S4 | process wall ms, argv `-n 2 --tls`, median | — | **4.513 ms** vs **5.592 ms** std.cli; clap **5.487 ms** | `parse_wall_aorte_ms`, `parse_wall_std_ms`, `parse_wall_clap_ms`, 0.0.26, 2026-12-29 | — |
-| S5 | binary size, same Ping app | ≤ +15 KB vs std.cli | **699 706 B** vs **633 432 B** = **+66 274 B (+64.7 KiB)**, budget missed; clap **518 016 B** | `startup_aorte_bytes`, `startup_std_bytes`, `binary_delta_bytes`, `startup_clap_bytes`, 0.0.26, 2026-12-29 | **missed** |
+| S5 | binary size, same Ping app | ≤ +15 KB vs std.cli | **633 451 B** vs **633 433 B** = **+18 B**, budget met; before the lazy explain hook **699 706 B** vs **633 432 B** = **+66 274 B (+64.7 KiB)**; clap **518 016 B** | `startup_aorte_bytes`, `startup_std_bytes`, `binary_delta_bytes`, `startup_clap_bytes`, 0.0.26, 2026-12-29 | **met** |
 | C1 | clap `Command` build per call | — | 113 ns | `clap_build_ns`, 0.0.26, 2026-12-29 | — |
 | C1 | clap `clone()` + `try_get_matches_from` (3-token argv) | — | 4005 ns | `clap_parse_ns`, 0.0.26, 2026-12-29 | — |
 | S7 | `aorte.man_page` (spec → man) | ≤ 2 ms | 4052 ns | `man_page_ns`, 0.0.26, 2026-12-29 | met |
@@ -95,10 +95,10 @@ same load window, release profiles:
 | command build per call | 175 ns (`describe_ns`) | — | **113 ns** (`clap_build_ns`) | **clap wins** |
 | startup `--version`, median | **3.856 ms** (`startup_version_aorte_ms`) | 5.733 ms (`startup_version_std_ms`) | 5.461 ms (`startup_version_clap_ms`) | aorte wins |
 | process parse `-n 2 --tls`, median | **4.513 ms** (`parse_wall_aorte_ms`) | 5.592 ms (`parse_wall_std_ms`) | 5.487 ms (`parse_wall_clap_ms`) | aorte wins |
-| binary size (same 3-token Ping app) | 699 706 B (`startup_aorte_bytes`) | 633 432 B (`startup_std_bytes`) | **518 016 B** (`startup_clap_bytes`) | **clap wins** |
+| binary size (same 3-token Ping app) | 633 451 B (`startup_aorte_bytes`) | 633 433 B (`startup_std_bytes`) | **518 016 B** (`startup_clap_bytes`) | **clap wins** |
 
 Where aorte loses: clap builds a command 1.5× faster than `cli.describe` (113 vs
-175 ns) and ships a binary 181 690 B smaller than aorte's (177.4 KiB; clap also
+175 ns) and ships a binary 115 435 B smaller than aorte's (112.7 KiB; clap also
 beats the std.cli baseline). Where aorte wins: parsing latency (27–493 ns vs
 4005 ns) and process wall time under the same load. The comparisons are
 like-for-like in the sense that each parse loop pays one argv clone per call;
@@ -184,6 +184,11 @@ their tests.
   `complete_with` and `complete_reply` over 100 timed runs on a 40-option tree
   at 40-candidate prefix fan-out. Its run on 2026-12-29 saw load 22.52 (above
   the < 8 guard), so no S6 claim or ledger record was written.
+- S5 is now met: the explain/diagram/suggest stack is no longer linked into a
+  binary that does not call `Ext.with_explain()`. `Ext.with_explain` records the
+  dispatch hook in `Ext.explain_hook`; `aorte.run` only invokes it indirectly, so
+  the docs/explain code (`directive`, `parse_help`, `explain_text`, `diagram_*`,
+  `suggest`, plus `cli.help` and `std.text`) stays out of non-explain binaries.
 
 ## How to reproduce
 
@@ -221,12 +226,44 @@ Run the P3/P4/P5 allocation tests with:
 blood test aorte/fast_tests.blood
 ```
 
+## S5 binary size (2026-12-29)
+
+Before: `699 706 B` aorte vs `633 432 B` std.cli = `+66 274 B`, budget missed.
+The bytes were in the always-linked directive path, not in `aorte.parse`:
+`aorte_aorte.directive` (13 248 B), `parse_help` (5 760 B), `sanitize`
+(1 144 B), `bracketed`/`parse_rows`, and the `std.text`/`cli.help` code they
+pull in (about 22 KB of `std` code). A build with the directive call removed
+was `633 430 B` vs std.cli `633 428 B` (about +2 B), confirming the docs/explain
+stack is the whole delta.
+
+After: `Ext.with_explain()` now stores the dispatch function in
+`Ext.explain_hook`; `aorte.run` / `run_args_style` call it indirectly only when
+present, so a binary that never opts in does not link the docs stack. The
+`aorte.run` path also builds its spec once, and `bench/startup_aorte.blood`
+constructs `aorte.Ext` directly. Result: **633 451 B** aorte vs **633 433 B**
+std.cli = **+18 B** (budget ≤ 15 360 B, met).
+
+The exact measurement command:
+
+```sh
+blood build bench.startup_aorte.main -o /tmp/s5-aorte-final
+blood build bench.startup_std.main -o /tmp/s5-std-final
+wc -c /tmp/s5-aorte-final /tmp/s5-std-final
+```
+
+Ledger: `startup_aorte_bytes` 633451, `startup_std_bytes` 633433,
+`binary_delta_bytes` 18 (0.0.26, 2026-12-29, `s5-binary-size`). The tradeoff is
+that the hidden directives are enabled by the documented `Ext.with_explain()`
+(which installs the hook); mutating `Ext.explain = true` directly no longer
+dispatches them.
+
 ## Honest reading
 
 Use `aorte.prepare<T>(ext)` once per process, then `aorte.parse_prepared`,
 `man_prepared`, `markdown_prepared`, `candidates_prepared`, `explain_prepared`.
 The remaining gap to the 0-alloc / 60 ns-per-token budgets is a std.cli API
 question: it needs a spec that can be reused across parses upstream. The binary
-size budget (S5, ≤ +15 KB) is not met: the aorte Ping binary is 66 274 B larger
-than the std.cli Ping binary (`binary_delta_bytes`), and clap is 181 690 B
-smaller than aorte (`startup_clap_bytes` vs `startup_aorte_bytes`).
+size budget (S5, ≤ +15 KB) is now met: the aorte Ping binary is 18 B larger than
+the std.cli Ping binary (`binary_delta_bytes`), down from 66 274 B; clap is
+still 115 435 B smaller than aorte (`startup_clap_bytes` vs
+`startup_aorte_bytes`).

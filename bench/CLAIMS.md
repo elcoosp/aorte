@@ -34,7 +34,8 @@ carries that `command`, the host and the `load` in its ledger line. Older
 | S1 | field access by name (`count` + `flag`, 2 lookups) | — | **8 ns** | `fast_access_field_ns`, 0.0.26, 2026-12-29 | — |
 | S1 | field access by `table.field` handle (`count_at` + `flag_at`) | — | **1 ns** | `fast_access_handle_ns`, 0.0.26, 2026-12-29 | — |
 | S2 | 40-option lookup compares max (long, short, subcommand) | ≤ 7 | **6** long; short direct-map **1** probe; 3-level subcommand **4** (miss probes included) | `lookup_compares_max`, 0.0.26, 2026-12-29 | **met** |
-| S6 | completion p95 latency, 40-option tree at 40-candidate prefix fan-out | ≤ 15 ms | **not claimed** — harness built, host load 22.52 exceeded the < 8 guard so no ledger record was written | — | unmeasured on a quiet host |
+| S6 | completion p95 latency, `complete_with`, 40-option tree at 40-candidate prefix fan-out | ≤ 15 ms | **67 458 ns** p95 (39 708 ns p50) | `completion_with_p95_ns`, `completion_with_p50_ns`, 0.0.26, 2026-12-29, load 7.32 | **met** |
+| S6 | completion p95 latency, `complete_reply` (40 candidates) | ≤ 15 ms | **3 875 ns** p95 (3 792 ns p50) | `completion_reply_p95_ns`, `completion_reply_p50_ns`, 0.0.26, 2026-12-29, load 7.32 | **met** |
 | S3 | 200 positionals + caller-owned spill | ≤ 1 spill block | **1 block** (0.0.25 allocation test) | `spill_heap_allocs`, 0.0.25, 2026-12-28 | **met** |
 | S3 | 200-positional scan with spill | ≤ 12 000 ns (60 ns/token) | **496 ns** (~2.5 ns/token) | `spill_scan_200_ns`, 0.0.26, 2026-12-29 | **met** |
 | S4 | startup `--version` path, median wall ms | no regression > 5% vs std.cli | **3.856 ms** vs **5.733 ms** std.cli (−32.7%); clap **5.461 ms** | `startup_version_aorte_ms`, `startup_version_std_ms`, `startup_version_clap_ms`, 0.0.26, 2026-12-29 | **met** |
@@ -182,8 +183,11 @@ their tests.
   subcommand tree, and appends `lookup_compares_max` to the ledger.
 - S6 (p95 completion) has a harness, `bench/completion_p95.blood`, measuring
   `complete_with` and `complete_reply` over 100 timed runs on a 40-option tree
-  at 40-candidate prefix fan-out. Its run on 2026-12-29 saw load 22.52 (above
-  the < 8 guard), so no S6 claim or ledger record was written.
+  at 40-candidate prefix fan-out. Its first run on 2026-12-29 saw load 22.52
+  (above the < 8 guard), so no record was written; a quiet-window run at load
+  7.32 on the same day recorded `completion_with_p95_ns` 67 458,
+  `completion_with_p50_ns` 39 708, `completion_reply_p95_ns` 3 875 and
+  `completion_reply_p50_ns` 3 792 (commit 148cdb2) — the 15 ms budget is met.
 - S5 is now met: the explain/diagram/suggest stack is no longer linked into a
   binary that does not call `Ext.with_explain()`. `Ext.with_explain` records the
   dispatch hook in `Ext.explain_hook`; `aorte.run` only invokes it indirectly, so

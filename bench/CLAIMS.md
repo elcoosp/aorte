@@ -1,5 +1,12 @@
 # aorte — validated claims
 
+Reproduce a claim on a quiet host (the script refuses to measure above load 8):
+
+```sh
+bash bench/quiet-bench.sh --samples 5            # prints min per metric with the load it saw
+bash bench/quiet-bench.sh --samples 5 --append   # also appends the ledger records
+```
+
 Every row cites a record in `bench/ledger.jsonl` by metric, toolchain and date.
 The canonical records are on `mac-mini-2.home` (arm64), blood 0.0.25 (also
 measured on 0.0.23), release build (`blood build bench.main`), 50 000 iterations

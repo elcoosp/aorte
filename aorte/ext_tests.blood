@@ -27,3 +27,8 @@ test "provider_for returns none for an unregistered field" {
     let ext = Ext.new("app").provider("env", ext_test_provider)
     assert ext.provider_for("port").is_none()
 }
+
+test "with_explain installs the explain hook" {
+    assert Ext.new("app").explain_hook.is_none()
+    assert Ext.new("app").with_explain().explain_hook.is_some()
+}

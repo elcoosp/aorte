@@ -60,6 +60,7 @@ pub struct Ext {
     pub providers: Vec<Provider> = [],
     pub deprecated: Vec<Deprecated> = [],
     pub explain: bool = false,
+    pub explain_hook: Option<fn(cli.Spec, Ext, Vec<str>, mut str) -> bool> = .None,
     pub complete: bool = true,
     pub complete_name: str = "__complete",
     pub relations: Vec<Relation> = [],
@@ -185,6 +186,7 @@ pub fn Ext.alias(move e: Ext, move name: str, move alias: str) -> Ext {
 /// Enable the hidden `--aorte-explain` / `--aorte-diagram` directives.
 pub fn Ext.with_explain(move e: Ext) -> Ext {
     e.explain = true
+    e.explain_hook = .Some(explain_fill)
     e
 }
 

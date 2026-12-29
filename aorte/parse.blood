@@ -48,12 +48,7 @@ fn flag_value(args: Vec<str>, flag: str) -> Option<str> {
 
 /// The spec for \`T\` named by \`ext\`.
 fn spec_of<T: cli.Command>(ext: Ext) -> cli.Spec {
-    let s = cli.describe<T>(ext.name)
-    if ext.version.len() > 0 {
-        cli.with_version(s, ext.version)
-    } else {
-        s
-    }
+    cli.with_version(cli.describe<T>(ext.name), ext.version)
 }
 
 /// The spec for \`T\` named by \`ext\` (public alias for renderers).
@@ -83,23 +78,47 @@ pub fn parse_bytes<T: cli.Command>(ext: Ext, args: [std.bytes.Bytes]) -> T fails
 /// Handle the hidden directives (\`--aorte-explain\`, \`--aorte-diagram\`,
 /// \`--aorte-suggest\`) before parsing. Returns the usage to report, if any.
 pub fn directive<T: cli.Command>(ext: Ext, args: Vec<str>) -> Option<cli.Usage> {
-    if ext.explain && has_flag(args, EXPLAIN_FLAG) {
-        return .Some(trace_usage<T>(ext, args))
+    if !ext.explain {
+        return .None
     }
-    if ext.explain && has_flag(args, DIAGRAM_FLAG) {
-        return .Some(diagram_usage<T>(ext, args))
+    if !has_flag(args, EXPLAIN_FLAG) && !has_flag(args, DIAGRAM_FLAG)
+        && flag_value(args, SUGGEST_FLAG) is .None {
+        return .None
     }
-    if ext.explain {
-        if flag_value(args, SUGGEST_FLAG) is .Some(typo) {
-            return .Some(suggest_usage<T>(ext, typo))
-        }
+    let spec = spec_of<T>(ext.clone())
+    explain_directive(spec, ext, args)
+}
+
+/// Fill `out` with the directive message, reachable through `Ext.with_explain`
+/// so a binary that never opts in does not link the docs/explain stack.
+pub fn explain_fill(spec: cli.Spec, ext: Ext, args: Vec<str>, mut out: str) -> bool {
+    if explain_directive(spec, ext, args) is .Some(u) {
+        out = u.message.clone()
+        return true
+    }
+    false
+}
+
+/// The non-generic directive body, reachable through `Ext.with_explain` so a
+/// binary that never opts in does not link the docs/explain stack.
+pub fn explain_directive(spec: cli.Spec, ext: Ext, args: Vec<str>) -> Option<cli.Usage> {
+    if !ext.explain {
+        return .None
+    }
+    if has_flag(args, EXPLAIN_FLAG) {
+        return .Some(trace_usage(ext, spec, args))
+    }
+    if has_flag(args, DIAGRAM_FLAG) {
+        return .Some(diagram_usage(ext, spec, args))
+    }
+    if flag_value(args, SUGGEST_FLAG) is .Some(typo) {
+        return .Some(suggest_usage(ext, spec, typo))
     }
     .None
 }
 
 /// The explain text for \`args\`.
-fn trace_usage<T: cli.Command>(ext: Ext, args: Vec<str>) -> cli.Usage {
-    let spec = spec_of<T>(ext)
+fn trace_usage(ext: Ext, spec: cli.Spec, args: Vec<str>) -> cli.Usage {
     let doc = parse_help(cli.help(spec, cli.ROOT_CMD, cli.HelpLevel.All), ext.name.clone())
     let body = explain_text(ext, doc, args)
     cli.Usage {
@@ -111,8 +130,7 @@ fn trace_usage<T: cli.Command>(ext: Ext, args: Vec<str>) -> cli.Usage {
 }
 
 /// The diagram text for the command tree.
-fn diagram_usage<T: cli.Command>(ext: Ext, args: Vec<str>) -> cli.Usage {
-    let spec = spec_of<T>(ext)
+fn diagram_usage(ext: Ext, spec: cli.Spec, args: Vec<str>) -> cli.Usage {
     let doc = parse_help(cli.help(spec, cli.ROOT_CMD, cli.HelpLevel.All), ext.name.clone())
     let body = if has_flag(args, "--mermaid") { diagram_mermaid(doc) } else { diagram_text(doc) }
     cli.Usage {
@@ -124,8 +142,7 @@ fn diagram_usage<T: cli.Command>(ext: Ext, args: Vec<str>) -> cli.Usage {
 }
 
 /// The suggestion probe for one typo.
-fn suggest_usage<T: cli.Command>(ext: Ext, typo: str) -> cli.Usage {
-    let spec = spec_of<T>(ext)
+fn suggest_usage(ext: Ext, spec: cli.Spec, typo: str) -> cli.Usage {
     let doc = parse_help(cli.help(spec, cli.ROOT_CMD, cli.HelpLevel.All), ext.name.clone())
     let names = doc.names()
     let hits = suggest(typo, names)
@@ -141,7 +158,26 @@ fn suggest_usage<T: cli.Command>(ext: Ext, typo: str) -> cli.Usage {
 /// Parse argv, run \`body\`, and report the envelope. The aorte counterpart of
 /// \`cli.run\`.
 pub fn run<T: cli.Command>(ext: Ext, body: T -> u8) -> u8 needs { std.sys.Env, std.sys.Stdio } {
-    run_args_style<T>(ext, ErrorStyle.Plain, std.os.args(), body)
+    let args = std.os.args()
+    let spec = spec_of<T>(ext)
+    if ext.explain_hook is .Some(hook) {
+        let msg: str = ""
+        if hook(spec, ext, args, mut msg) {
+            let u = cli.Usage {
+                message: msg,
+                usage: "",
+                code: 0,
+                kind: cli.UsageKind.Help { level: cli.HelpLevel.Long },
+            }
+            return cli.report(move u)
+        }
+    }
+    try {
+        let t = cli.parse_spec<T>(spec, args)?
+        body(t)
+    } catch {
+        u => cli.report(u),
+    }
 }
 
 // Parse argv with Rich error rendering, run `body`, and report the envelope.
@@ -166,11 +202,22 @@ pub fn run_args_style<T: cli.Command>(
     args: Vec<str>,
     body: T -> u8,
 ) -> u8 needs { std.sys.Env, std.sys.Stdio } {
-    try {
-        if directive<T>(ext.clone(), args.clone()) is .Some(u) {
-            return cli.report(styled_usage<T>(ext.clone(), style, args.clone(), u))
+    let base_spec = cli.describe<T>(ext.name)
+    let spec = if ext.version.len() > 0 { cli.with_version(base_spec, ext.version) } else { base_spec }
+    if ext.explain_hook is .Some(hook) {
+        let msg: str = ""
+        if hook(spec, ext, args, mut msg) {
+            let u = cli.Usage {
+                message: msg,
+                usage: "",
+                code: 0,
+                kind: cli.UsageKind.Help { level: cli.HelpLevel.Long },
+            }
+            return cli.report(move u)
         }
-        let t = parse<T>(ext.clone(), args.clone())?
+    }
+    try {
+        let t = cli.parse_spec<T>(spec, args)?
         body(t)
     } catch {
         u => cli.report(styled_usage<T>(ext, style, args, u)),

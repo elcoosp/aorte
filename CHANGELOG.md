@@ -1,5 +1,36 @@
 # Changelog
 
+## v0.1.2 — 2026-12-29
+
+Blood 0.0.26, caps fixed for consumers, and the audit wave (S1-S8, D1-D8, P1-P7).
+
+### Upgrade notes
+- Blood 0.0.26: `package.lock` moved, `verify` is a real dependency of `aorte`.
+- Caps ceiling is `[.Env, .Stdio, .Fs]` only: `.Tty` was never used, and the
+  multicall entry point reads argv0 through `std.os.argv0_bytes()` (`.Env`).
+- `Ext.explain = true` no longer dispatches the directives on its own — call
+  `Ext.with_explain()`, which installs the dispatch hook. A binary that never
+  opts in no longer links the explain stack (`+18 B` over `std.cli` instead of
+  `+66 274 B`).
+
+### Fixes
+- `scan` refuses a non-ASCII short cluster instead of trapping on the byte slice;
+  `--no-<flag>=v` is refused like `std.cli`.
+- Fast path enforces required fields, operands, subcommands, arity > 1 and
+  relations; `parse_fast` auto-validates.
+- Renderers: roff escapes a leading `'` and every interpolated field; shell
+  script names; markdown backticks and fences; golden JSON through
+  `std.json.encode`.
+- Config: secrets are redacted through `std.Redacted`, files load through
+  `pkg/config` with the real path in `File` provenance, field-named env
+  fallback is opt-in (`Bind.env_fallback`).
+- `provenance_note` matches the option's bind; `--aorte-suggest` stops at `--`
+  and is gated on `explain`; `rich_render` carets are unicode-aware; `sanitize`
+  drops bidi and zero-width code points; multicall strips consumed tokens.
+- Perf: binary-search long flags, direct short map, hit bitmask (27 ns pure
+  scan, 42 ns with the argv clone); field handles, positional spill, per-accessor
+  allocation budgets.
+
 ## v0.1.0 — 2026-12-27
 
 First release. The CLI experience layer for Blood, a strict superset of `std.cli`.

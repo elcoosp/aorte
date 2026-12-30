@@ -1,4 +1,4 @@
 Workspace {
     toolchain: "0.0.28"
-    members: ["aorte", "examples/greet", "examples/multicall", "examples/config-layered", "examples/todo", "examples/orm", "bench", "tools/aorte-transcript"]
+    members: ["aorte", "examples/greet", "examples/multicall", "examples/config-layered", "examples/todo", "examples/orm", "bench", "tools/aorte-transcript", "fuzz"]
 }

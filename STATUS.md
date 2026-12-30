@@ -177,3 +177,11 @@ lint: clean (0 warnings)
 - Gate after the upgrade: `blood check` ok, `blood lint` 0 warnings, **232/232 tests**, fuzz gate and
   ratchet still green on the existing ledger.
 - README badge and pins 0.0.25 -> 0.0.26; halyard job back on, installing the prebuilt binary.
+
+## Blood 0.0.28 upgrade
+
+- `blood pkg update` (config/toml/verify moved), pin 0.0.26 -> 0.0.28, rewrite applied, README bumped.
+- coag v0.1.1 did not compile on 0.0.28 (`coag.report.fit_end` ownership); pinned **v0.2.5** and the
+  `fuzz/` member is back in the workspace with `coag.cov` granted `.Fs`.
+- Gate on 0.0.28: `blood check` ok, `blood lint` 0 warnings, **250/250 tests** including the 11 fuzz
+  targets and their ledger ratchet.

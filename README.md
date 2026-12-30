@@ -9,7 +9,7 @@ Derive-first commands stay exactly as `std.cli` wrote them. aorte adds the layer
 <a href="https://github.com/elcoosp/aorte/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/elcoosp/aorte/ci.yml?style=flat-square&label=ci" alt="CI status"/></a>
 <a href="https://github.com/elcoosp/aorte/releases/latest"><img src="https://img.shields.io/github/v/release/elcoosp/aorte?style=flat-square" alt="Latest release"/></a>
 <a href="LICENSE-MIT"><img src="https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue?style=flat-square" alt="License: MIT OR Apache-2.0"/></a>
-<a href="workspace.blood"><img src="https://img.shields.io/badge/blood-0.0.26-B3122E?style=flat-square" alt="Blood toolchain 0.0.26"/></a>
+<a href="workspace.blood"><img src="https://img.shields.io/badge/blood-0.0.28-B3122E?style=flat-square" alt="Blood toolchain 0.0.28"/></a>
 <a href="STATUS.md"><img src="https://img.shields.io/badge/tests-159%20passing-brightgreen?style=flat-square" alt="Tests passing"/></a>
 <a href="aorte/scanner.blood"><img src="https://img.shields.io/badge/proof-Proof.Proved-B3122E?style=flat-square" alt="Scanner proof"/></a>
 <img src="https://img.shields.io/badge/unsafe-0-brightgreen?style=flat-square" alt="Zero unsafe"/>
@@ -21,7 +21,7 @@ Derive-first commands stay exactly as `std.cli` wrote them. aorte adds the layer
 ## Quickstart
 
 ```sh
-export PATH="$HOME/.blood/bin:$PATH"     # blood 0.0.26, Clang 16+
+export PATH="$HOME/.blood/bin:$PATH"     # blood 0.0.28, Clang 16+
 git clone https://github.com/elcoosp/aorte && cd aorte
 blood check && blood test                  # 118 tests
 blood build bench.main -o /tmp/aorte_bench && /tmp/aorte_bench
@@ -225,9 +225,9 @@ examples, config binds, aliases, relations, negations, delimiters.
 
 ## Status
 
-- **Maturity:** v0.1.0, pre-alpha, pinned to Blood 0.0.26. `std.cli` is the
+- **Maturity:** v0.1.0, pre-alpha, pinned to Blood 0.0.28. `std.cli` is the
   semantic reference; the differential lane is the referee.
-- **Platforms:** macOS 15+ arm64 and Linux (whatever Blood 0.0.26 builds on).
+- **Platforms:** macOS 15+ arm64 and Linux (whatever Blood 0.0.28 builds on).
 - **Known limits:** the zero-alloc fast path covers flat commands and
   subcommands — no env fallback, `arity > 1`, or grouped options; `aorte.parse`
   is bounded by `std.cli`. No argfiles, by design.

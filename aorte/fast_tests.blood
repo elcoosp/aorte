@@ -887,3 +887,37 @@ test "fast-table build allocation budget holds" {
     let spec = cli.describe<FastServe>("serve")
     assert fast_table_build_budget(spec, move Ext.new("serve")) == 2
 }
+
+@budget(max_heap_allocs: 1)
+fn owning_rest_budget(t: FastTable, argv: Vec<str>) -> u64 {
+    let s = Scratch.new()
+    let _ = scan_either(t, argv, mut s)
+    s.rest(argv).len()
+}
+
+@budget(max_heap_allocs: 2)
+fn owning_words_budget(t: FastTable, argv: Vec<str>) -> u64 {
+    let s = Scratch.new()
+    let _ = scan_either(t, argv, mut s)
+    s.words_at(t, argv, t.field("port")).len()
+}
+
+@budget(max_heap_allocs: 1)
+fn owning_extras_budget(t: FastTable, argv: Vec<str>) -> u64 {
+    let s = Scratch.new()
+    let _ = scan_either(t, argv, mut s)
+    s.extras_at(argv, t.field("pair")).len()
+}
+
+test "owning accessors keep their measured allocation" {
+    let t = fast_serve()
+    let argv: Vec<str> = ["--port", "9000", "x", "y"]
+    assert owning_rest_budget(t, argv) == 2
+    let delim = Ext.new("serve").delimiter("port", ",")
+    let td = fast_table(cli.describe<FastServe>("serve"), delim)
+    let delim_argv: Vec<str> = ["--port=80,443"]
+    assert owning_words_budget(td, delim_argv) == 2
+    let pt = fast_pair()
+    let pair_argv: Vec<str> = ["--pair", "a", "b"]
+    assert owning_extras_budget(pt, pair_argv) == 1
+}

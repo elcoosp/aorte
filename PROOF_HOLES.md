@@ -27,7 +27,9 @@ T0 invariants INV-02 and INV-03. The pinned non-zero budgets are the escapes:
 
 The zero budgets in `aorte/fast_tests.blood` back INV-02/INV-03/INV-22 and are
 not escapes. The owning `rest`/`words_at`/`extras_at` wrappers still allocate
-their returned `Vec` by contract; the zero-alloc paths are the caller-owned
+their returned `Vec` by contract (pinned at 1, 2 and 1 by the
+`owning_*_budget` functions in `aorte/fast_tests.blood`, so a regression there
+is caught); the zero-alloc paths are the caller-owned
 `fill_rest`/`fill_words`/`fill_extras` destinations, and the borrowed
 `text_view_at`/`text_view` accessor for values longer than the 23-byte SSO
 inline size.

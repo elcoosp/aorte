@@ -386,23 +386,25 @@ fn push_option_row(mut table: FastTable, text: str, a: u64, b: u64, usage_a: u64
 
 /// Three-way bytewise name order: -1 for `a < b`, 0 for equal, 1 for `a > b`.
 fn name_order(a: str, b: str) -> i8 {
-    let n = if a.len() < b.len() { a.len() } else { b.len() }
+    let aa: [u8] = a
+    let bb: [u8] = b
+    let n = if aa.len() < bb.len() { aa.len() } else { bb.len() }
     let i: u64 = 0
     while i < n {
-        let ab = a.byte(i)
-        let bb = b.byte(i)
-        if ab < bb {
+        let x = aa[i]
+        let y = bb[i]
+        if x < y {
             return -1i8
         }
-        if ab > bb {
+        if x > y {
             return 1i8
         }
         i += 1
     }
-    if a.len() < b.len() {
+    if aa.len() < bb.len() {
         return -1i8
     }
-    if a.len() > b.len() {
+    if aa.len() > bb.len() {
         return 1i8
     }
     0i8
@@ -674,10 +676,13 @@ fn mark_hit(mut s: Scratch, table: FastTable, idx: i64) {
     }
 }
 
-/// Clear the current node's hit mask.
-fn clear_hits(mut s: Scratch) {
+/// Clear the hit-mask words the current node can use.
+fn clear_hits(mut s: Scratch, table: FastTable) {
+    let n = table.nodes[s.node.to_u64()]
+    let span = n.flag_end.to_u64() - n.flag_start.to_u64()
+    let words = (span + 63) / 64
     let i: u64 = 0
-    while i < HIT_WORDS {
+    while i < words {
         s.hit_bits[i] = 0u64
         i += 1
     }
@@ -760,7 +765,7 @@ fn eq_at(tok: str) -> u64 {
 /// clusters, subcommand descent and the positional rest. No allocation.
 pub fn scan(table: FastTable, argv: Vec<str>, mut s: Scratch) -> u32 fails { ScanError } {
     s.node = 0u32
-    clear_hits(mut s)
+    clear_hits(mut s, table)
     s.hit_len = 0u32
     s.rest_len = 0u32
     s.extra_len = 0u32
@@ -775,7 +780,7 @@ pub fn scan(table: FastTable, argv: Vec<str>, mut s: Scratch) -> u32 fails { Sca
             s.after_dd = true
         } else if tok.len() > 2 && tok.starts_with("--") {
             let eq = eq_at(tok)
-            let name = tok[0..eq].clone()
+            let name = tok[0..eq]
             let idx = flag_index_long(table, s.node, name)
             if idx < 0 {
                 let hyphen_ok = table.nodes[s.node.to_u64()].allow_hyphen_values
@@ -784,28 +789,28 @@ pub fn scan(table: FastTable, argv: Vec<str>, mut s: Scratch) -> u32 fails { Sca
                     let bidx = flag_index_long(table, s.node, base)
                     if bidx >= 0 && table.flags[bidx.to_u64()].negate {
                         if eq < tok.len() {
-                            fail ScanError.UnknownFlag { token: name.clone() }
+                            fail ScanError.UnknownFlag { token: tok[0..eq].clone() }
                         }
                         push_hit(mut s, table, bidx, FALSE_ARG, 0u32)?
                     } else if hyphen_ok {
                         push_rest(mut s, i.to_u32())?
                     } else {
-                        fail ScanError.UnknownFlag { token: name.clone() }
+                        fail ScanError.UnknownFlag { token: tok[0..eq].clone() }
                     }
                 } else if hyphen_ok {
                     push_rest(mut s, i.to_u32())?
                 } else {
-                    fail ScanError.UnknownFlag { token: name.clone() }
+                    fail ScanError.UnknownFlag { token: tok[0..eq].clone() }
                 }
             } else if table.flags[idx.to_u64()].takes_value {
                 let arity = table.flags[idx.to_u64()].arity.to_u64()
                 if hit_of(s, table, idx) && !table.flags[idx.to_u64()].last_wins {
-                    fail ScanError.Duplicate { flag: name.clone() }
+                    fail ScanError.Duplicate { flag: tok[0..eq].clone() }
                 }
                 if eq < tok.len() {
                     let need = arity - 1
                     if i + need >= argv.len() {
-                        fail ScanError.MissingValue { flag: name.clone() }
+                        fail ScanError.MissingValue { flag: tok[0..eq].clone() }
                     }
                     let hit = push_hit(mut s, table, idx, i.to_u32(), (eq + 1).to_u32())?
                     let k: u64 = 0
@@ -816,7 +821,7 @@ pub fn scan(table: FastTable, argv: Vec<str>, mut s: Scratch) -> u32 fails { Sca
                     i += need
                 } else {
                     if i + arity >= argv.len() {
-                        fail ScanError.MissingValue { flag: name.clone() }
+                        fail ScanError.MissingValue { flag: tok[0..eq].clone() }
                     }
                     let hit = push_hit(mut s, table, idx, (i + 1).to_u32(), 0u32)?
                     let k: u64 = 0
@@ -835,7 +840,8 @@ pub fn scan(table: FastTable, argv: Vec<str>, mut s: Scratch) -> u32 fails { Sca
             let mut_i: u64 = 1
             let rest_it = false
             while mut_i < tok.len() {
-                if tok.byte(mut_i) >= 128 {
+                let byte = tok.byte(mut_i)
+                if byte >= 128 {
                     if table.nodes[s.node.to_u64()].allow_hyphen_values {
                         rest_it = true
                         mut_i = tok.len()
@@ -843,8 +849,7 @@ pub fn scan(table: FastTable, argv: Vec<str>, mut s: Scratch) -> u32 fails { Sca
                         fail ScanError.UnknownFlag { token: tok.clone() }
                     }
                 } else {
-                    let c = tok[mut_i..mut_i + 1].clone()
-                    let idx = flag_index_short(table, s.node, tok.byte(mut_i))
+                    let idx = flag_index_short(table, s.node, byte)
                     if idx < 0 {
                         if table.nodes[s.node.to_u64()].allow_hyphen_values && mut_i == 1 {
                             rest_it = true
@@ -855,7 +860,7 @@ pub fn scan(table: FastTable, argv: Vec<str>, mut s: Scratch) -> u32 fails { Sca
                     } else if table.flags[idx.to_u64()].takes_value {
                         let arity = table.flags[idx.to_u64()].arity.to_u64()
                         if hit_of(s, table, idx) && !table.flags[idx.to_u64()].last_wins {
-                            fail ScanError.Duplicate { flag: "-${c}" }
+                            fail ScanError.Duplicate { flag: "-${tok[mut_i..mut_i + 1].clone()}" }
                         }
                         if mut_i + 1 < tok.len() {
                             let need = arity - 1
@@ -895,7 +900,7 @@ pub fn scan(table: FastTable, argv: Vec<str>, mut s: Scratch) -> u32 fails { Sca
             let sub = sub_index(table, s.node, tok)
             if sub >= 0 {
                 s.node = sub.to_u32()
-                clear_hits(mut s)
+                clear_hits(mut s, table)
             } else {
                 push_rest(mut s, i.to_u32())?
             }

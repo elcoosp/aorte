@@ -196,3 +196,19 @@ lint: clean (0 warnings)
   `build_long_slots`/`build_fields` (direct ordered insert); build ratchets
   39 -> 37 pinned by INV-23. Remaining 33 allocations are inside `std.cli.help`
   (std-owned spelling source), recorded in `PROOF_HOLES.md`.
+
+## Parse-latency pass (ABBA)
+
+- Profiled `aorte.parse` / `parse_prepared`: both are `cli.describe` + `cli.parse_spec`
+  (`parse_prepared` adds the unavoidable `Spec.clone`); `cli.Matches`/`cli.Hit` are
+  sealed and `cli.Spec` is `move`-only, so the per-call time is std.cli's and cannot
+  be shortened from aorte without a fork. A baseline-vs-baseline ABBA record measured
+  the noise floor (0.8734, spread 0.4837..6.4590, load 126..196).
+- Attacked the aorte-owned scanner instead (`aorte/fast.blood`): long spellings are
+  looked up through a `view str` slice (the owned `str` is built only on the error
+  paths), short tokens read their byte once and build the `-c` text only on a
+  duplicate, `name_order` compares through one `[u8]` view per operand, and
+  `clear_hits` zeroes only the words the node's flag span can set.
+- Scan probe (200k iters, 5 internal rounds, min, 15 alternating process runs per
+  side): 21 -> 19 ns per 3-token scan. ABBA record for `fast_scan_ns` appended
+  (0.3617, spread 0.0903..2.9235, load 185); the spread is wider than the delta.

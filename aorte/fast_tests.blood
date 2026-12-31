@@ -921,3 +921,17 @@ test "owning accessors keep their measured allocation" {
     let pair_argv: Vec<str> = ["--pair", "a", "b"]
     assert owning_extras_budget(pt, pair_argv) == 1
 }
+
+@budget(max_heap_allocs: 2)
+fn owning_text_long_budget(t: FastTable, argv: Vec<str>) -> u64 {
+    let s = Scratch.new()
+    let _ = scan_either(t, argv, mut s)
+    let text = s.text_at(argv, t.field("port")) ?? ""
+    text.len()
+}
+
+test "owning text_at keeps its measured allocation for a long value" {
+    let t = fast_serve()
+    let long_argv: Vec<str> = ["--port", "1234567890123456789012345678901234567890"]
+    assert owning_text_long_budget(t, long_argv) == 40
+}

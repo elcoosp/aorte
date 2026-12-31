@@ -266,3 +266,16 @@ lint: clean (0 warnings)
   exists on either path; `parse_prepared`'s `cli.Spec.clone` costs the same 2
   allocations as `cli.describe`. PROOF_HOLES and bench/CLAIMS.md record the
   measured breakdown.
+
+## Tier ratchet wave 4 (T4 -> T2 bounded argv grids)
+
+- Lowered INV-06 (aorte.parse vs std.cli reference: accept/reject, error kind
+  and decoded field values) and INV-07 (fast scanner vs std.cli: accept/reject,
+  error kind and decoded field values) over all 585 argvs of length <= 3 from
+  the 8-token alphabet {-n, --name=ana, --tag=a,b, --no-tls, add, --, x,
+  --nope} for the GridCli spec.
+- The grid exposed and fixed four fast-scanner divergences: unknown subcommand
+  at a position before subcommand descent, `--` operand error kind, missing
+  value vs duplicate precedence, and repeated hits on a repeatable field
+  (with_repeat policy on FlagSpec). Existing corpus and fuzz mechanisms stay.
+- Tier counts: T0=8, T1=0, T2=15, T3=0, T4=0. No T4 residue remains.

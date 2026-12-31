@@ -56,23 +56,23 @@ justification = ""
 
 [[inv]]
 id = "INV-06"
-statement = "aorte.parse agrees with the std.cli reference on accept/reject outcome and error kind across the pinned argv-golden-v1 conformance corpus."
-tier = "T4"
-target = "T4"
+statement = "aorte.parse agrees with the std.cli reference on accept/reject outcome, error kind and decoded field values; proved exhaustively over all 585 argvs of length <= 3 from the 8-token alphabet {-n, --name=ana, --tag=a,b, --no-tls, add, --, x, --nope} for the GridCli spec (subcommand add/rm, short and long flags, attached values, a delimiter-split Vec, a negated flag, --, positional operands and unknown tokens), alongside the pinned argv-golden-v1 conformance corpus."
+tier = "T2"
+target = "T2"
 status = "enforced"
-mechanism = "aorte/differential_tests.blood::gate G1: parity corpus has at least 30 vectors and no divergence | aorte/differential_tests.blood::the shipped corpus file runs through the lane"
+mechanism = "aorte/differential_tests.blood::gate G1: parity corpus has at least 30 vectors and no divergence | aorte/differential_tests.blood::the shipped corpus file runs through the lane | aorte/differential_tests.blood::INV-06 grid: aorte.parse matches std.cli over every bounded argv"
 gate = "G1"
-justification = "std.cli is an external oracle (two evaluators, not one shared evaluator) and the (spec, argv) space is unbounded, so parity is checked over a pinned conformance corpus; only a single shared evaluator or a language-equivalence proof would raise it to T2/T3."
+justification = ""
 
 [[inv]]
 id = "INV-07"
-statement = "The fast scanner and std.cli agree on accept vs reject over the generated fuzz corpus and the per-case accept/reject matrix."
-tier = "T4"
-target = "T4"
+statement = "The fast scanner agrees with the std.cli reference on accept vs reject, error kind and decoded field values; proved exhaustively over all 585 argvs of length <= 3 from the 8-token alphabet {-n, --name=ana, --tag=a,b, --no-tls, add, --, x, --nope} for the GridCli spec (subcommand add/rm, short and long flags, attached values, a delimiter-split Vec, a negated flag, --, positional operands and unknown tokens), alongside the generated fuzz corpus and the per-case accept/reject matrix."
+tier = "T2"
+target = "T2"
 status = "enforced"
-mechanism = "aorte/fast_tests.blood::the fast path agrees with std across the generated fuzz corpus | aorte/fast_tests.blood::the fast scan agrees with std on accept vs reject"
+mechanism = "aorte/fast_tests.blood::the fast path agrees with std across the generated fuzz corpus | aorte/fast_tests.blood::the fast scan agrees with std on accept vs reject | aorte/fast_tests.blood::INV-07 grid: the fast scanner matches std.cli over every bounded argv"
 gate = "G1"
-justification = "Generated fuzz input samples an unbounded argv space; full equivalence of the fast scanner and std.cli would require a formal language-equivalence obligation (T2/T3), which the library does not yet carry."
+justification = ""
 
 [[inv]]
 id = "INV-08"

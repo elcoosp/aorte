@@ -157,3 +157,105 @@ test "gate G1: every divergent shape is represented in the corpus" {
         i += 1
     }
 }
+
+@derive(cli.Command)
+pub enum GridCli {
+    Add {
+        @cli.Command(short: "n", long: "name", help: "Name")
+        name: str = "",
+        @cli.Command(long: "tag", delimiter: ",", help: "Tags")
+        tags: Vec<str> = [],
+        @cli.Command(long: "tls", negate: "--no-tls", help: "Enable TLS")
+        tls: bool = false,
+        @cli.Command(positional: true, help: "Operands")
+        operands: Vec<str> = [],
+    },
+    Rm {
+        @cli.Command(short: "f", long: "force", help: "Force")
+        force: bool = false,
+    },
+}
+
+pub fn grid_ext() -> Ext {
+    Ext.new("grid").delimiter("tags", ",").negate("tls")
+}
+
+pub fn grid_spec() -> cli.Spec {
+    cli.describe<GridCli>("grid")
+}
+
+pub fn grid_tokens() -> Vec<str> {
+    ["-n", "--name=ana", "--tag=a,b", "--no-tls", "add", "--", "x", "--nope"]
+}
+
+pub fn grid_vectors(tokens: Vec<str>) -> Vec<Vec<str>> {
+    let out: Vec<Vec<str>> = []
+    let empty: Vec<str> = []
+    out.push(empty)
+    let i: u64 = 0
+    while i < tokens.len() {
+        let one: Vec<str> = [tokens[i].clone()]
+        out.push(one)
+        let j: u64 = 0
+        while j < tokens.len() {
+            let two: Vec<str> = [tokens[i].clone(), tokens[j].clone()]
+            out.push(two)
+            let k: u64 = 0
+            while k < tokens.len() {
+                let three: Vec<str> = [tokens[i].clone(), tokens[j].clone(), tokens[k].clone()]
+                out.push(three)
+                k += 1
+            }
+            j += 1
+        }
+        i += 1
+    }
+    out
+}
+
+pub fn grid_fields(v: GridCli) -> str {
+    match v {
+        GridCli.Add { name, tags, tls, operands } => {
+            let t = if tls { "1" } else { "0" }
+            "add|${name}|${std.text.join(tags, ",")}|${t}|${std.text.join(operands, ",")}"
+        },
+        GridCli.Rm { force } => {
+            let f = if force { "1" } else { "0" }
+            "rm|${f}"
+        },
+    }
+}
+
+pub fn grid_std_value(argv: Vec<str>) -> str {
+    try {
+        let v = cli.parse_spec<GridCli>(grid_spec(), argv)?
+        "ok|${grid_fields(v)}"
+    } catch {
+        u => "err|${usage_outcome(u)}",
+    }
+}
+
+fn grid_parse_value(argv: Vec<str>) -> str {
+    try {
+        let v = parse<GridCli>(grid_ext(), argv)?
+        "ok|${grid_fields(v)}"
+    } catch {
+        u => "err|${usage_outcome(u)}",
+    }
+}
+
+test "INV-06 grid: aorte.parse matches std.cli over every bounded argv" {
+    let vectors = grid_vectors(grid_tokens())
+    assert vectors.len() == 585
+    let i: u64 = 0
+    while i < vectors.len() {
+        let argv = vectors[i].clone()
+        let got = grid_parse_value(argv)
+        let want = grid_std_value(argv)
+        if got != want {
+            assert "GRID MISMATCH [${std.text.join(argv, " ")}] parse=${got} std=${want}" == ""
+        }
+        i += 1
+    }
+}
+

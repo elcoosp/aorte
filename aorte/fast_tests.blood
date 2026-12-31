@@ -938,13 +938,67 @@ test "owning text_at keeps its measured allocation for a long value" {
 
 test "duplicate long spellings keep their insertion order" {
     let flags: Vec<FlagSpec> = [
-        FlagSpec { field: "a", long: "--dup", short: "", takes_value: false, negate: false, delim: "", required: false, arity: 1u8, last_wins: false },
-        FlagSpec { field: "b", long: "--dup", short: "", takes_value: false, negate: false, delim: "", required: false, arity: 1u8, last_wins: false },
-        FlagSpec { field: "c", long: "--aaa", short: "", takes_value: false, negate: false, delim: "", required: false, arity: 1u8, last_wins: false },
+        FlagSpec { field: "a", long: "--dup", short: "", takes_value: false, negate: false, delim: "", required: false, arity: 1u8, last_wins: false, repeat: false },
+        FlagSpec { field: "b", long: "--dup", short: "", takes_value: false, negate: false, delim: "", required: false, arity: 1u8, last_wins: false, repeat: false },
+        FlagSpec { field: "c", long: "--aaa", short: "", takes_value: false, negate: false, delim: "", required: false, arity: 1u8, last_wins: false, repeat: false },
     ]
     let slots = build_long_slots(flags, 0u32, 3u32)
     assert slots.len() == 3
     assert slots[0].name == "--aaa"
     assert slots[1].index == 0u32
     assert slots[2].index == 1u32
+}
+
+fn grid_table() -> FastTable {
+    let base = fast_table(cli.describe<GridCli>("grid"), grid_ext())
+    with_repeat(base, "tags")
+}
+
+fn grid_fast_value(t: FastTable, argv: Vec<str>) -> str {
+    try {
+        let s = Scratch.new()
+        let _ = scan(t, argv, mut s)?
+        let sub = s.sub(t)
+        if sub == "add" {
+            let name = s.text(t, argv, "name") ?? ""
+            let tags = s.words(t, argv, "tags")
+            let tls = if s.flag(t, "tls") { "1" } else { "0" }
+            let ops = s.rest(argv)
+            "ok|add|${name}|${std.text.join(tags, ",")}|${tls}|${std.text.join(ops, ",")}"
+        } else {
+            if sub == "rm" {
+                let force = if s.flag(t, "force") { "1" } else { "0" }
+                "ok|rm|${force}"
+            } else {
+                "ok|root|${sub}"
+            }
+        }
+    } catch {
+        ScanError.UnknownFlag { .. } => "err|UnknownFlag",
+        ScanError.MissingValue { .. } => "err|MissingValue",
+        ScanError.Duplicate { .. } => "err|Duplicate",
+        ScanError.Overflow { .. } => "err|Overflow",
+        ScanError.UnexpectedArgument { .. } => "err|UnexpectedArgument",
+        ScanError.UnknownSubcommand { .. } => "err|UnknownSubcommand",
+        ScanError.MissingRequired { .. } => "err|MissingRequired",
+        ScanError.MissingSubcommand { .. } => "err|MissingSubcommand",
+        ScanError.MissingDependency { .. } => "err|MissingDependency",
+        ScanError.Conflict { .. } => "err|Conflict",
+    }
+}
+
+test "INV-07 grid: the fast scanner matches std.cli over every bounded argv" {
+    let t = grid_table()
+    let vectors = grid_vectors(grid_tokens())
+    assert vectors.len() == 585
+    let i: u64 = 0
+    while i < vectors.len() {
+        let argv = vectors[i].clone()
+        let got = grid_fast_value(t, argv)
+        let want = grid_std_value(argv)
+        if got != want {
+            assert "GRID MISMATCH [${std.text.join(argv, " ")}] fast=${got} std=${want}" == ""
+        }
+        i += 1
+    }
 }

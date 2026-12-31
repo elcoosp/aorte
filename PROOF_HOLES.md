@@ -70,16 +70,7 @@ its justification, and the lint gate must stay at zero warnings.
 
 ## T4 residue (sampling and external oracles)
 
-Every T4 entry in `inv.toml` carries a justification; the shared gap is that
-the checked input space is sampled or fixture-based rather than modeled:
-
-- INV-06/INV-07 (std.cli parity, fast-path parity): the reference is an
-  external implementation (`std.cli`) and the corpus is pinned/generated
-  sampling. Close by using one shared evaluator, formal language equivalence,
-  or pinning every counterexample as a regression in the corpus.
-- The remaining T4 entries are INV-06 and INV-07 only (std.cli parity and
-  fast-path parity); the open argv space makes them genuine external-oracle
-  residue.
+No T4 entries remain: every invariant now has a T0-T2 mechanism.
 
 Closed by bounded character-class exhaustive proofs (T4 -> T2): INV-10,
 INV-11, INV-12, INV-13 and INV-18 now enumerate every string of length <= 4
@@ -108,6 +99,19 @@ covering 63; INV-17 enumerates all 37449 transcripts of length <= 5 over the
 line resetting the status to 0) against an independent token-table oracle,
 the exact rewrite text for both trailing-newline forms under two
 actual-output regimes, the reparse of the rewrite, and rewrite idempotence.
+
+Closed by bounded-domain exhaustive proofs (T4 -> T2, wave 4): INV-06 and
+INV-07 enumerate all 585 argvs of length <= 3 over the 8-token alphabet
+{-n, --name=ana, --tag=a,b, --no-tls, add, --, x, --nope} for the GridCli spec
+(subcommand add/rm, short and long flags, attached values, a delimiter-split
+Vec, a negated flag, --, positional operands, unknown token), comparing
+accept/reject, the error kind and the decoded field values against the std.cli
+reference. The grid exposed four fast-scanner divergences, all fixed in
+aorte/fast.blood: the subcommand token must be rejected immediately when it is
+not a known child, after `--` an operand on a subcommand-only root is
+UnexpectedArgument (not UnknownSubcommand), a missing option value outranks a
+duplicate hit, and repeated occurrences of a repeatable field are collected
+through the new with_repeat policy instead of refused as Duplicate.
 
 ## Gate environment note
 

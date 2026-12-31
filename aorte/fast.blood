@@ -54,6 +54,7 @@ pub struct FlagSpec {
     pub required: bool,
     pub arity: u8,
     pub last_wins: bool,
+    pub repeat: bool,
 }
 
 /// One command node: a flag range into the table, its child nodes and aliases.
@@ -380,6 +381,7 @@ fn push_option_row(mut table: FastTable, text: str, a: u64, b: u64, usage_a: u64
             required: usage_has(text, usage_a, usage_b, long) || usage_has(text, usage_a, usage_b, short),
             arity: value_arity_range(text, val_a, val_b),
             last_wins: false,
+            repeat: false,
         })
     }
 }
@@ -805,13 +807,13 @@ pub fn scan(table: FastTable, argv: Vec<str>, mut s: Scratch) -> u32 fails { Sca
                 }
             } else if table.flags[idx.to_u64()].takes_value {
                 let arity = table.flags[idx.to_u64()].arity.to_u64()
-                if hit_of(s, table, idx) && !table.flags[idx.to_u64()].last_wins {
-                    fail ScanError.Duplicate { flag: tok[0..eq].clone() }
-                }
                 if eq < tok.len() {
                     let need = arity - 1
                     if i + need >= argv.len() {
                         fail ScanError.MissingValue { flag: tok[0..eq].clone() }
+                    }
+                    if hit_of(s, table, idx) && !table.flags[idx.to_u64()].last_wins && !table.flags[idx.to_u64()].repeat {
+                        fail ScanError.Duplicate { flag: tok[0..eq].clone() }
                     }
                     let hit = push_hit(mut s, table, idx, i.to_u32(), (eq + 1).to_u32())?
                     let k: u64 = 0
@@ -823,6 +825,9 @@ pub fn scan(table: FastTable, argv: Vec<str>, mut s: Scratch) -> u32 fails { Sca
                 } else {
                     if i + arity >= argv.len() {
                         fail ScanError.MissingValue { flag: tok[0..eq].clone() }
+                    }
+                    if hit_of(s, table, idx) && !table.flags[idx.to_u64()].last_wins && !table.flags[idx.to_u64()].repeat {
+                        fail ScanError.Duplicate { flag: tok[0..eq].clone() }
                     }
                     let hit = push_hit(mut s, table, idx, (i + 1).to_u32(), 0u32)?
                     let k: u64 = 0
@@ -860,13 +865,13 @@ pub fn scan(table: FastTable, argv: Vec<str>, mut s: Scratch) -> u32 fails { Sca
                         }
                     } else if table.flags[idx.to_u64()].takes_value {
                         let arity = table.flags[idx.to_u64()].arity.to_u64()
-                        if hit_of(s, table, idx) && !table.flags[idx.to_u64()].last_wins {
-                            fail ScanError.Duplicate { flag: "-${tok[mut_i..mut_i + 1].clone()}" }
-                        }
                         if mut_i + 1 < tok.len() {
                             let need = arity - 1
                             if i + need >= argv.len() {
                                 fail ScanError.MissingValue { flag: tok.clone() }
+                            }
+                            if hit_of(s, table, idx) && !table.flags[idx.to_u64()].last_wins && !table.flags[idx.to_u64()].repeat {
+                                fail ScanError.Duplicate { flag: "-${tok[mut_i..mut_i + 1].clone()}" }
                             }
                             let hit = push_hit(mut s, table, idx, i.to_u32(), (mut_i + 1).to_u32())?
                             let k: u64 = 0
@@ -878,6 +883,9 @@ pub fn scan(table: FastTable, argv: Vec<str>, mut s: Scratch) -> u32 fails { Sca
                         } else {
                             if i + arity >= argv.len() {
                                 fail ScanError.MissingValue { flag: tok.clone() }
+                            }
+                            if hit_of(s, table, idx) && !table.flags[idx.to_u64()].last_wins && !table.flags[idx.to_u64()].repeat {
+                                fail ScanError.Duplicate { flag: "-${tok[mut_i..mut_i + 1].clone()}" }
                             }
                             let hit = push_hit(mut s, table, idx, (i + 1).to_u32(), 0u32)?
                             let k: u64 = 0
@@ -902,6 +910,8 @@ pub fn scan(table: FastTable, argv: Vec<str>, mut s: Scratch) -> u32 fails { Sca
             if sub >= 0 {
                 s.node = sub.to_u32()
                 clear_hits(mut s, table)
+            } else if table.nodes[s.node.to_u64()].subs.len() > 0 && table.nodes[s.node.to_u64()].positional_count == 0u32 {
+                fail ScanError.UnknownSubcommand { token: tok.clone() }
             } else {
                 push_rest(mut s, i.to_u32())?
             }
@@ -910,9 +920,6 @@ pub fn scan(table: FastTable, argv: Vec<str>, mut s: Scratch) -> u32 fails { Sca
     }
     let node = table.nodes[s.node.to_u64()]
     if s.rest_len.to_u64() > 0 {
-        if node.subs.len() > 0 && node.positional_count == 0u32 {
-            fail ScanError.UnknownSubcommand { token: argv[rest_slot(s, 0).to_u64()].clone() }
-        }
         if !node.has_rest && s.rest_len.to_u64() > node.positional_count.to_u64() {
             let extra = node.positional_count.to_u64()
             fail ScanError.UnexpectedArgument { token: argv[rest_slot(s, extra).to_u64()].clone() }
@@ -1231,6 +1238,16 @@ pub fn with_last_wins(move t: FastTable, field: str) -> FastTable {
     let idx = field_index(t, field)
     if idx >= 0 {
         t.flags[idx.to_u64()].last_wins = true
+    }
+    t
+}
+
+/// Allow repeated occurrences of `field` on the fast path, matching a
+/// repeatable field (such as a `Vec<str>`) in the derived spec.
+pub fn with_repeat(move t: FastTable, field: str) -> FastTable {
+    let idx = field_index(t, field)
+    if idx >= 0 {
+        t.flags[idx.to_u64()].repeat = true
     }
     t
 }

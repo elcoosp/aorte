@@ -10,7 +10,7 @@ pub trait FromFound {
 /// of its own beyond what `T` itself owns.
 pub fn parse_fast<T: FromFound>(table: FastTable, argv: Vec<str>) -> T fails { ScanError } {
     let s = Scratch.new()
-    let _ = scan(table.clone(), argv.clone(), mut s)?
-    check_relations(s.clone(), table.clone())?
+    let _ = scan(table, argv, mut s)?
+    check_relations(s, table)?
     T.from_found(s, table, argv)
 }

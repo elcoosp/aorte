@@ -1,6 +1,6 @@
 namespace aorte
 
-@derive(cli.Command)
+@derive(cli.Command, Copy)
 pub struct Ping {
     @cli.Command(short: "n", help: "How many pings")
     count: u64 = 1,

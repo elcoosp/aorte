@@ -316,10 +316,10 @@ fn bind_option(doc: CommandDoc, field: str) -> (str, bool) {
     let i: u64 = 0
     while i < doc.options.len() {
         let o = doc.options[i]
-        if o.long.len() > 0 && bind_field(o.long.clone()) == field {
+        if o.long.len() > 0 && bind_field(o.long) == field {
             return (o.long.clone(), o.value.len() > 0)
         }
-        if o.short.len() > 0 && bind_field(o.short.clone()) == field {
+        if o.short.len() > 0 && bind_field(o.short) == field {
             return (o.short.clone(), o.value.len() > 0)
         }
         i += 1
@@ -334,7 +334,7 @@ pub fn sample_env(ext: Ext) -> Vec<(str, str)> needs { std.sys.Env } {
     while i < ext.binds.len() {
         let b = ext.binds[i]
         let name = if b.env.len() > 0 { b.env.clone() } else { b.field.clone() }
-        if std.sys.Env.var(name.clone()) is .Some(v) {
+        if std.sys.Env.var(name) is .Some(v) {
             out.push((name, v))
         }
         i += 1
@@ -349,8 +349,8 @@ pub fn sample_file(path: str) -> Vec<(str, str)> needs { std.sys.Fs, std.sys.Std
         return []
     }
     let text = try {
-        if std.sys.Fs.exists(path.clone())? {
-            std.sys.Fs.read_text(path.clone())?
+        if std.sys.Fs.exists(path)? {
+            std.sys.Fs.read_text(path)?
         } else {
             ""
         }
@@ -388,8 +388,8 @@ fn cli_values_from<T: cli.Command>(ext: Ext, args: Vec<str>) -> Vec<(str, str)> 
     let i: u64 = 0
     while i < ext.binds.len() {
         let b = ext.binds[i]
-        if cli.count_hits(m, cli.ROOT_CMD, b.field.clone()) > 0 {
-            let texts = cli.texts(m, cli.ROOT_CMD, b.field.clone())
+        if cli.count_hits(m, cli.ROOT_CMD, b.field) > 0 {
+            let texts = cli.texts(m, cli.ROOT_CMD, b.field)
             if texts.len() > 0 {
                 out.push((b.field.clone(), texts[texts.len() - 1].clone()))
             }
@@ -425,7 +425,7 @@ fn layered_args<T: cli.Command>(ext: Ext, args: Vec<str>, rows: Vec<Resolved>) -
         }
         let actual = if from_config { row.clone().reveal() } else { "" }
         if from_config && actual.len() > 0 {
-            let (spelling, takes_value) = bind_option(doc, row.field.clone())
+            let (spelling, takes_value) = bind_option(doc, row.field)
             if takes_value {
                 out.push(spelling)
                 out.push(actual)
@@ -464,8 +464,8 @@ pub fn layer<T: cli.Command>(
     args: Vec<str>,
     sources: Sources,
 ) -> Layered<T> needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } fails { cli.Usage } {
-    let env_values = sample_env(ext.clone())
-    let file_values = sample_file(sources.file_path.clone())
+    let env_values = sample_env(ext)
+    let file_values = sample_file(sources.file_path)
     parse_layered<T>(ext, args, env_values, file_values)?
 }
 
@@ -478,7 +478,7 @@ pub fn layered_explain<T: cli.Command>(
 ) -> str {
     let spec = spec_of<T>(ext.clone())
     let doc = parse_help(cli.help(spec, cli.ROOT_CMD, cli.HelpLevel.All), ext.name.clone())
-    let base = explain_text(ext.clone(), doc, args.clone())
+    let base = explain_text(ext, doc, args)
     let rows = try {
         resolve_layered<T>(ext, args, env_values, file_values)?
     } catch {
@@ -503,7 +503,7 @@ pub fn layered_directive<T: cli.Command>(
     env_values: Vec<(str, str)>,
     file_values: Vec<(str, str)>,
 ) -> Option<cli.Usage> {
-    if ext.explain && has_flag(args.clone(), EXPLAIN_FLAG) {
+    if ext.explain && has_flag(args, EXPLAIN_FLAG) {
         let body = layered_explain<T>(ext, args, env_values, file_values)
         return .Some(cli.Usage {
             message: body,

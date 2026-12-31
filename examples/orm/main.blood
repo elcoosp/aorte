@@ -69,7 +69,7 @@ test "a missing subcommand is a usage error" {
 
 test "docs render every subcommand" {
     let spec = aorte.spec_for<Cmd>(ext())
-    let md = aorte.markdown_page(spec.clone(), ext())
+    let md = aorte.markdown_page(spec, ext())
     assert md.contains("## Subcommands")
     assert md.contains("plan")
     assert md.contains("generate")

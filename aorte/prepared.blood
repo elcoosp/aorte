@@ -12,7 +12,7 @@ pub struct Prepared {
 /// Build a `Prepared` for `T`.
 pub fn prepare<T: cli.Command>(move ext: Ext) -> Prepared {
     let spec = spec_for<T>(ext.clone())
-    let doc = parse_help(cli.help(spec.clone(), cli.ROOT_CMD, cli.HelpLevel.All), ext.name.clone())
+    let doc = parse_help(cli.help(spec, cli.ROOT_CMD, cli.HelpLevel.All), ext.name.clone())
     Prepared { ext: ext, spec: spec, doc: doc }
 }
 
@@ -39,5 +39,5 @@ pub fn candidates_prepared(p: Prepared, prefix: str) -> Vec<str> {
 
 /// The explain trace from a prepared command.
 pub fn explain_prepared(p: Prepared, argv: Vec<str>) -> str {
-    explain_text(p.ext.clone(), p.doc, argv)
+    explain_text(p.ext, p.doc, argv)
 }

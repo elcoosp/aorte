@@ -17,10 +17,10 @@ pub struct ParityServe {
 impl FromFound for ParityServe {
     fn from_found(s: Scratch, table: FastTable, argv: Vec<str>) -> ParityServe {
         ParityServe {
-            port: s.uint(table.clone(), argv.clone(), "port", 8080).to_u16(),
-            aflag: s.flag(table.clone(), "aflag"),
-            bflag: s.flag(table.clone(), "bflag"),
-            tls: s.flag(table.clone(), "tls"),
+            port: s.uint(table, argv, "port", 8080).to_u16(),
+            aflag: s.flag(table, "aflag"),
+            bflag: s.flag(table, "bflag"),
+            tls: s.flag(table, "tls"),
             files: s.rest(argv),
         }
     }
@@ -37,7 +37,7 @@ pub struct ParityName {
 impl FromFound for ParityName {
     fn from_found(s: Scratch, table: FastTable, argv: Vec<str>) -> ParityName {
         ParityName {
-            name: s.text(table.clone(), argv.clone(), "name") ?? "",
+            name: s.text(table, argv, "name") ?? "",
             verbose: s.flag(table, "verbose"),
         }
     }
@@ -53,8 +53,8 @@ pub struct ParityPair {
 
 impl FromFound for ParityPair {
     fn from_found(s: Scratch, table: FastTable, argv: Vec<str>) -> ParityPair {
-        let first = s.text(table.clone(), argv.clone(), "pair") ?? ""
-        let extra = s.extras(table.clone(), argv.clone(), "pair")
+        let first = s.text(table, argv, "pair") ?? ""
+        let extra = s.extras(table, argv, "pair")
         let second = if extra.len() > 0 { extra[0].clone() } else { "" }
         ParityPair {
             pair: (first, second),
@@ -134,7 +134,7 @@ fn assert_kinds<T: cli.Command>(name: str, table: FastTable, cases: Vec<Vec<str>
     let i: u64 = 0
     while i < cases.len() {
         let argv = cases[i].clone()
-        let got = scan_kind(table, argv.clone())
+        let got = scan_kind(table, argv)
         let want = run_case<T>(Ext.new(name.clone()), argv.clone())
         if got != want {
             assert "MISMATCH ${name} [${std.text.join(argv, " ")}] fast=${got} std=${want}" == ""
@@ -315,12 +315,12 @@ test "parse_fast auto-validates Ext relations" {
 
 test "optional policy bits match std when opted in" {
     let lw = with_last_wins(fast_table(cli.describe<ParityLast>("parity-last"), Ext.new("parity-last")), "tag")
-    let ok = scan_kind(lw.clone(), ["--tag", "a", "--tag", "b"])
+    let ok = scan_kind(lw, ["--tag", "a", "--tag", "b"])
     let want = run_case<ParityLast>(Ext.new("parity-last"), ["--tag", "a", "--tag", "b"])
     assert ok == want
     let s = Scratch.new()
     let argv: Vec<str> = ["--tag", "a", "--tag", "b"]
-    let _ = scan(lw, argv.clone(), mut s)?
+    let _ = scan(lw, argv, mut s)?
     assert (s.text(lw, argv, "tag") ?? "") == "b"
     let hyp = with_allow_hyphen_values(fast_table(cli.describe<ParityHyphen>("parity-hyphen"), Ext.new("parity-hyphen")), "parity-hyphen")
     let cases: Vec<Vec<str>> = [
@@ -332,7 +332,7 @@ test "optional policy bits match std when opted in" {
     let i: u64 = 0
     while i < cases.len() {
         let argv = cases[i].clone()
-        let got = scan_kind(hyp, argv.clone())
+        let got = scan_kind(hyp, argv)
         let std_out = run_case<ParityHyphen>(Ext.new("parity-hyphen"), argv.clone())
         if got != std_out {
             assert "MISMATCH hyphen [${std.text.join(argv, " ")}] fast=${got} std=${std_out}" == ""

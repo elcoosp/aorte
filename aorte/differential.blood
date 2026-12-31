@@ -50,7 +50,7 @@ pub fn check_golden<T: cli.Command>(ext: Ext, records: Vec<GoldenRecord>) -> Vec
         let got = run_case<T>(ext, r.argv.clone())
         let want = if r.expect_ok { "ok" } else { r.err_kind.clone() }
         if got != want {
-            out.push("${r.spec} (${r.origin}): [${std.text.join(r.argv.clone(), " ")}] expected ${want}, got ${got}")
+            out.push("${r.spec} (${r.origin}): [${std.text.join(r.argv, " ")}] expected ${want}, got ${got}")
         }
         i += 1
     }

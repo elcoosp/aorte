@@ -47,7 +47,7 @@ fn flush_case(
         command: command.clone(),
         expected: join_lines(stdout_lines),
         stderr: join_lines(stderr_lines),
-        argv: split_command(command.clone()),
+        argv: split_command(command),
         exit_code: exit_code,
     })
 }
@@ -132,27 +132,21 @@ pub fn transcript_cases(text: str) -> Vec<TranscriptCase> {
         let t = line.trim()
         if t == "```console" || t == "```sh" {
             if inside && command.len() > 0 {
-                flush_case(mut out, command.clone(), stdout_lines.clone(), stderr_lines.clone(), exit_code)
-                stdout_lines.clear()
-                stderr_lines.clear()
+                flush_case(mut out, command, std.mem.take(mut stdout_lines), std.mem.take(mut stderr_lines), exit_code)
                 exit_code = 0
             }
             command = ""
             inside = true
         } else if t == "```" {
             if inside && command.len() > 0 {
-                flush_case(mut out, command.clone(), stdout_lines.clone(), stderr_lines.clone(), exit_code)
+                flush_case(mut out, command, std.mem.take(mut stdout_lines), std.mem.take(mut stderr_lines), exit_code)
                 command = ""
-                stdout_lines.clear()
-                stderr_lines.clear()
                 exit_code = 0
             }
             inside = false
         } else if inside && t.starts_with("$ ") {
             if command.len() > 0 {
-                flush_case(mut out, command.clone(), stdout_lines.clone(), stderr_lines.clone(), exit_code)
-                stdout_lines.clear()
-                stderr_lines.clear()
+                flush_case(mut out, command, std.mem.take(mut stdout_lines), std.mem.take(mut stderr_lines), exit_code)
                 exit_code = 0
             }
             command = t[2..t.len()].trim().clone()
@@ -165,7 +159,7 @@ pub fn transcript_cases(text: str) -> Vec<TranscriptCase> {
                 }
             } else if t.starts_with("[exit:") && t.ends_with("]") {
                 let num = t[6..t.len() - 1].trim()
-                exit_code = std.num.parse_i64(num.clone()) catch {
+                exit_code = std.num.parse_i64(num) catch {
                     std.Malformed { .. } => 0,
                     std.Overflow { .. } => 0,
                 }
@@ -187,7 +181,7 @@ fn wildcard_match(want: str, actual: str) -> bool {
     if first.len() > actual.len() {
         return false
     }
-    if !actual.starts_with(first.clone()) {
+    if !actual.starts_with(first) {
         return false
     }
     let rest = actual[first.len()..].clone()
@@ -201,10 +195,10 @@ fn wildcard_match(want: str, actual: str) -> bool {
             if rest.len() < p.len() {
                 return false
             }
-            return rest.ends_with(p.clone())
+            return rest.ends_with(p)
         }
         if p.len() > 0 {
-            let at = rest.find(p.clone()) catch {
+            let at = rest.find(p) catch {
                 std.NotFound { .. } => return false,
             }
             let next = at + p.len()
@@ -273,8 +267,8 @@ pub fn rewrite_transcript(text: str, actuals: Vec<TranscriptActual>) -> str {
             out.push(line.clone())
             if idx < actuals.len() {
                 let act = actuals[idx]
-                push_actual_lines(mut out, act.stdout.clone(), "")
-                push_actual_lines(mut out, act.stderr.clone(), "? ")
+                push_actual_lines(mut out, act.stdout, "")
+                push_actual_lines(mut out, act.stderr, "? ")
                 if act.exit_code != 0 {
                     out.push("[exit: ${act.exit_code}]")
                 }

@@ -22,10 +22,10 @@ test "scanner model without trailing_var_arg is proved" {
 
 test "after -- no token returns to Options" {
     let m = Scanner { trailing: true }
-    let s = verify.Model.step(m.clone(), Phase.Options, Tok.DDash)
+    let s = verify.Model.step(m, Phase.Options, Tok.DDash)
     let after = s ?? Phase.Options
     assert after == Phase.AfterDoubleDash
-    let stays = verify.Model.step(m.clone(), after, Tok.Long) ?? Phase.Options
+    let stays = verify.Model.step(m, after, Tok.Long) ?? Phase.Options
     assert stays == Phase.AfterDoubleDash
     let stays2 = verify.Model.step(m, stays, Tok.DDash) ?? Phase.Options
     assert stays2 == Phase.AfterDoubleDash
@@ -33,7 +33,7 @@ test "after -- no token returns to Options" {
 
 test "trailing_var_arg capture never re-enters Options" {
     let m = Scanner { trailing: true }
-    let s = verify.Model.step(m.clone(), Phase.Options, Tok.Operand) ?? Phase.Options
+    let s = verify.Model.step(m, Phase.Options, Tok.Operand) ?? Phase.Options
     assert s == Phase.Trailing
     let t = verify.Model.step(m, s, Tok.Long) ?? Phase.Options
     assert t == Phase.Trailing

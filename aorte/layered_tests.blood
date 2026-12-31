@@ -1,6 +1,6 @@
 namespace aorte
 
-@derive(cli.Command)
+@derive(cli.Command, Copy)
 pub struct LayeredServe {
     @cli.Command(short: "p", help: "Listen port")
     port: u16 = 8080,

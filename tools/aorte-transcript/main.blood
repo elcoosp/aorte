@@ -21,7 +21,7 @@ fn run_cli(args: Vec<str>) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Proces
         bins: opts.bins.clone(),
         bin_dir: opts.bin_dir.clone(),
     }
-    let report = run_transcripts(opts.files.clone(), options)?
+    let report = run_transcripts(opts.files, options)?
     for r in report.results {
         if !r.passed {
             std.sys.Stdio.eprintln("FAIL ${r.file}: $ ${r.command}\n${r.detail}")

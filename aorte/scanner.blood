@@ -9,6 +9,7 @@ pub enum Phase { Options, Trailing, AfterDoubleDash }
 pub enum Tok { Long, ShortCluster, DDash, Operand, NonLetterHyphen }
 
 /// The modelled scanner: `trailing` turns on trailing_var_arg capture.
+@derive(Copy)
 pub struct Scanner { pub trailing: bool }
 
 impl verify.Model<Phase, Tok> for Scanner {

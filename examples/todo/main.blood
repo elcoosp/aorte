@@ -50,7 +50,7 @@ test "parses through aorte.parse" {
 
 test "docs and scripts render from the same ext" {
     let spec = aorte.spec_for<Todo>(ext())
-    let doc = aorte.parse_help(cli.help(spec.clone(), cli.ROOT_CMD, cli.HelpLevel.All), "todo")
+    let doc = aorte.parse_help(cli.help(spec, cli.ROOT_CMD, cli.HelpLevel.All), "todo")
     assert doc.options.len() >= 2
     let man = aorte.man_page(spec, ext())
     assert man.contains(".SH OPTIONS")

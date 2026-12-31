@@ -119,8 +119,8 @@ fn resolve_program(program: str, options: RunOptions, cache_dir: str) -> str nee
         }
     }
     if options.bin_dir.len() > 0 {
-        let in_dir = std.path.join(options.bin_dir.clone(), program.clone())
-        if std.sys.Fs.exists(in_dir.clone())? {
+        let in_dir = std.path.join(options.bin_dir, program)
+        if std.sys.Fs.exists(in_dir)? {
             return in_dir
         }
     }
@@ -129,10 +129,10 @@ fn resolve_program(program: str, options: RunOptions, cache_dir: str) -> str nee
     }
     let example = "examples/${program}"
     if std.sys.Fs.exists("${example}/package.blood")? {
-        let out = std.path.join(cache_dir, program.clone())
-        if !std.sys.Fs.exists(out.clone())? {
+        let out = std.path.join(cache_dir, program)
+        if !std.sys.Fs.exists(out)? {
             std.sys.Fs.make_dir_all(cache_dir)?
-            let ok = build_example(example, out.clone())?
+            let ok = build_example(example, out)?
             if !ok {
                 return program.clone()
             }
@@ -174,10 +174,10 @@ fn detail_for(case: aorte.TranscriptCase, outcome: ExecOutcome) -> str {
         return outcome.error.clone()
     }
     let out = ""
-    if !aorte.matches_stream(case.expected.clone(), outcome.stdout.clone()) {
+    if !aorte.matches_stream(case.expected, outcome.stdout) {
         out.push("stdout expected:\n${case.expected}\nstdout actual:\n${outcome.stdout}")
     }
-    if !aorte.matches_stream(case.stderr.clone(), outcome.stderr.clone()) {
+    if !aorte.matches_stream(case.stderr, outcome.stderr) {
         if out.len() > 0 {
             out.push("\n")
         }
@@ -196,22 +196,22 @@ pub fn run_transcripts(files: Vec<str>, options: RunOptions) -> RunReport needs 
     let report = RunReport {}
     let cache_dir = bin_cache_dir()
     for path in files {
-        let text = std.sys.Fs.read_text(path.clone())?
-        let cases = aorte.transcript_cases(text.clone())
+        let text = std.sys.Fs.read_text(path)?
+        let cases = aorte.transcript_cases(text)
         let actuals: Vec<aorte.TranscriptActual> = []
         for c in cases {
             let program = if c.argv.len() > 0 { c.argv[0].clone() } else { "" }
             let outcome = try {
-                execute_case(program.clone(), c.clone(), options, cache_dir)?
+                execute_case(program, c, options, cache_dir)?
             } catch {
                 std.sys.IoError { .. } => ExecOutcome { error: "could not run ${program}" },
             }
             let ok = outcome.error.len() == 0
             let pass = ok
-                && aorte.matches_stream(c.expected.clone(), outcome.stdout.clone())
-                && aorte.matches_stream(c.stderr.clone(), outcome.stderr.clone())
+                && aorte.matches_stream(c.expected, outcome.stdout)
+                && aorte.matches_stream(c.stderr, outcome.stderr)
                 && outcome.exit_code == c.exit_code
-            let detail = if pass { "" } else { detail_for(c.clone(), outcome.clone()) }
+            let detail = if pass { "" } else { detail_for(c, outcome) }
             report.results.push(CaseReport {
                 file: path.clone(),
                 command: c.command.clone(),
@@ -232,7 +232,7 @@ pub fn run_transcripts(files: Vec<str>, options: RunOptions) -> RunReport needs 
         }
         if options.update && actuals.len() == cases.len() {
             let fresh = aorte.rewrite_transcript(text, actuals)
-            std.sys.write_text(path.clone(), fresh)?
+            std.sys.write_text(path, fresh)?
             report.updated += cases.len()
         }
     }

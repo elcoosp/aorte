@@ -18,7 +18,7 @@ test "a mismatched expectation fails with a detail" {
         let t = std.r#test.TempDir.with_prefix("aorte-transcript")?
         defer t.close_quiet()
         let path = std.path.join(t.path(), "bad.md")
-        std.sys.write_text(path.clone(), "```console\n$ echo ana\nwrong\n```\n")?
+        std.sys.write_text(path, "```console\n$ echo ana\nwrong\n```\n")?
         let files: Vec<str> = [path.clone()]
         let report = run_transcripts(files, RunOptions {})?
         assert report.failed == 1
@@ -32,12 +32,12 @@ test "--update rewrites a stale transcript and then passes" {
         let t = std.r#test.TempDir.with_prefix("aorte-transcript-update")?
         defer t.close_quiet()
         let path = std.path.join(t.path(), "case.md")
-        std.sys.write_text(path.clone(), "# case\n\n```console\n$ echo ana\nstale\n[exit: 9]\n```\n")?
+        std.sys.write_text(path, "# case\n\n```console\n$ echo ana\nstale\n[exit: 9]\n```\n")?
         let files: Vec<str> = [path.clone()]
-        let report = run_transcripts(files.clone(), RunOptions { update: true })?
+        let report = run_transcripts(files, RunOptions { update: true })?
         assert report.updated == 1
         assert report.total == 1
-        let fresh = std.sys.Fs.read_text(path.clone())?
+        let fresh = std.sys.Fs.read_text(path)?
         assert fresh.contains("# case")
         assert fresh.contains("ana")
         assert !fresh.contains("stale")

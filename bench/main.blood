@@ -31,7 +31,7 @@ fn clone_spec(spec: cli.Spec) -> cli.Spec {
     spec.clone()
 }
 
-pub fn main() -> u8 needs { std.sys.Env, std.sys.Stdio } {
+pub fn main() -> u8 needs { std.sys.Stdio } {
     let iterations: u64 = 50000
     let spec = cli.describe<Ping>("ping")
     let prepared = aorte.prepare<Ping>(ping_ext())

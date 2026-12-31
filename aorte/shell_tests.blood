@@ -39,7 +39,7 @@ test "complete reply strips control characters" {
 test "bash bridge is std's own script" {
     let spec = cli.describe<Serve>("serve")
     let ext = Ext.new("serve")
-    let a = shell_script(spec.clone(), ext.clone(), "bash")
+    let a = shell_script(spec, ext.clone(), "bash")
     let b = shell_script(spec, ext, "bash")
     assert a == b
     assert a.contains("serve")

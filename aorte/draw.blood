@@ -78,7 +78,7 @@ pub fn argv_for(doc: CommandDoc, mut tape: std.Tape, max_tokens: u64) -> Vec<str
         } else if roll == 5 && doc.options.len() > 0 {
             let o = doc.options[tape.pick(doc.options.len())]
             if o.long.len() > 0 {
-                out.push(negated(o.long.clone()))
+                out.push(negated(o.long))
             } else {
                 out.push(tape.ascii(8))
             }

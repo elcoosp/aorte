@@ -1,6 +1,6 @@
 namespace aorte
 
-@derive(cli.Command)
+@derive(cli.Command, Copy)
 pub struct PrepServe {
     @cli.Command(short: "p", help: "Listen port")
     port: u16 = 8080,
@@ -20,11 +20,11 @@ test "a prepared command parses like aorte.parse" {
 
 test "a prepared command renders docs and completions" {
     let p = prepare<PrepServe>(prep_ext())
-    let man = man_prepared(p.clone())
+    let man = man_prepared(p)
     assert man.contains(".SH OPTIONS")
-    let md = markdown_prepared(p.clone())
+    let md = markdown_prepared(p)
     assert md.contains("## Usage")
-    let cands = candidates_prepared(p.clone(), "--")
+    let cands = candidates_prepared(p, "--")
     assert cands.len() >= 2
     let trace = explain_prepared(p, ["--tls"])
     assert trace.contains("aorte explain")

@@ -1,7 +1,7 @@
 namespace config_layered
 
 /// `serve [--port N]`: port from CLI, env PORT, serve.toml, or 8080.
-@derive(cli.Command)
+@derive(cli.Command, Copy)
 pub struct Serve {
     @cli.Command(short: "p", help: "Listen port")
     port: u16 = 8080,

@@ -120,7 +120,7 @@ test "explain_rows sanitizes a value with a control char" {
     let ext = Ext.new("serve").bind("port", "serve.port")
     let cli_vals: Vec<(str, str)> = [("port", "80\t80")]
     let none: Vec<(str, str)> = []
-    let rows = resolve(ext.binds, cli_vals, none.clone(), none)
+    let rows = resolve(ext.binds, cli_vals, none, none)
     let lines = explain_rows(rows)
     assert !lines[0].contains("\t")
     assert lines[0].contains("8080")

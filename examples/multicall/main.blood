@@ -36,7 +36,7 @@ fn run_call(name: str, args: CallArgs) -> u8 needs { std.sys.Stdio } {
 }
 
 /// One binary, many names: `ln -s multicall add; ln -s multicall rm`.
-pub fn main() -> u8 needs { std.sys.Env, std.sys.Stdio, std.sys.Process } {
+pub fn main() -> u8 needs { std.sys.Env, std.sys.Stdio } {
     aorte.run_multicall<CallArgs>(calls(), ext_for, run_call)
 }
 

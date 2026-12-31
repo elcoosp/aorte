@@ -298,7 +298,7 @@ test "the fast path agrees with std across the generated fuzz corpus" {
         let std_outcome = run_case<FastServe>(ext, argv.clone())
         let std_class = if std_outcome == "ok" { "ok" } else { "err" }
         if fast_ok != std_class {
-            assert "MISMATCH argv=[${std.text.join(argv.clone(), " ")}] fast=${fast_ok} std=${std_class}" == ""
+            assert "MISMATCH argv=[${std.text.join(argv, " ")}] fast=${fast_ok} std=${std_class}" == ""
         }
         if std_class == "ok" {
             let std_g = aorte.parse<FastServe>(ext, argv.clone())?
@@ -314,7 +314,7 @@ test "the fast path agrees with std across the generated fuzz corpus" {
 }
 
 
-@derive(cli.Command)
+@derive(cli.Command, Copy)
 pub struct FastForty {
     @cli.Command(help: "Flag f00")
     f00: bool = false,
@@ -677,7 +677,7 @@ test "200 positionals spill into a caller-owned vec" {
     assert out[199] == "p199"
     let without = try {
         let plain = Scratch.new()
-        let _ = scan(t, argv.clone(), mut plain)?
+        let _ = scan(t, argv, mut plain)?
         "ok"
     } catch {
         ScanError.Overflow { slot } => "overflow:${slot}",
@@ -855,17 +855,17 @@ fn extras_at_budget(t: FastTable, argv: Vec<str>, mut out: Vec<str>) -> u64 {
 test "per-accessor allocation budgets hold" {
     let t = fast_serve()
     let argv: Vec<str> = ["--tls", "-p", "9000", "a"]
-    assert count_at_budget(t, argv.clone()) == 1
-    assert flag_at_budget(t, argv.clone()) == 1
-    assert uint_at_budget(t, argv.clone()) == 9000
-    assert text_short_at_budget(t, argv.clone()) == 4
+    assert count_at_budget(t, argv) == 1
+    assert flag_at_budget(t, argv) == 1
+    assert uint_at_budget(t, argv) == 9000
+    assert text_short_at_budget(t, argv) == 4
     let long_argv: Vec<str> = ["--port", "1234567890123456789012345678901234567890"]
     assert text_long_at_budget(t, long_argv) == 40
-    assert sub_budget(t, argv.clone()) == 5
+    assert sub_budget(t, argv) == 5
     let out = Vec.with_capacity<str>(4)
-    assert fill_rest_budget(t, argv.clone(), mut out) == 1
+    assert fill_rest_budget(t, argv, mut out) == 1
     let rout = Vec.with_capacity<str>(4)
-    assert rest_budget(t, argv.clone(), mut rout) == 1
+    assert rest_budget(t, argv, mut rout) == 1
     let delim = Ext.new("serve").delimiter("port", ",")
     let td = fast_table(cli.describe<FastServe>("serve"), delim)
     let delim_argv: Vec<str> = ["--port=80,443"]

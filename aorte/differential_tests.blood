@@ -75,10 +75,10 @@ fn check_corpus(records: Vec<GoldenRecord>) -> Vec<str> {
     let i: u64 = 0
     while i < records.len() {
         let r = records[i]
-        let got = corpus_outcome(r.spec.clone(), r.argv.clone())
+        let got = corpus_outcome(r.spec, r.argv)
         let want = if r.expect_ok { "ok" } else { r.err_kind.clone() }
         if got != want {
-            out.push("${r.spec} (${r.origin}): [${std.text.join(r.argv.clone(), " ")}] expected ${want}, got ${got}")
+            out.push("${r.spec} (${r.origin}): [${std.text.join(r.argv, " ")}] expected ${want}, got ${got}")
         }
         i += 1
     }

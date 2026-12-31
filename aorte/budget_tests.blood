@@ -8,9 +8,13 @@ pub struct Ping {
     tls: bool = false,
 }
 
-// Measured 2026-12-26 on blood 0.0.23: 10 heap allocs for one aorte.parse<Ping>,
-// dominated by cli.describe<T>() rebuilding the Spec and std's Matches/Vec copies.
-// The 0-alloc target needs a frozen spec (see ARCHITECTURE.md §9, "S1 heap allocs").
+// Measured by @budget bracketing on 2026-12-31, blood 0.0.29: one
+// aorte.parse<Ping> costs 10 heap allocs -- 1 for the argv array literal in this
+// test, 2 inside cli.describe<Ping> (cli.root's Cmd vector and the Spec args
+// vector), 0 in cli.with_version (empty version), and 7 inside cli.parse_spec
+// (std.cli's matcher: step state, hits, matches index and decode). aorte's own
+// parse path allocates nothing; the 0-alloc target needs an upstream borrowed or
+// frozen spec (see ARCHITECTURE.md §9, "S1 heap allocs").
 @budget(max_heap_allocs: 10)
 fn ping_count() -> u64 {
     let ext = Ext.new("ping")
@@ -26,7 +30,10 @@ test "fixed-cardinality parse stays within the measured budget" {
     assert ping_count() == 2
 }
 
-@budget(max_heap_allocs: 3)
+// Measured by @budget bracketing on 2026-12-31, blood 0.0.29: 2 heap allocs,
+// both inside std.cli's cli.describe<Ping> (the root Cmd vector and the Spec
+// args vector). No allocation here is aorte's; ratcheted from 3 to the honest 2.
+@budget(max_heap_allocs: 2)
 fn describe_ping() -> u64 {
     let s = cli.describe<Ping>("ping")
     s.args.len()

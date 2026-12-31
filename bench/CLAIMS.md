@@ -52,7 +52,7 @@ toolchain/date.
 
 | Scenario | Metric | Budget | Measured | Ledger record | Status |
 |---|---|---|---|---|---|
-| S1 | heap allocs, `aorte.parse<Ping>` | 0 | **10** (2 in `cli.describe`, 8 in spec clone + `Matches`; not re-measured on 0.0.26) | `heap_allocs_parse_total`, 0.0.23, 2026-12-26 | open |
+| S1 | heap allocs, `aorte.parse<Ping>` | 0 | **10** (re-measured by `@budget` bracketing on 0.0.29: 2 in `cli.describe`, 7 in `cli.parse_spec`, 1 argv literal; `prepare`/`parse_prepared` swap the 2 describe allocs for a 2-alloc `cli.Spec.clone`) | `heap_allocs_parse_total`, 0.0.23, 2026-12-26 | open |
 | S1 | setup: argv clone | — | 16 ns | `argv_clone_ns`, 0.0.26, 2026-12-29 | — |
 | S1 | setup: `ping_ext()` build | — | 21 ns | `ext_build_ns`, 0.0.26, 2026-12-29 | — |
 | S1 | setup: `aorte.Scratch.new()` | — | 9 ns | `scratch_new_ns`, 0.0.26, 2026-12-29 | — |

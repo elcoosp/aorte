@@ -257,3 +257,12 @@ lint: clean (0 warnings)
   T4 now holds only INV-06 and INV-07 (std.cli parity).
   Tier counts: T0=8, T1=0, T2=13, T3=0, T4=2.
 
+
+## Parse allocation escape re-measurement (2026-12-31, blood 0.0.29)
+
+- Bracketed both `@budget` sites: `aorte.parse<Ping>` = 10 (1 argv literal,
+  2 `cli.describe`, 0 `cli.with_version`, 7 `cli.parse_spec`), all std/caller
+  owned; `cli.describe<Ping>` = 2, ratcheted from 3 to 2. No aorte allocation
+  exists on either path; `parse_prepared`'s `cli.Spec.clone` costs the same 2
+  allocations as `cli.describe`. PROOF_HOLES and bench/CLAIMS.md record the
+  measured breakdown.

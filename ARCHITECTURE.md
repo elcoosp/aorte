@@ -514,7 +514,7 @@ them. Format: `bench/ledger.jsonl`, budgets in `bench/slo.toml`, validated
 
 | Scenario | Metric | v0.1 budget | Method |
 |---|---|---|---|
-| S1 tiny (5 flags, 2 positionals) | heap allocs | 0 target; **measured 10** in v0.1 | `@budget` test (ledger S1) |
+| S1 tiny (5 flags, 2 positionals) | heap allocs | 0 target; **measured 10** in v0.1, re-measured 10 on 0.0.29 (2 `cli.describe` + 7 `cli.parse_spec` + 1 argv literal) | `@budget` test (ledger S1) |
 | S1 | parse ns per call (3-token argv) | ≤ 180 (60/token) | **measured 435 ns** in v0.1 | `blood build bench.main` (ledger S1) |
 | S1 | parse ns/argv token | ≤ 60 ns/token (native, release) | `blood bench --compare` |
 | S2 medium (40 flags, 3 subcommand levels) | long lookup compares | ≤ 7 | counter test |

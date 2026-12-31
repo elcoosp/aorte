@@ -408,29 +408,31 @@ fn name_order(a: str, b: str) -> i8 {
     0i8
 }
 
-/// Long spellings for one node, insertion-sorted by name at table build.
+/// Long spellings for one node, inserted in name order in one buffer.
 fn build_long_slots(flags: Vec<FlagSpec>, start: u32, end: u32) -> Vec<LongSlot> {
-    let order: Vec<u32> = Vec.with_capacity<u32>(end.to_u64() - start.to_u64())
+    let out: Vec<LongSlot> = Vec.with_capacity<LongSlot>(end.to_u64() - start.to_u64())
     let i = start.to_u64()
     while i < end.to_u64() {
-        if flags[i].long.len() > 0 {
-            let at = order.len()
-            order.push(i.to_u32())
-            let j = at
-            while j > 0 && name_order(flags[order[j - 1].to_u64()].long, flags[i].long) > 0 {
-                order[j] = order[j - 1]
+        let name = flags[i].long
+        if name.len() > 0 {
+            let mut_lo: u64 = 0
+            let mut_hi = out.len()
+            while mut_lo < mut_hi {
+                let mid = mut_lo + (mut_hi - mut_lo) / 2
+                if name_order(out[mid].name, name) < 0 {
+                    mut_lo = mid + 1
+                } else {
+                    mut_hi = mid
+                }
+            }
+            out.push(LongSlot { name: name.clone(), index: i.to_u32() })
+            let j = out.len() - 1
+            while j > mut_lo {
+                out.swap(j - 1, j)
                 j -= 1
             }
-            order[j] = i.to_u32()
         }
         i += 1
-    }
-    let out: Vec<LongSlot> = Vec.with_capacity<LongSlot>(order.len())
-    let k: u64 = 0
-    while k < order.len() {
-        let idx = order[k]
-        out.push(LongSlot { name: flags[idx.to_u64()].long.clone(), index: idx })
-        k += 1
     }
     out
 }
@@ -560,41 +562,30 @@ fn add_node(mut table: FastTable, spec: cli.Spec, ext: Ext, cmd: cli.CmdId, move
 
 /// Distinct field names sorted for binary search, keeping the first flag index.
 fn build_fields(flags: Vec<FlagSpec>) -> Vec<FieldSlot> {
-    let order: Vec<u32> = Vec.with_capacity<u32>(flags.len())
+    let out: Vec<FieldSlot> = Vec.with_capacity<FieldSlot>(flags.len())
     let i: u64 = 0
     while i < flags.len() {
         let name = flags[i].field
-        let lo: u64 = 0
-        let hi = order.len()
-        let mut_lo: u64 = lo
-        let mut_hi: u64 = hi
+        let mut_lo: u64 = 0
+        let mut_hi = out.len()
         while mut_lo < mut_hi {
             let mid = mut_lo + (mut_hi - mut_lo) / 2
-            if name_order(flags[order[mid].to_u64()].field, name) < 0 {
+            if name_order(out[mid].name, name) < 0 {
                 mut_lo = mid + 1
             } else {
                 mut_hi = mid
             }
         }
-        let present = mut_lo < order.len() && flags[order[mut_lo].to_u64()].field == name
+        let present = mut_lo < out.len() && out[mut_lo].name == name
         if !present {
-            let at = order.len()
-            order.push(i.to_u32())
-            let j = at
+            out.push(FieldSlot { name: name.clone(), index: i.to_u32() })
+            let j = out.len() - 1
             while j > mut_lo {
-                order[j] = order[j - 1]
+                out.swap(j - 1, j)
                 j -= 1
             }
-            order[mut_lo] = i.to_u32()
         }
         i += 1
-    }
-    let out: Vec<FieldSlot> = Vec.with_capacity<FieldSlot>(order.len())
-    let k: u64 = 0
-    while k < order.len() {
-        let idx = order[k].to_u64()
-        out.push(FieldSlot { name: flags[idx].field.clone(), index: order[k] })
-        k += 1
     }
     out
 }

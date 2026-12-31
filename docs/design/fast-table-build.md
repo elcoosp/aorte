@@ -65,13 +65,13 @@ public bridge for spellings), then scans the returned string byte by byte:
 - `spec.find_option` is called once per flag (as before), but the spelling is
   passed as a read-borrow with no per-flag clone. `negated_by`/`delimiter_of`
   borrow the field the same way.
-- `build_long_slots` collects flag indices and insertion-sorts indices by
-  `flags[idx].long`; names are cloned once when emitting `LongSlot`, never
-  during comparisons or shifts. `build_fields` uses the same index sort for
-  the binary-search table and keeps the first flag index per distinct field.
+- `build_long_slots` binary-searches the sorted output and inserts each
+  `LongSlot` directly (one output buffer, no order-index buffer), cloning the
+  name once when inserting. `build_fields` does the same for the binary-search
+  table and keeps the first flag index per distinct field.
 - `build_short_slots` reads `flags[i].short` in place (no per-flag clone).
 - `fast_table` pre-sizes `nodes`, `flags`, `fields`; `build_long_slots` and
-  `build_fields` pre-size their output and sort buffers with `Vec.with_capacity`.
+  `build_fields` pre-size their single output buffer with `Vec.with_capacity`.
 
 ## 4. Structural profile (0.0.26, `FastServe`: 2 flags, 1 node)
 
@@ -80,9 +80,9 @@ receives a pre-built `cli.Spec` (so `cli.describe` is excluded):
 
 | Count | Before | After | Change |
 |---|---:|---:|---:|
-| heap allocations, total build | 74 | 39 | -35 (-47%) |
+| heap allocations, total build | 74 | 37 | -37 (-50%) |
 | heap allocations inside `cli.help` (std) | 33 | 33 | unchanged |
-| heap allocations in `aorte.fast.blood` | 41 | 6 | -35 (-85%) |
+| heap allocations in `aorte.fast.blood` | 41 | 4 | -37 (-90%) |
 | passes over help text per node | 2 (`lines()` + section walk) | 1 (byte walk) | -1 |
 | `CommandDoc` strings per option | 6 + help/env/default scans | 0 | eliminated |
 | per-option `req.clone()` / token scans | 2 `Vec` clones + 2 scans | 0 allocs, 2 direct scans | eliminated |
@@ -92,10 +92,12 @@ receives a pre-built `cli.Spec` (so `cli.describe` is excluded):
 | `spec.find_option` calls per option | 1 | 1 | unchanged |
 | `ext.negations`/`delimiters` scans per option | 1 each | 1 each | unchanged |
 
-The remaining 6 allocations are the output storage itself: the `nodes`,
-`flags`, `long_slots`, `fields` vectors and the two sort buffers. All strings
-in the 2-flag table are SSO (<=23 B). The 33 allocations in `cli.help` are
-std-owned and cannot be removed from `aorte` (option 1).
+The remaining 4 allocations are the output storage itself: the `nodes`,
+`flags`, `long_slots`, `fields` vectors. All strings in the 2-flag table are
+SSO (<=23 B). The 33 allocations in `cli.help` are std-owned and cannot be
+removed from `aorte` (option 1): they are a hard floor for any build that
+takes a `cli.Spec`, because `cli.Arg` exposes only `field` and the spellings
+are reachable only through rendered help.
 
 S2 is unchanged: `fast_tests.blood` still asserts 40 long flags resolve in <=7
 binary-search compares, the short path is still the direct byte map, and the
@@ -105,8 +107,8 @@ binary-search compares, the short path is still the direct byte map, and the
 
 Structural proof (host busy, load >8, so no timing claim is published):
 
-- `blood test aorte/fast_tests.blood` - 24 tests, including the new
-  `@budget(max_heap_allocs: 39)` build budget and the existing
+- `blood test aorte/fast_tests.blood` - 28 tests, including the
+  `@budget(max_heap_allocs: 37)` build budget and the existing
   `@budget(max_heap_allocs: 0)` scan budget.
 - `blood test aorte/parity_tests.blood aorte/adversarial_tests.blood
   aorte/from_found_tests.blood aorte/differential_tests.blood
@@ -122,10 +124,11 @@ tool to record `fast_table_build_ns` and the new `fast_table_build_avg_ns` in
 
 ## 6. What remains
 
-- `cli.help` is now the whole remaining cost of table construction (33 of 39
+- `cli.help` is now the whole remaining cost of table construction (33 of 37
   allocations and most of the time), once per node in the command tree. Cutting
   it needs either an upstream `cli.Spec` spelling accessor (upstream-first) or
-  a caller-owned cached table, both outside this change.
+  a caller-owned cached table built from pre-rendered help, both outside this
+  change.
 - The cold first-call figure will always include one-time std/runtime setup;
   compare `fast_table_build_avg_ns` to `clap_build_ns` when recording the
   command-construction axis.

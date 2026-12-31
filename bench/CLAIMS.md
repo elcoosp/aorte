@@ -279,15 +279,16 @@ probe, 0.0.26):
 
 | Count | Before | After |
 |---|---:|---:|
-| total heap allocs in `fast_table` | 74 | 39 |
+| total heap allocs in `fast_table` | 74 | 37 |
 | allocs inside `cli.help` (std) | 33 | 33 |
-| allocs in `aorte/fast.blood` | 41 | 6 |
+| allocs in `aorte/fast.blood` | 41 | 4 |
 | passes over help text per node | 2 | 1 |
 | `name_order` comparator string clones | 2 per compare | 0 |
 
-The remaining 6 allocations are the output vectors (nodes, flags, long slots,
-fields and two sort buffers); all table strings are SSO. A new
-`@budget(max_heap_allocs: 39)` test in `aorte/fast_tests.blood` pins the total,
+The remaining 4 allocations are the output vectors (nodes, flags, long slots,
+fields); the two sort buffers are gone (build_long_slots/build_fields insert
+directly in name order). All table strings are SSO. A
+`@budget(max_heap_allocs: 37)` test in `aorte/fast_tests.blood` pins the total,
 and the existing `@budget(max_heap_allocs: 0)` scan budget and S2 40-flag
 lookup bound (<=7 compares) remain green. Timing for `fast_table_build_ns` /
 `fast_table_build_avg_ns` is **not re-recorded here**: the shared host stayed at

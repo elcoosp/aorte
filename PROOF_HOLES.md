@@ -23,7 +23,7 @@ T0 invariants INV-02 and INV-03. The pinned non-zero budgets are the escapes:
 |---|---|---|---|---|
 | `aorte/budget_tests.blood:14` (`ping_count`) | 10 | fixed-cardinality parse stays within the measured budget | `cli.describe<T>()` rebuilds the `cli.Spec` and std copies `Matches`/`Vec` on every `aorte.parse` | frozen/prepared spec path so parse no longer rebuilds `cli.Spec` (ARCHITECTURE.md section 9 S1), then budget 0 |
 | `aorte/budget_tests.blood:29` (`describe_ping`) | 3 | spec describe stays within its measured budget | `cli.describe<T>` itself allocates inside `std.cli` | upstream std change or a cached spec owned outside aorte; not closable in aorte alone |
-| `aorte/fast_tests.blood:880` (`fast_table_build_budget`) | 39 | fast-table build allocation budget holds | building the fast table copies flag, field, alias and delimiter strings out of `cli.Spec` / `Ext` into owned storage | build the table once at startup with a planned arena/borrowed views, then ratchet the budget down |
+| `aorte/fast_tests.blood:880` (`fast_table_build_budget`) | 37 | fast-table build allocation budget holds (INV-23) | 33 allocations happen inside `std.cli.help` (std-owned; the only public way to read option spellings) and 4 are the table's output vectors (`nodes`, `flags`, per-node `long_slots`, `fields`); the sort buffers are gone | expose a `cli.Spec` spelling accessor upstream (ADR-0015) or build the table once at startup from pre-rendered help/doc storage; either removes the 33-alloc help call and closes this hole |
 
 The zero budgets in `aorte/fast_tests.blood` back INV-02/INV-03/INV-22 and are
 not escapes. The owning `rest`/`words_at`/`extras_at` wrappers still allocate

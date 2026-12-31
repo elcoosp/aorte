@@ -223,3 +223,13 @@ status = "enforced"
 mechanism = "aorte/fast_tests.blood::per-accessor allocation budgets hold | aorte/fast_tests.blood::fill_words and fill_extras reuse caller-owned vecs | aorte/fast_tests.blood::text_view borrows the value instead of owning it"
 gate = "G2"
 justification = ""
+
+[[inv]]
+id = "INV-23"
+statement = "fast_table build stays within 37 heap allocations for a one-node, two-flag spec: 4 output vectors plus 33 allocations inside std.cli.help (@budget(max_heap_allocs: 37))."
+tier = "T0"
+target = "T0"
+status = "enforced"
+mechanism = "aorte/fast_tests.blood::fast-table build allocation budget holds"
+gate = "G2"
+justification = ""

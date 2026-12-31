@@ -192,3 +192,7 @@ lint: clean (0 warnings)
   fuzz private helpers/renames, discarded interpolation, clone-then-clear); only the public-API
   `lex_banned_suffix` on `aorte.parse_fast` remains, recorded in `PROOF_HOLES.md`.
 - Gate: `blood check` ok, `blood lint` 0 warnings (1 advice), **263/263 tests**.
+- Fast-table build budget: removed the two sort-buffer allocations in
+  `build_long_slots`/`build_fields` (direct ordered insert); build ratchets
+  39 -> 37 pinned by INV-23. Remaining 33 allocations are inside `std.cli.help`
+  (std-owned spelling source), recorded in `PROOF_HOLES.md`.

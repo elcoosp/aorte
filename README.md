@@ -2,9 +2,9 @@
 
 <img src="https://cdn.jsdelivr.net/gh/elcoosp/aorte@main/docs/logo.png" width="300" alt="aorte logo">
 
-**The CLI experience layer for Blood — docs, completions, config provenance and a 27 ns zero-allocation argv scanner**
+**The CLI experience layer for Blood — docs, completions, config provenance and a 27 ns zero-allocation argv scanner (blood 0.0.26)**
 
-Derive-first commands stay exactly as `std.cli` wrote them. aorte adds the layers std leaves out, and a fast path that cuts a 3-token parse from 612 ns to 27 ns (42 ns with the same per-call argv clone, 14.6×; blood 0.0.26, `Mac-mini-2.local` arm64, 2026-12-29; `bench/ledger.jsonl` S1 `parse_ns_per_call`, `fast_scan_ns`, `fast_scan_clone_ns`) without breaking a single test against it.
+Derive-first commands stay exactly as `std.cli` wrote them. aorte adds the layers std leaves out, and a fast path that cuts a 3-token parse from 612 ns to 27 ns (42 ns with the same per-call argv clone, 14.6×; historical 0.0.26 measurement, `Mac-mini-2.local` arm64, 2026-12-29, not re-measured on 0.0.29; `bench/ledger.jsonl` S1 `parse_ns_per_call`, `fast_scan_ns`, `fast_scan_clone_ns`). On Blood 0.0.29 (2026-12-31) the same bench binary's ABBA ratio `fast_scan_ns`/`parse_ns` is **0.0514** (spread 0.0027..0.2089, load 126→118), so the order-of-magnitude lead holds without breaking a single test against it.
 
 <a href="https://github.com/elcoosp/aorte/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/elcoosp/aorte/ci.yml?style=flat-square&label=ci" alt="CI status"/></a>
 <a href="https://github.com/elcoosp/aorte/releases/latest"><img src="https://img.shields.io/github/v/release/elcoosp/aorte?style=flat-square" alt="Latest release"/></a>
@@ -68,23 +68,26 @@ pub fn main() -> u8 needs { std.sys.Env, std.sys.Stdio } {
   the tests, and a benchmark ledger instead of adjectives.
 - **A fast path worth the name** — `aorte.scan` parses a 3-token argv in
   **27 ns with zero heap allocations** (42 ns with the same per-call argv clone;
-  blood 0.0.26, `Mac-mini-2.local` arm64, 2026-12-29; `bench/ledger.jsonl` S1
+  historical 0.0.26 measurement, `Mac-mini-2.local` arm64, 2026-12-29, not
+  re-measured on 0.0.29; `bench/ledger.jsonl` S1
   `fast_scan_ns`, `fast_scan_clone_ns`, `fast_scan_heap_allocs`), against
-  612 ns for `aorte.parse` (`parse_ns_per_call`), with subcommands, aliases,
-  negation and relations.
+  612 ns for `aorte.parse` (`parse_ns_per_call`) — still 0.0514× by ABBA on
+  Blood 0.0.29 (2026-12-31, spread 0.0027..0.2089, load 126→118) — with
+  subcommands, aliases, negation and relations.
 
 ## The fast path
 
 `std.cli`'s reusable-spec parse measured 493 ns on blood 0.0.26
 (`bench/ledger.jsonl` S1 `parse_prepared_ns_per_call`; includes a per-call argv
-clone), and `cli.matches(spec.clone(), args)` 444 ns (`matches_ns`):
+clone; historical 0.0.26 measurement, not re-measured on 0.0.29), and
+`cli.matches(spec.clone(), args)` 444 ns (`matches_ns`):
 `cli.Spec` is `move`-only and `cli.Matches` is sealed. aorte's answer is its own
 matcher.
 
 ```blood
-let table = aorte.fast_table(aorte.spec_for<Greet>(ext), ext)  // once, 19.4 µs
+let table = aorte.fast_table(aorte.spec_for<Greet>(ext), ext)  // once, 19.4 µs (0.0.26)
 let s = aorte.Scratch.new()
-let _ = aorte.scan(table, argv, mut s)?                        // 27 ns (42 w/ argv clone), 0 allocs
+let _ = aorte.scan(table, argv, mut s)?                        // 27 ns (42 w/ argv clone), 0 allocs (0.0.26)
 let count = s.uint(table, argv, "count", 1)
 let names = s.rest(argv)                                       // positionals
 let cmd   = s.sub(table)                                       // chosen subcommand
@@ -106,7 +109,8 @@ asserts ≥ 30), and a 60-case generated fuzz corpus comparing accept/reject
 
 Measured on `Mac-mini-2.local` (arm64), blood 0.0.26, release build, 50 000
 iterations, min of five runs, in a quiet window (1-minute load average 7.79 at
-start; `sh bench/run.sh /tmp/aorte-bench`); each figure is the matching 0.0.26
+start; `sh bench/run.sh /tmp/aorte-bench`); **historical 0.0.26 measurement,
+not re-measured on 0.0.29**; each figure is the matching 0.0.26
 `bench/ledger.jsonl` S1 record (`heap_allocs_parse_total` is the 0.0.23 record;
 setup costs are measured separately as `argv_clone_ns` 16, `ext_build_ns` 21,
 `scratch_new_ns` 9, so both parse and scan pay the same per-call argv clone):
@@ -118,21 +122,29 @@ setup costs are measured separately as `argv_clone_ns` 16, `ext_build_ns` 21,
 | `aorte.scan` | **27** (42 with argv clone) | **0** |
 | `aorte.man_page` → `man_prepared` | 4052 → **1892** | — |
 
-Startup and binary size (S4/S5) and a tiny Rust clap 4.6.10 CLI parsing the same
+Startup, binary size (S4/S5) and a tiny Rust clap 4.6.10 CLI parsing the same
 3-token argv (`bench/competitors/clap`, built only by `bench/run.sh`, never by
-CI) measured the same way:
+CI) were measured on blood 0.0.26 (2026-12-29); the startup/wall rows and the
+clap column are historical 0.0.26 measurements and were not re-measured on
+0.0.29. Binary size was re-measured on blood 0.0.29 (2026-12-31); process
+startup on 0.0.29 is **unmeasured** (ABBA wall ratio 0.8383, spread
+0.4805..1.1058, load 272 — the spread includes 1 and exceeds the 0.5-2.5×
+self-comparison noise floor):
 
 | metric | aorte | std.cli | clap |
 |---|---|---|---|
-| startup `--version`, median | **3.856 ms** | 5.733 ms | 5.461 ms |
-| process `-n 2 --tls`, median | **4.513 ms** | 5.592 ms | 5.487 ms |
-| binary size | 633 451 B (+18 B vs std.cli) | 633 433 B | **518 016 B** |
-| in-process parse (with argv clone) | **493 ns** | 444 ns | 4005 ns |
+| startup `--version`, median (0.0.26) | **3.856 ms** | 5.733 ms | 5.461 ms |
+| process `-n 2 --tls`, median (0.0.26) | **4.513 ms** | 5.592 ms | 5.487 ms |
+| binary size (0.0.29) | **583 178 B** (+18 B vs std.cli) | 583 160 B | 518 016 B (0.0.26) |
+| in-process parse, with argv clone (0.0.26) | **493 ns** | 444 ns | 4005 ns |
 
-aorte wins on parse latency, process wall time and binary size against std.cli
-(+18 B, inside the +15 KB S5 budget after the explain stack became opt-in); it
-loses on command construction (`describe_ns` 175 vs clap's 113) and clap is
-115 435 B smaller than aorte. The ledger keys
+On the historical 0.0.26 measurement aorte won on parse latency, process wall
+time and binary size against std.cli; on 0.0.29 the parse lead still holds
+(ABBA 0.0514) and binary size is still +18 B, inside the +15 KB S5 budget
+after the explain stack became opt-in, while the startup wall difference is
+unmeasured. It loses on command construction (`describe_ns` 175 vs clap's
+113, 0.0.26) and clap was 115 435 B smaller than aorte in the 0.0.26
+measurement. The ledger keys
 are `startup_version_aorte_ms`, `startup_version_std_ms`,
 `startup_version_clap_ms`, `parse_wall_aorte_ms`, `parse_wall_std_ms`,
 `parse_wall_clap_ms`, `startup_aorte_bytes`, `startup_std_bytes`,
@@ -215,7 +227,7 @@ flowchart TD
     C --> D["aorte.CommandDoc"]
     D --> E["man · markdown · completion · explain · diagram · diagnostics"]
     B --> F["aorte.fast_table"]
-    F --> G["aorte.scan(table, argv, scratch)<br/>27 ns · 0 allocs"]
+    F --> G["aorte.scan(table, argv, scratch)<br/>27 ns · 0 allocs (0.0.26)"]
 ```
 
 `aorte.CommandDoc` is parsed from the public help surface because `cli.Arg`'s

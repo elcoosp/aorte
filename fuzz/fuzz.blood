@@ -594,16 +594,24 @@ fn class8(n: u64) -> u8 {
     }
 }
 
+/// The three layer hits of one field.
+@derive(Copy)
+pub struct LayerHits {
+    cli: bool,
+    env: bool,
+    file: bool,
+}
+
 /// The three layer bits of one field, as one 0..=7 bucket.
-priv fn layer_bits(cli_hit: bool, env_hit: bool, file_hit: bool) -> u8 {
+priv fn layer_bits(hits: LayerHits) -> u8 {
     let n: u64 = 0u64
-    if cli_hit {
+    if hits.cli {
         n += 1u64
     }
-    if env_hit {
+    if hits.env {
         n += 2u64
     }
-    if file_hit {
+    if hits.file {
         n += 4u64
     }
     class8(n)
@@ -746,16 +754,16 @@ impl coag.campaign.Target for ManRoffTarget {
 @derive(Copy)
 pub struct ProvenanceTarget {}
 
-priv fn naive_rank(cli_hit: bool, env_hit: bool, file_hit: bool) -> u64 {
-    if cli_hit { 1u64 } else if env_hit { 2u64 } else if file_hit { 3u64 } else { 4u64 }
+priv fn naive_rank(hits: LayerHits) -> u64 {
+    if hits.cli { 1u64 } else if hits.env { 2u64 } else if hits.file { 3u64 } else { 4u64 }
 }
 
-priv fn naive_shadowed(cli_hit: bool, env_hit: bool, file_hit: bool) -> u64 {
+priv fn naive_shadowed(hits: LayerHits) -> u64 {
     let n: u64 = 0
-    if cli_hit && env_hit {
+    if hits.cli && hits.env {
         n += 1u64
     }
-    if (cli_hit || env_hit) && file_hit {
+    if (hits.cli || hits.env) && hits.file {
         n += 1u64
     }
     n
@@ -795,7 +803,7 @@ impl coag.campaign.Target for ProvenanceTarget {
         let j: u64 = 0
         while j < 3u64 {
             let env_applies: bool = env_hit[j] && binds[j].env.len() > 0u64
-            let rank: u64 = naive_rank(cli_hit[j], env_applies, file_hit[j])
+            let rank: u64 = naive_rank(LayerHits { cli: cli_hit[j], env: env_applies, file: file_hit[j] })
             let want_value: str = if rank == 1u64 {
                 "cli-${j}"
             } else if rank == 2u64 {
@@ -825,7 +833,7 @@ impl coag.campaign.Target for ProvenanceTarget {
                     "field ${binds[j].field}: value '${r.value}' want '${shown}'",
                 )
             }
-            let want_shadowed: u64 = naive_shadowed(cli_hit[j], env_applies, file_hit[j])
+            let want_shadowed: u64 = naive_shadowed(LayerHits { cli: cli_hit[j], env: env_applies, file: file_hit[j] })
             if r.shadowed.len() != want_shadowed {
                 return coag.campaign.Coverage.fail(
                     fail_id("provenance", "shadowed"),
@@ -848,9 +856,9 @@ impl coag.campaign.Target for ProvenanceTarget {
             )
         }
         let edges: Vec<coag.corpus.EdgeBucket> = [
-            coag.corpus.EdgeBucket { slot: 1u32, bucket: layer_bits(cli_hit[0], env_hit[0], file_hit[0]) },
-            coag.corpus.EdgeBucket { slot: 2u32, bucket: layer_bits(cli_hit[1], env_hit[1], file_hit[1]) },
-            coag.corpus.EdgeBucket { slot: 3u32, bucket: layer_bits(cli_hit[2], env_hit[2], file_hit[2]) },
+            coag.corpus.EdgeBucket { slot: 1u32, bucket: layer_bits(LayerHits { cli: cli_hit[0], env: env_hit[0], file: file_hit[0] }) },
+            coag.corpus.EdgeBucket { slot: 2u32, bucket: layer_bits(LayerHits { cli: cli_hit[1], env: env_hit[1], file: file_hit[1] }) },
+            coag.corpus.EdgeBucket { slot: 3u32, bucket: layer_bits(LayerHits { cli: cli_hit[2], env: env_hit[2], file: file_hit[2] }) },
         ]
         coag.campaign.Coverage.hit(edges)
     }
@@ -1025,9 +1033,7 @@ priv fn check_layered_row(
     field: str,
     rank: u64,
     val: str,
-    cli_hit: bool,
-    env_hit: bool,
-    file_hit: bool,
+    hits: LayerHits,
 ) -> Option<str> {
     if r.field != field {
         return .Some("field '${r.field}' want '${field}'")
@@ -1039,7 +1045,7 @@ priv fn check_layered_row(
     if r.value != val {
         return .Some("field ${field}: row value '${r.value}' want '${val}'")
     }
-    let want_shadowed: u64 = naive_shadowed(cli_hit, env_hit, file_hit)
+    let want_shadowed: u64 = naive_shadowed(hits)
     if r.shadowed.len() != want_shadowed {
         return .Some("field ${field}: ${r.shadowed.len()} shadowed want ${want_shadowed}")
     }
@@ -1115,9 +1121,9 @@ impl coag.campaign.Target for LayeredTarget {
                 )
             },
         }
-        let p_rank: u64 = naive_rank(cli_hit[0], env_hit[0], file_hit[0])
-        let t_rank: u64 = naive_rank(cli_hit[1], env_hit[1], file_hit[1])
-        let c_rank: u64 = naive_rank(cli_hit[2], env_hit[2], file_hit[2])
+        let p_rank: u64 = naive_rank(LayerHits { cli: cli_hit[0], env: env_hit[0], file: file_hit[0] })
+        let t_rank: u64 = naive_rank(LayerHits { cli: cli_hit[1], env: env_hit[1], file: file_hit[1] })
+        let c_rank: u64 = naive_rank(LayerHits { cli: cli_hit[2], env: env_hit[2], file: file_hit[2] })
         let p_raw: str = if p_rank == 1u64 {
             port_cli.clone()
         } else if p_rank == 2u64 {
@@ -1172,15 +1178,15 @@ impl coag.campaign.Target for LayeredTarget {
                 "rows ${parsed.rows.len()} want 3",
             )
         }
-        let bad0: Option<str> = check_layered_row(parsed.rows[0].clone(), "port", p_rank, p_raw, cli_hit[0], env_hit[0], file_hit[0])
+        let bad0: Option<str> = check_layered_row(parsed.rows[0].clone(), "port", p_rank, p_raw, LayerHits { cli: cli_hit[0], env: env_hit[0], file: file_hit[0] })
         if bad0 is .Some(why) {
             return coag.campaign.Coverage.fail(fail_id("layered", "row"), why)
         }
-        let bad1: Option<str> = check_layered_row(parsed.rows[1].clone(), "tls", t_rank, t_raw, cli_hit[1], env_hit[1], file_hit[1])
+        let bad1: Option<str> = check_layered_row(parsed.rows[1].clone(), "tls", t_rank, t_raw, LayerHits { cli: cli_hit[1], env: env_hit[1], file: file_hit[1] })
         if bad1 is .Some(why) {
             return coag.campaign.Coverage.fail(fail_id("layered", "row"), why)
         }
-        let bad2: Option<str> = check_layered_row(parsed.rows[2].clone(), "config", c_rank, c_raw, cli_hit[2], env_hit[2], file_hit[2])
+        let bad2: Option<str> = check_layered_row(parsed.rows[2].clone(), "config", c_rank, c_raw, LayerHits { cli: cli_hit[2], env: env_hit[2], file: file_hit[2] })
         if bad2 is .Some(why) {
             return coag.campaign.Coverage.fail(fail_id("layered", "row"), why)
         }
@@ -1211,9 +1217,9 @@ impl coag.campaign.Target for LayeredTarget {
             )
         }
         let edges: Vec<coag.corpus.EdgeBucket> = [
-            coag.corpus.EdgeBucket { slot: 1u32, bucket: layer_bits(cli_hit[0], env_hit[0], file_hit[0]) },
-            coag.corpus.EdgeBucket { slot: 2u32, bucket: layer_bits(cli_hit[1], env_hit[1], file_hit[1]) },
-            coag.corpus.EdgeBucket { slot: 3u32, bucket: layer_bits(cli_hit[2], env_hit[2], file_hit[2]) },
+            coag.corpus.EdgeBucket { slot: 1u32, bucket: layer_bits(LayerHits { cli: cli_hit[0], env: env_hit[0], file: file_hit[0] }) },
+            coag.corpus.EdgeBucket { slot: 2u32, bucket: layer_bits(LayerHits { cli: cli_hit[1], env: env_hit[1], file: file_hit[1] }) },
+            coag.corpus.EdgeBucket { slot: 3u32, bucket: layer_bits(LayerHits { cli: cli_hit[2], env: env_hit[2], file: file_hit[2] }) },
             coag.corpus.EdgeBucket { slot: 4u32, bucket: class8(p_rank + t_rank + c_rank) },
         ]
         coag.campaign.Coverage.hit(edges)

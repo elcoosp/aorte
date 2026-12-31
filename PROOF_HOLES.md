@@ -1,7 +1,7 @@
 # Proof holes
 
 Escapes that exist today, with why they are there and what would close them.
-State at 2026-12-31 (Blood 0.0.28 local). This file shrinks; new escapes are
+State at 2026-12-31 (Blood 0.0.29 local). This file shrinks; new escapes are
 added here when an invariant has to be weakened.
 
 ## Lint allowances (`blood-lint.json`)
@@ -40,13 +40,18 @@ inline size.
 
 No advice suppression exists: `blood-lint.json` has an empty `allow` list,
 and there is no inline advice/allow pragma in `aorte/`. `blood lint` exits 0
-with 0 warnings and one remaining advice-level diagnostic, down from 170:
-`aorte/from_found.blood:11` `lex_banned_suffix` on the public function
-`aorte.parse_fast`. Its printed fix renames the public entry point, which the
-superset contract forbids, so it is deliberately skipped. The other 169 advice
-diagnostics were fixed at the source (`needless_clone`, `unused_needs`,
-`unmarked_copy`, `bool_param_flag`, `lex_stutter_type`, `clone_then_clear`,
-`discarded_allocating_call`). Any future suppression must be recorded here with
+with 0 warnings. Blood 0.0.29 added `trivial_alias` and `forwarding_twin`, so
+the advice residue is 7, all skipped for the same reason: their printed fix
+removes or renames a public entry point, which the superset contract forbids.
+They are `lex_banned_suffix` on `aorte.parse_fast`, `trivial_alias` on
+`aorte.line_is`, `aorte.multicall` and `aorte.spec_for`, and
+`forwarding_twin` on `aorte.man_from_doc`, `aorte.markdown_from_doc` and
+`aorte.rich_render`. The 169 advice diagnostics cleared earlier were fixed at
+the source (`needless_clone`, `unused_needs`, `unmarked_copy`,
+`bool_param_flag`, `lex_stutter_type`, `clone_then_clear`,
+`discarded_allocating_call`), and the four `bool_param_flag` findings 0.0.29
+raised in `fuzz/fuzz.blood` were fixed by grouping the three layer booleans
+into `aorte.fuzz.LayerHits`. Any future suppression must be recorded here with
 its justification, and the lint gate must stay at zero warnings.
 
 ## Bounded model check and model/code correspondence

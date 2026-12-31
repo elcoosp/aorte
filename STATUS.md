@@ -233,6 +233,18 @@ lint: clean (0 warnings)
   INV-06, INV-07, INV-09, INV-17.
   Tier counts: T0=8, T1=0, T2=11, T3=0, T4=4.
 
+## Blood 0.0.29 upgrade
+
+- `blood toolchain install 0.0.29`, pin 0.0.28 -> 0.0.29 in `workspace.blood`, `blood pkg update`
+  refreshed the lock (config/toml/verify moved to e81cbcb1b714). README badge and maturity
+  pins, PROOF_HOLES state line and the CI install step updated.
+- Gate on 0.0.29: `blood check` ok, `blood lint` 0 warnings, **273/273 tests** (including the
+  11 fuzz targets and the ledger ratchet).
+- 0.0.29 lint additions: `trivial_alias` (3) and `forwarding_twin` (3) hit public entry points
+  whose fix removes them, so they are kept and recorded in PROOF_HOLES.md; the four
+  `bool_param_flag` findings in `fuzz/fuzz.blood` were fixed by grouping the layer booleans
+  into `aorte.fuzz.LayerHits`.
+
 ## Tier ratchet wave 3 (T4 -> T2 bounded counts)
 
 - Lowered INV-09 (candidate counts 0..3 over {empty, a, b} x description
@@ -244,3 +256,4 @@ lint: clean (0 warnings)
   round trip/idempotence, including a malformed exit after a valid one).
   T4 now holds only INV-06 and INV-07 (std.cli parity).
   Tier counts: T0=8, T1=0, T2=13, T3=0, T4=2.
+

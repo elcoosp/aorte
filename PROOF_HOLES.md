@@ -54,6 +54,17 @@ raised in `fuzz/fuzz.blood` were fixed by grouping the three layer booleans
 into `aorte.fuzz.LayerHits`. Any future suppression must be recorded here with
 its justification, and the lint gate must stay at zero warnings.
 
+## Parity grid scope (INV-06, INV-07)
+
+The 585-argv grid is a T2 bounded proof, not a language-equivalence proof.
+INV-06 compares `aorte.parse` with `cli.parse_spec`, which it wraps, so that
+grid exercises the wrapper and `Ext` plumbing rather than an independent
+evaluator; INV-07 compares the fast scanner, which is independent, against the
+same reference. The grid's alphabet covers `-n`, `--name=ana`, `--tag=a,b`,
+`--no-tls`, `add`, `--`, `x` and `--nope`, so the `rm` subcommand's `-f` and
+attached values on negated flags are covered by the corpus and fuzz lanes, not
+by the grid.
+
 ## Bounded model check and model/code correspondence
 
 - `aorte/scanner_tests.blood` checks the scanner phase model with

@@ -66,7 +66,7 @@ justification = ""
 
 [[inv]]
 id = "INV-07"
-statement = "The fast scanner agrees with the std.cli reference on accept vs reject, error kind and decoded field values; proved exhaustively over all 585 argvs of length <= 3 from the 8-token alphabet {-n, --name=ana, --tag=a,b, --no-tls, add, --, x, --nope} for the GridCli spec (subcommand add/rm, short and long flags, attached values, a delimiter-split Vec, a negated flag, --, positional operands and unknown tokens), alongside the generated fuzz corpus and the per-case accept/reject matrix."
+statement = "The fast scanner agrees with the std.cli reference on accept vs reject, error kind and decoded field values; proved exhaustively over all 585 argvs of length <= 3 from the 8-token alphabet {-n, --name=ana, --tag=a,b, --no-tls, add, --, x, --nope} for the GridCli spec (subcommand add/rm, short and long flags, attached values, a delimiter-split Vec, a negated flag, --, positional operands and unknown tokens), alongside the generated fuzz corpus and the per-case accept/reject matrix. The grid table opts the repeatable `--tag` field in through `with_repeat`."
 tier = "T2"
 target = "T2"
 status = "enforced"

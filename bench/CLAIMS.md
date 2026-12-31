@@ -33,15 +33,15 @@ ratios (`bench/abba.sh`, 5 pairs) were recorded; host `Mac-mini-2.local`
 
 | Comparison | Metric | 0.0.29 ABBA ratio A/B | Spread | Load before → after | Reading |
 |---|---|---:|---|---|---|
-| aorte scan vs aorte parse, same binary | `fast_scan_ns` / `parse_ns` | **0.0514** | 0.0027..0.2089 | 126.29 → 117.80 | scan still an order of magnitude under parse; every pair ratio < 1 |
+| aorte scan vs aorte parse, same binary | `fast_scan_ns` / `parse_ns` | **0.0514** | 0.0027..0.2089 | 126.29 → 117.80 | scan well under parse (about 19x median, at least 4.8x on the worst pair); every pair ratio < 1 |
 | aorte vs std.cli, `--version` wall | wall clock | 0.8383 | 0.4805..1.1058 | 272.36 → 272.36 | **unmeasured**: the spread includes 1 and is wider than the effect |
 | self-comparison (noise floor) | `parse_ns` / `parse_ns` | 0.9512 | 0.5562..2.5253 | 124.14 → 126.99 | noise floor for this session |
 | self-comparison (noise floor) | `fast_scan_ns` / `fast_scan_ns` | 0.9234 | 0.5057..2.1042 | 268.37 → 142.66 | noise floor; load fell mid-run |
 
 The self-comparisons put the pair-ratio noise floor at roughly 0.5-2.5× on
 this session, so only the scan-vs-parse ratio is claimed on 0.0.29: all five
-pairs were below 1 (max 0.21), so `aorte.scan` is still an order of magnitude
-cheaper than `aorte.parse`. The 0.0.26 startup wall-clock claim is **not
+pairs were below 1 (max 0.21), so `aorte.scan` is still well under
+`aorte.parse` (about 19x at the median, at least 4.8x on the worst pair). The 0.0.26 startup wall-clock claim is **not
 re-established**: the 0.0.29 wall ratio is unmeasured. Binary size is not
 load-sensitive and was re-measured on 0.0.29: `startup_aorte_bytes` 583 178 B
 vs `startup_std_bytes` 583 160 B = `binary_delta_bytes` **+18 B** (same +18 B
@@ -102,8 +102,7 @@ for `aorte.parse` (`parse_ns_per_call`) and 493 ns for `aorte.parse_prepared`
 (`parse_prepared_ns_per_call`). That is 14.6× like-for-like (42 ns vs 612 ns)
 and 22.7× for the scan itself (27 ns vs 612 ns). On Blood 0.0.29 the
 re-established evidence is the ABBA ratio above: `fast_scan_ns`/`parse_ns` =
-**0.0514** (spread 0.0027..0.2089, load 126→118), i.e. the order-of-magnitude
-lead holds.
+**0.0514** (spread 0.0027..0.2089, load 126→118), i.e. scan stays well under parse (about 19x median, at least 4.8x on the worst pair).
 
 Setup is now measured separately so parse and scan share the same footing:
 `argv_clone_ns` 16, `ext_build_ns` 21, `scratch_new_ns` 9, `describe_ns` 175,

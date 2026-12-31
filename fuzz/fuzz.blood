@@ -663,7 +663,7 @@ impl coag.campaign.Target for CompletionTarget {
         let expected: Vec<str> = []
         let i: u64 = 0
         while i < names.len() {
-            if names[i].starts_with(prefix.clone()) {
+            if names[i].starts_with(prefix) {
                 expected.push(names[i].clone())
             }
             i += 1
@@ -677,7 +677,7 @@ impl coag.campaign.Target for CompletionTarget {
         }
         let j: u64 = 0
         while j < got.len() {
-            if !got[j].starts_with(prefix.clone()) {
+            if !got[j].starts_with(prefix) {
                 return coag.campaign.Coverage.fail(
                     fail_id("completion", "outside-prefix"),
                     "candidate '${got[j]}' does not start with '${prefix}'",
@@ -1345,7 +1345,7 @@ impl coag.campaign.Target for CompletionReplyTarget {
         let directive: u32 = completion.directive
         let i: u64 = 0
         while i < items.len() {
-            if !items[i].value.starts_with(prefix.clone()) {
+            if !items[i].value.starts_with(prefix) {
                 return coag.campaign.Coverage.fail(
                     fail_id("completion_reply", "outside-prefix"),
                     "candidate '${items[i].value}' does not start with '${prefix}'",

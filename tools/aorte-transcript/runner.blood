@@ -202,7 +202,7 @@ pub fn run_transcripts(files: Vec<str>, options: RunOptions) -> RunReport needs 
         for c in cases {
             let program = if c.argv.len() > 0 { c.argv[0].clone() } else { "" }
             let outcome = try {
-                execute_case(program.clone(), c.clone(), options.clone(), cache_dir.clone())?
+                execute_case(program.clone(), c.clone(), options, cache_dir)?
             } catch {
                 std.sys.IoError { .. } => ExecOutcome { error: "could not run ${program}" },
             }

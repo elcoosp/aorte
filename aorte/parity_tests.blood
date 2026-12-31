@@ -134,7 +134,7 @@ fn assert_kinds<T: cli.Command>(name: str, table: FastTable, cases: Vec<Vec<str>
     let i: u64 = 0
     while i < cases.len() {
         let argv = cases[i].clone()
-        let got = scan_kind(table.clone(), argv.clone())
+        let got = scan_kind(table, argv.clone())
         let want = run_case<T>(Ext.new(name.clone()), argv.clone())
         if got != want {
             assert "MISMATCH ${name} [${std.text.join(argv, " ")}] fast=${got} std=${want}" == ""
@@ -236,7 +236,7 @@ test "grouped short options and values match std" {
     let i: u64 = 0
     while i < accepted.len() {
         let argv = accepted[i].clone()
-        let fast = parse_fast<ParityServe>(t.clone(), argv.clone())?
+        let fast = parse_fast<ParityServe>(t, argv.clone())?
         let slow = parse<ParityServe>(Ext.new("parity-serve"), argv.clone())?
         assert fast.port == slow.port
         assert fast.aflag == slow.aflag
@@ -332,7 +332,7 @@ test "optional policy bits match std when opted in" {
     let i: u64 = 0
     while i < cases.len() {
         let argv = cases[i].clone()
-        let got = scan_kind(hyp.clone(), argv.clone())
+        let got = scan_kind(hyp, argv.clone())
         let std_out = run_case<ParityHyphen>(Ext.new("parity-hyphen"), argv.clone())
         if got != std_out {
             assert "MISMATCH hyphen [${std.text.join(argv, " ")}] fast=${got} std=${std_out}" == ""

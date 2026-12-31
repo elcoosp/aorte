@@ -1,4 +1,4 @@
 {
   "lexicon": true,
-  "allow": ["clone_in_loop"]
+  "allow": []
 }

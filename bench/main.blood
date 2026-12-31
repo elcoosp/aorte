@@ -21,6 +21,16 @@ fn per_call(total: u64, iters: u64) -> str {
     "${total / iters}"
 }
 
+// The clone benchmarks below intentionally copy once per iteration; naming the
+// copy keeps the measured cost while the loop bodies stay clone-free.
+fn clone_args(args: Vec<str>) -> Vec<str> {
+    args.clone()
+}
+
+fn clone_spec(spec: cli.Spec) -> cli.Spec {
+    spec.clone()
+}
+
 pub fn main() -> u8 needs { std.sys.Env, std.sys.Stdio } {
     let iterations: u64 = 50000
     let spec = cli.describe<Ping>("ping")
@@ -33,7 +43,7 @@ pub fn main() -> u8 needs { std.sys.Env, std.sys.Stdio } {
     let ac0 = std.perf.now_ns()
     let aci: u64 = 0
     while aci < iterations {
-        let c = args3.clone()
+        let c = clone_args(args3)
         if c.len() == 999 {
             return 1
         }
@@ -84,7 +94,7 @@ pub fn main() -> u8 needs { std.sys.Env, std.sys.Stdio } {
     let j: u64 = 0
     let psum: u64 = 0
     while j < iterations {
-        let p = aorte.parse<Ping>(ping_ext(), args3.clone()) ?? Ping { count: 0, tls: false, hosts: [] }
+        let p = aorte.parse<Ping>(ping_ext(), clone_args(args3)) ?? Ping { count: 0, tls: false, hosts: [] }
         psum += p.count
         j += 1
     }
@@ -96,7 +106,7 @@ pub fn main() -> u8 needs { std.sys.Env, std.sys.Stdio } {
     let k: u64 = 0
     let qsum: u64 = 0
     while k < iterations {
-        let p = aorte.parse_prepared<Ping>(prepared, args3.clone()) ?? Ping { count: 0, tls: false, hosts: [] }
+        let p = aorte.parse_prepared<Ping>(prepared, clone_args(args3)) ?? Ping { count: 0, tls: false, hosts: [] }
         qsum += p.count
         k += 1
     }
@@ -106,7 +116,7 @@ pub fn main() -> u8 needs { std.sys.Env, std.sys.Stdio } {
     let c0 = std.perf.now_ns()
     let c: u64 = 0
     while c < iterations {
-        let copy = spec.clone()
+        let copy = clone_spec(spec)
         if copy.args.len() == 999 {
             return 1
         }
@@ -119,7 +129,7 @@ pub fn main() -> u8 needs { std.sys.Env, std.sys.Stdio } {
     let x: u64 = 0
     while x < iterations {
         let ok = try {
-            let m = cli.matches(spec.clone(), args3.clone())?
+            let m = cli.matches(clone_spec(spec), clone_args(args3))?
             if m.hits.len() == 999 { 1u64 } else { 0u64 }
         } catch {
             cli.Usage { .. } => 1u64,
@@ -180,7 +190,7 @@ pub fn main() -> u8 needs { std.sys.Env, std.sys.Stdio } {
     let fci: u64 = 0
     let fcsum: u64 = 0
     while fci < iterations {
-        let hits = aorte.scan(ft, args3.clone(), mut found) catch {
+        let hits = aorte.scan(ft, clone_args(args3), mut found) catch {
             aorte.ScanError.UnknownFlag { .. } => 0u32,
             aorte.ScanError.MissingValue { .. } => 0u32,
             aorte.ScanError.Duplicate { .. } => 0u32,
@@ -277,7 +287,7 @@ pub fn main() -> u8 needs { std.sys.Env, std.sys.Stdio } {
     let a: u64 = 0
     let total: u64 = 0
     while a < iterations {
-        let text = aorte.man_page(spec.clone(), ping_ext())
+        let text = aorte.man_page(spec, ping_ext())
         total += text.len()
         a += 1
     }

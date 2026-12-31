@@ -238,7 +238,7 @@ test "the fast scan agrees with std on accept vs reject" {
             ScanError.MissingDependency { .. } => "err",
             ScanError.Conflict { .. } => "err",
         }
-        let std_ok = run_case<FastServe>(ext.clone(), argv)
+        let std_ok = run_case<FastServe>(ext, argv)
         let std_class = if std_ok == "ok" { "ok" } else { "err" }
         assert fast_ok == std_class
         i += 1
@@ -278,7 +278,7 @@ test "the fast path agrees with std across the generated fuzz corpus" {
     let checked: u64 = 0
     let i: u64 = 0
     while i < 60 {
-        let argv = argv_for(doc.clone(), mut tape, 4)
+        let argv = argv_for(doc, mut tape, 4)
         let fast_ok = try {
             let s = Scratch.new()
             let _ = scan(t, argv, mut s)?
@@ -295,13 +295,13 @@ test "the fast path agrees with std across the generated fuzz corpus" {
             ScanError.MissingDependency { .. } => "err",
             ScanError.Conflict { .. } => "err",
         }
-        let std_outcome = run_case<FastServe>(ext.clone(), argv.clone())
+        let std_outcome = run_case<FastServe>(ext, argv.clone())
         let std_class = if std_outcome == "ok" { "ok" } else { "err" }
         if fast_ok != std_class {
             assert "MISMATCH argv=[${std.text.join(argv.clone(), " ")}] fast=${fast_ok} std=${std_class}" == ""
         }
         if std_class == "ok" {
-            let std_g = aorte.parse<FastServe>(ext.clone(), argv.clone())?
+            let std_g = aorte.parse<FastServe>(ext, argv.clone())?
             let s = Scratch.new()
             let _ = scan(t, argv, mut s)?
             assert s.uint(t, argv, "port", 8080) == std_g.port.to_u64()

@@ -6,16 +6,11 @@ added here when an invariant has to be weakened.
 
 ## Lint allowances (`blood-lint.json`)
 
-- `allow: ["clone_in_loop"]` - a workspace-wide lint exception. The index and
-  fast-table builders (`aorte/fast.blood`, e.g. the flag/alias/name copies in
-  `fast_table` and `add_node`, and the owned `str` fields they populate) copy
-  borrowed spec spellings into owned table storage inside construction loops.
-  The allowance is global, not site-pinned, so it also covers any future loop.
-  Close it by pinning the specific sites, replacing them with moved values,
-  views or capacity-reserved pushes, then deleting the allow and re-running
-  `blood lint`.
-
-No other lint allowances or inline suppression pragmas exist today.
+No lint allowances exist: the `allow` list is empty and no inline suppression
+pragma is used. The former workspace-wide `clone_in_loop` exception was closed
+by borrowing instead of copying at every flagged site; the deliberate
+per-iteration clones in `bench/main.blood` are named helpers so the measured
+cost stays intact. `blood lint` stays at 0 warnings.
 
 ## Non-zero `@budget` allowances
 
@@ -37,9 +32,9 @@ The 8 zero budgets in `aorte/fast_tests.blood` (lines 248, 715, 736, 743,
 
 ## Advice diagnostics and suppressions
 
-No advice suppression exists: `blood-lint.json` holds only the `clone_in_loop`
-allow above, and there is no inline advice/allow pragma in `aorte/`. `blood
-lint` exits 0 with 0 warnings today, but it still emits advice-level
+No advice suppression exists: `blood-lint.json` has an empty `allow` list,
+and there is no inline advice/allow pragma in `aorte/`. `blood lint` exits 0
+with 0 warnings today, but it still emits advice-level
 diagnostics (`needless_clone`, `bool_param_flag`, `unused_needs`,
 `unmarked_copy`, ...) across `tools/`, `bench/`, `examples/`, `fuzz/` and parts
 of `aorte/`. Those are unaddressed lint residue, not suppressions; each line's

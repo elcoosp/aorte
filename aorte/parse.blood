@@ -388,8 +388,8 @@ fn cli_values_from<T: cli.Command>(ext: Ext, args: Vec<str>) -> Vec<(str, str)> 
     let i: u64 = 0
     while i < ext.binds.len() {
         let b = ext.binds[i]
-        if cli.count_hits(m.clone(), cli.ROOT_CMD, b.field.clone()) > 0 {
-            let texts = cli.texts(m.clone(), cli.ROOT_CMD, b.field.clone())
+        if cli.count_hits(m, cli.ROOT_CMD, b.field.clone()) > 0 {
+            let texts = cli.texts(m, cli.ROOT_CMD, b.field.clone())
             if texts.len() > 0 {
                 out.push((b.field.clone(), texts[texts.len() - 1].clone()))
             }
@@ -425,7 +425,7 @@ fn layered_args<T: cli.Command>(ext: Ext, args: Vec<str>, rows: Vec<Resolved>) -
         }
         let actual = if from_config { row.clone().reveal() } else { "" }
         if from_config && actual.len() > 0 {
-            let (spelling, takes_value) = bind_option(doc.clone(), row.field.clone())
+            let (spelling, takes_value) = bind_option(doc, row.field.clone())
             if takes_value {
                 out.push(spelling)
                 out.push(actual)

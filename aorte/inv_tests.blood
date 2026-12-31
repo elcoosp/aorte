@@ -1,0 +1,230 @@
+namespace aorte
+
+/// One entry of the proof-first invariant registry (inv.toml).
+pub struct InvEntry {
+    pub id: str = "",
+    pub statement: str = "",
+    pub tier: str = "",
+    pub target: str = "",
+    pub status: str = "",
+    pub mechanism: str = "",
+    pub gate: str = "",
+    pub justification: str = "",
+}
+
+fn unquote(raw: str) -> str {
+    let t = raw.trim()
+    if t.starts_with("\"") && t.ends_with("\"") && t.len() >= 2 {
+        return t[1..t.len() - 1].clone()
+    }
+    t.clone()
+}
+
+fn parse_kv(line: str) -> (str, str) {
+    let at = line.find("=") catch {
+        NotFound { .. } => line.len()
+    }
+    if at == line.len() {
+        return ("", "")
+    }
+    (line[0..at].trim().clone(), unquote(line[at + 1..line.len()]))
+}
+
+fn is_inv_id(s: str) -> bool {
+    if !s.starts_with("INV-") || s.len() < 5 {
+        return false
+    }
+    let digits = s[4..s.len()].clone()
+    let i: u64 = 0
+    while i < digits.len() {
+        let b = digits.byte(i)
+        if b < 48u8 || b > 57u8 {
+            return false
+        }
+        i += 1
+    }
+    true
+}
+
+fn tier_rank(t: str) -> i64 {
+    if t == "T0" {
+        return 0
+    }
+    if t == "T1" {
+        return 1
+    }
+    if t == "T2" {
+        return 2
+    }
+    if t == "T3" {
+        return 3
+    }
+    if t == "T4" {
+        return 4
+    }
+    -1
+}
+
+fn valid_status(s: str) -> bool {
+    s == "stated" || s == "modeled" || s == "enforced" || s == "proven"
+}
+
+pub fn parse_inv(text: str) -> Vec<InvEntry> {
+    let out: Vec<InvEntry> = []
+    let cur = InvEntry {}
+    let in_inv = false
+    let lines = text.lines()
+    let i: u64 = 0
+    while i < lines.len() {
+        let line = lines[i]
+        let t = line.trim()
+        if t.starts_with("[[inv]]") {
+            if in_inv {
+                out.push(cur)
+            }
+            cur = InvEntry {}
+            in_inv = true
+        } else if in_inv && t.len() > 0 && !t.starts_with("#") && t.contains("=") {
+            let (key, value) = parse_kv(t)
+            if key == "id" {
+                cur.id = value
+            } else if key == "statement" {
+                cur.statement = value
+            } else if key == "tier" {
+                cur.tier = value
+            } else if key == "target" {
+                cur.target = value
+            } else if key == "status" {
+                cur.status = value
+            } else if key == "mechanism" {
+                cur.mechanism = value
+            } else if key == "gate" {
+                cur.gate = value
+            } else if key == "justification" {
+                cur.justification = value
+            }
+        }
+        i += 1
+    }
+    if in_inv {
+        out.push(cur)
+    }
+    out
+}
+
+/// Structural checks over the registry text; one message per violation.
+/// An empty registry is a failure, never a vacuous pass.
+pub fn registry_problems(text: str) -> Vec<str> {
+    let problems: Vec<str> = []
+    let entries = parse_inv(text)
+    if entries.len() == 0 {
+        problems.push("inv.toml has zero invariants")
+        return problems
+    }
+    let i: u64 = 0
+    while i < entries.len() {
+        let e = entries[i]
+        if !is_inv_id(e.id) {
+            problems.push("entry ${i} has an invalid id: ${e.id}")
+        }
+        if e.statement.trim().len() == 0 {
+            problems.push("${e.id} has no statement")
+        }
+        let tier = tier_rank(e.tier)
+        if tier < 0 {
+            problems.push("${e.id} has an invalid tier: ${e.tier}")
+        }
+        let target = tier_rank(e.target)
+        if target < 0 {
+            problems.push("${e.id} has an invalid target tier: ${e.target}")
+        } else if tier >= 0 && target > tier {
+            problems.push("${e.id} raises its tier from ${e.tier} to ${e.target}")
+        }
+        if !valid_status(e.status) {
+            problems.push("${e.id} has an invalid status: ${e.status}")
+        }
+        if e.gate.trim().len() == 0 {
+            problems.push("${e.id} has no gate")
+        }
+        if e.mechanism.trim().len() == 0 {
+            problems.push("${e.id} has no mechanism")
+        } else {
+            let mechs = e.mechanism.split(" | ")
+            let j: u64 = 0
+            while j < mechs.len() {
+                let parts = mechs[j].split("::")
+                if parts.len() != 2 || parts[0].trim().len() == 0 || parts[1].trim().len() == 0 {
+                    problems.push("${e.id} has a mechanism without file::test: ${mechs[j]}")
+                }
+                j += 1
+            }
+        }
+        if e.tier == "T4" && e.justification.trim().len() == 0 {
+            problems.push("${e.id} is T4 but has no justification")
+        }
+        let j: u64 = 0
+        while j < i {
+            if entries[j].id == e.id {
+                problems.push("duplicate invariant id: ${e.id}")
+            }
+            j += 1
+        }
+        i += 1
+    }
+    problems
+}
+
+test "inv.toml registry is well formed and every mechanism test exists" {
+    provide { std.sys.Host } {
+        let text = std.sys.Fs.read_text("inv.toml")?
+        let entries = parse_inv(text)
+        assert entries.len() == 21
+        let problems = registry_problems(text)
+        assert problems.len() == 0
+        let walked: u64 = 0
+        let i: u64 = 0
+        while i < entries.len() {
+            let mechs = entries[i].mechanism.split(" | ")
+            let j: u64 = 0
+            while j < mechs.len() {
+                let parts = mechs[j].split("::")
+                assert parts.len() == 2
+                let path = parts[0].trim()
+                let test_name = parts[1].trim()
+                let source = std.sys.Fs.read_text(path)?
+                assert source.contains("test \"${test_name}\"")
+                j += 1
+            }
+            walked += 1
+            i += 1
+        }
+        assert walked == entries.len()
+        assert walked == 21
+    }
+}
+
+test "inv.toml gate fails when the registry is empty" {
+    let problems = registry_problems("")
+    assert problems.len() == 1
+    assert problems[0].contains("zero invariants")
+}
+
+test "inv.toml gate rejects an entry with no mechanism" {
+    let text = "[[inv]]\nid = \"INV-99\"\nstatement = \"s\"\ntier = \"T0\"\ntarget = \"T0\"\nstatus = \"enforced\"\nmechanism = \"\"\ngate = \"G0\"\njustification = \"\"\n"
+    let problems = registry_problems(text)
+    assert problems.len() == 1
+    assert problems[0].contains("mechanism")
+}
+
+test "inv.toml gate rejects a T4 entry with no justification" {
+    let text = "[[inv]]\nid = \"INV-99\"\nstatement = \"s\"\ntier = \"T4\"\ntarget = \"T4\"\nstatus = \"enforced\"\nmechanism = \"aorte/fast_tests.blood::fast scan allocates nothing\"\ngate = \"G0\"\njustification = \"\"\n"
+    let problems = registry_problems(text)
+    assert problems.len() == 1
+    assert problems[0].contains("justification")
+}
+
+test "inv.toml gate rejects a duplicate id and a raised tier" {
+    let text = "[[inv]]\nid = \"INV-99\"\nstatement = \"a\"\ntier = \"T0\"\ntarget = \"T4\"\nstatus = \"enforced\"\nmechanism = \"aorte/fast_tests.blood::fast scan allocates nothing\"\ngate = \"G0\"\njustification = \"why\"\n[[inv]]\nid = \"INV-99\"\nstatement = \"b\"\ntier = \"T0\"\ntarget = \"T0\"\nstatus = \"enforced\"\nmechanism = \"aorte/fast_tests.blood::fast scan allocates nothing\"\ngate = \"G0\"\njustification = \"\"\n"
+    let problems = registry_problems(text)
+    assert problems.len() == 2
+}

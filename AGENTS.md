@@ -18,6 +18,18 @@ This is a Blood workspace. `blood` is at `~/.blood/bin/blood` (v0.0.25 pinned).
 - Inner loop: `blood test <file-or-pattern>`. Finish gate once at the end:
   `blood check && blood lint`.
 
+## Proof-first doctrine (mandatory)
+Every property aorte guarantees is an invariant in `inv.toml`, enforced at the
+lowest tier on the ladder: T0 construction/compiler theorem (linear/smart
+constructors, `needs`/`fails`, `@budget`, comptime), T1 contracts (`ensures`),
+T2 bounded/exhaustive (model-check, SMT, small-domain), T3 unbounded/kernel,
+T4 residue (fuzz, conformance corpora, external oracles). Every T4 entry must
+carry a justification for why it cannot be T0-T3; the ratchet only lowers the
+tier. A feature ships only with its invariants; a test exists only with an
+INV-id. `aorte/inv_tests.blood` gates the registry (non-empty, every
+`file::test` mechanism resolves, T4 justified), and `PROOF_HOLES.md` lists the
+current escapes. Adding an invariant is documented in `docs/PROOF-FIRST.md`.
+
 ## Layout
 - `aorte/` — the library package. Modules are namespaced `aorte` (files in the
   package folder, e.g. `aorte/index.blood`).

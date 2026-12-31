@@ -1,0 +1,215 @@
+# aorte invariant registry. Every entry is a property the library guarantees.
+# tier is the current enforcement tier on the proof-first ladder (T0..T4);
+# target is the ratchet goal (only lowering is allowed). Every T4 entry carries
+# a justification for why it cannot be T0-T3.
+# mechanism is one or more `path::test name` references checked by aorte/inv_tests.blood.
+
+[[inv]]
+id = "INV-01"
+statement = "scan is total on any argv: every rejection is a returned ScanError, never a trap, including multibyte short clusters, emoji clusters, attached values on negated flags and long operand lists."
+tier = "T0"
+target = "T0"
+status = "enforced"
+mechanism = "aorte/adversarial_tests.blood::scan refuses a multibyte short cluster instead of trapping | aorte/adversarial_tests.blood::scan refuses an emoji short cluster | aorte/adversarial_tests.blood::scan refuses an attached value on a negated flag | aorte/adversarial_tests.blood::a long operand list does not trap the parser"
+gate = "G2"
+justification = ""
+
+[[inv]]
+id = "INV-02"
+statement = "The fast scan path allocates zero heap memory on the happy path (@budget(max_heap_allocs: 0))."
+tier = "T0"
+target = "T0"
+status = "enforced"
+mechanism = "aorte/fast_tests.blood::fast scan allocates nothing"
+gate = "G2"
+justification = ""
+
+[[inv]]
+id = "INV-03"
+statement = "Filling a caller-owned rest vector on the spill path allocates zero heap memory (@budget(max_heap_allocs: 0))."
+tier = "T0"
+target = "T0"
+status = "enforced"
+mechanism = "aorte/fast_tests.blood::the spill path adds no heap allocation"
+gate = "G2"
+justification = ""
+
+[[inv]]
+id = "INV-04"
+statement = "S2 lookup bound: 40 long flags resolve by binary search in at most 7 string compares, hits and misses alike."
+tier = "T2"
+target = "T2"
+status = "enforced"
+mechanism = "aorte/fast_tests.blood::S2: 40 flags resolve by binary search in at most 7 compares"
+gate = "G1"
+justification = ""
+
+[[inv]]
+id = "INV-05"
+statement = "parse and parse_bytes are total: failures surface as cli.Usage via the fails { cli.Usage } effect, including on very large argv; no trap."
+tier = "T0"
+target = "T0"
+status = "enforced"
+mechanism = "aorte/adversarial_tests.blood::large argv stays within the parser | aorte/parse_tests.blood::unknown flag surfaces the cli envelope"
+gate = "G0"
+justification = ""
+
+[[inv]]
+id = "INV-06"
+statement = "aorte.parse agrees with the std.cli reference on accept/reject outcome and error kind across the pinned argv-golden-v1 conformance corpus."
+tier = "T4"
+target = "T4"
+status = "enforced"
+mechanism = "aorte/differential_tests.blood::gate G1: parity corpus has at least 30 vectors and no divergence | aorte/differential_tests.blood::the shipped corpus file runs through the lane"
+gate = "G1"
+justification = "std.cli is an external oracle (two evaluators, not one shared evaluator) and the (spec, argv) space is unbounded, so parity is checked over a pinned conformance corpus; only a single shared evaluator or a language-equivalence proof would raise it to T2/T3."
+
+[[inv]]
+id = "INV-07"
+statement = "The fast scanner and std.cli agree on accept vs reject over the generated fuzz corpus and the per-case accept/reject matrix."
+tier = "T4"
+target = "T4"
+status = "enforced"
+mechanism = "aorte/fast_tests.blood::the fast path agrees with std across the generated fuzz corpus | aorte/fast_tests.blood::the fast scan agrees with std on accept vs reject"
+gate = "G1"
+justification = "Generated fuzz input samples an unbounded argv space; full equivalence of the fast scanner and std.cli would require a formal language-equivalence obligation (T2/T3), which the library does not yet carry."
+
+[[inv]]
+id = "INV-08"
+statement = "Scanner token-class FSM laws hold: after -- no token returns to Options, and trailing_var_arg capture never re-enters Options."
+tier = "T2"
+target = "T2"
+status = "enforced"
+mechanism = "aorte/scanner_tests.blood::scanner phase model is proved for every token class | aorte/scanner_tests.blood::scanner model without trailing_var_arg is proved"
+gate = "G7"
+justification = ""
+
+[[inv]]
+id = "INV-09"
+statement = "The completion reply is a candidate line list followed by the cobra directive line; dynamic directives follow the cobra bitmask."
+tier = "T4"
+target = "T4"
+status = "enforced"
+mechanism = "aorte/shell_tests.blood::complete reply ends with the directive line | aorte/shells_tests.blood::completion directives follow the cobra bitmask"
+gate = "G4"
+justification = "The reply is a string format asserted on fixtures over an unbounded set of candidate strings; no type or finite-state model enforces the suffix shape."
+
+[[inv]]
+id = "INV-10"
+statement = "Completion replies strip control characters from candidates before emitting them."
+tier = "T4"
+target = "T4"
+status = "enforced"
+mechanism = "aorte/shell_tests.blood::complete reply strips control characters"
+gate = "G4"
+justification = "Sanitization is asserted on hostile fixtures; the control-character set is enumerated but the input string space is unbounded, so only fixture-level conformance exists."
+
+[[inv]]
+id = "INV-11"
+statement = "Roff output escapes leading dots and apostrophes at the start of every line and escapes interpolated title, env, default, usage, example command and output fields."
+tier = "T4"
+target = "T4"
+status = "enforced"
+mechanism = "aorte/docs_tests.blood::man page escapes a dot at the start of every line of a value | aorte/docs_tests.blood::man page escapes a leading apostrophe on every line | aorte/docs_tests.blood::man page escapes interpolated title env default and usage fields | aorte/docs_tests.blood::man page escapes example command and output"
+gate = "G5"
+justification = "Roff injection escaping is asserted on representative hostile fixtures; an exhaustive proof over arbitrary help strings and newline placements would need a formal character-level model (T2)."
+
+[[inv]]
+id = "INV-12"
+statement = "Markdown table cells escape backslashes, backticks and pipes, and code fences grow past backticks appearing in content."
+tier = "T4"
+target = "T4"
+status = "enforced"
+mechanism = "aorte/docs_tests.blood::markdown table cell escapes backticks and pipes | aorte/docs_tests.blood::markdown fences grow past backticks in content | aorte/adversarial_tests.blood::markdown cell escapes backslashes before pipes"
+gate = "G5"
+justification = "Markdown escaping is asserted on hostile fixtures, not proven over all character classes; a bounded character-level model would be the T2 route."
+
+[[inv]]
+id = "INV-13"
+statement = "Emitted shell completion scripts escape single quotes, brackets and double quotes in hostile command names for powershell, elvish and nushell."
+tier = "T4"
+target = "T4"
+status = "enforced"
+mechanism = "aorte/shell_tests.blood::powershell escapes a quote in the command name | aorte/shell_tests.blood::elvish escapes a hostile command name | aorte/shell_tests.blood::nushell escapes a quote in the extern name"
+gate = "G4"
+justification = "Escaping is asserted on hostile fixtures per shell; shell grammars are external and the input space is unbounded, so the residue is conformance testing."
+
+[[inv]]
+id = "INV-14"
+statement = "Secret values never appear in explain rows, normal rendering or the rendered value: the secret lives only in a private std.Redacted<str> and leaves only through move-consuming Resolved.reveal."
+tier = "T0"
+target = "T0"
+status = "enforced"
+mechanism = "aorte/source_tests.blood::secret bytes appear in no explain row or normal rendering | aorte/source_tests.blood::explain redacts secrets | aorte/adversarial_tests.blood::a secret file value reaches the layered parse"
+gate = "G3"
+justification = ""
+
+[[inv]]
+id = "INV-15"
+statement = "Provenance precedence is cli > env > file > default, and every shadowed layer is recorded in order."
+tier = "T4"
+target = "T4"
+status = "enforced"
+mechanism = "aorte/source_tests.blood::cli beats env beats file beats default | aorte/source_tests.blood::shadowed layers are recorded in order | aorte/source_tests.blood::env wins when cli is silent"
+gate = "G3"
+justification = "Layer precedence is checked by representative combinations of the four layers; no type-state or exhaustive lattice model enforces it, so it remains residue until a T2 layer-lattice sweep exists."
+
+[[inv]]
+id = "INV-16"
+statement = "argv-golden-v1 records round-trip: encode_golden then parse_golden preserves spec, argv, outcome, err kind and origin, including hostile quoted strings."
+tier = "T4"
+target = "T4"
+status = "enforced"
+mechanism = "aorte/golden_tests.blood::encode round-trips a record | aorte/golden_tests.blood::encode quotes hostile strings and round-trips"
+gate = "G1"
+justification = "Round-trip is checked on fixed and hostile fixtures; the hand-written JSON encoder operates over unbounded strings and no forall-string model (T2/T3) exists."
+
+[[inv]]
+id = "INV-17"
+statement = "Transcript console blocks parse into command argv, stdout, stderr and exit status; rewrite_transcript refreshes output while keeping prose."
+tier = "T4"
+target = "T4"
+status = "enforced"
+mechanism = "aorte/transcript_tests.blood::parses console blocks | aorte/transcript_tests.blood::parses stderr, exit status and argv | aorte/transcript_tests.blood::rewrite_transcript refreshes output and keeps prose"
+gate = "G5"
+justification = "The console-block dialect is verified over fixtures; no formal grammar model or exhaustive parser proof exists."
+
+[[inv]]
+id = "INV-18"
+statement = "Every renderer echoing user input sanitizes control, bidi, zero-width and line-separator characters before output, including completion candidates and rich error carets."
+tier = "T4"
+target = "T4"
+status = "enforced"
+mechanism = "aorte/adversarial_tests.blood::rich render never emits a control byte from argv | aorte/adversarial_tests.blood::sanitize drops control bytes and keeps the rest | aorte/diag_tests.blood::sanitize drops bidi, zero-width and line separators | aorte/adversarial_tests.blood::completion candidates never carry a newline"
+gate = "G6"
+justification = "The sanitizer is tested against enumerated control and bidi fixtures; equivalence over all Unicode strings is not modeled (would be T2/T3)."
+
+[[inv]]
+id = "INV-19"
+statement = "Diagnostic kinds map to append-only AOR codes from the registry, and rich renders carry that code in their envelope."
+tier = "T4"
+target = "T4"
+status = "enforced"
+mechanism = "aorte/diag_tests.blood::registry parses codes, kinds and severities | aorte/diag_tests.blood::error_code maps usage refusals into the registry | aorte/diag_tests.blood::rich render carries the AOR code in its envelope"
+gate = "G6"
+justification = "The registry is a data file parsed at test time; mapping is asserted on fixtures rather than proven from a type or model."
+
+[[inv]]
+id = "INV-20"
+statement = "Multicall dispatch selects the call from argv0 symlink, --aorte-as override, or the busybox first-argument form."
+tier = "T4"
+target = "T4"
+status = "enforced"
+mechanism = "aorte/multicall_tests.blood::argv0 symlink selects the call | aorte/multicall_tests.blood::aorte-as overrides argv0 | aorte/multicall_tests.blood::busybox first-arg mode"
+gate = "G4"
+justification = "Dispatch is asserted over documented argv0 forms; symlink resolution is an external filesystem effect, so only pure resolver fixtures are covered."
+
+[[inv]]
+id = "INV-21"
+statement = "Man and markdown rendering are deterministic pure functions of the spec and Ext (empty needs, no clock or randomness)."
+tier = "T0"
+target = "T0"
+status = "enforced"
+mechanism = "aorte/docs_tests.blood::man page is deterministic | aorte/docs_tests.blood::markdown page is deterministic"
+gate = "G5"
+justification = ""

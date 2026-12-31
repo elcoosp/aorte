@@ -681,8 +681,9 @@ fn clear_hits(mut s: Scratch, table: FastTable) {
     let n = table.nodes[s.node.to_u64()]
     let span = n.flag_end.to_u64() - n.flag_start.to_u64()
     let words = (span + 63) / 64
+    let cap = if words < HIT_WORDS { words } else { HIT_WORDS }
     let i: u64 = 0
-    while i < words {
+    while i < cap {
         s.hit_bits[i] = 0u64
         i += 1
     }

@@ -210,5 +210,7 @@ lint: clean (0 warnings)
   duplicate, `name_order` compares through one `[u8]` view per operand, and
   `clear_hits` zeroes only the words the node's flag span can set.
 - Scan probe (200k iters, 5 internal rounds, min, 15 alternating process runs per
-  side): 21 -> 19 ns per 3-token scan. ABBA record for `fast_scan_ns` appended
-  (0.3617, spread 0.0903..2.9235, load 185); the spread is wider than the delta.
+  side, measured while the 1-minute load sat near 180): 21 -> 19 ns per 3-token
+  scan, labelled indicative only. ABBA record for `fast_scan_ns` appended
+  (0.3617, spread 0.0903..2.9235, load 185): the spread is wider than the
+  harness can resolve here, so the ratio is unmeasured, not a claim.

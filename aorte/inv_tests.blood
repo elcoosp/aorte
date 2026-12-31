@@ -228,3 +228,118 @@ test "inv.toml gate rejects a duplicate id and a raised tier" {
     let problems = registry_problems(text)
     assert problems.len() == 2
 }
+
+/// The committed tier ratchet: one `INV-nn = "Tn"` line per invariant.
+fn parse_baseline(text: str) -> Vec<(str, str)> {
+    let out: Vec<(str, str)> = []
+    let lines = text.lines()
+    let i: u64 = 0
+    while i < lines.len() {
+        let t = lines[i].trim()
+        if t.len() > 0u64 && !t.starts_with("#") && t.contains("=") {
+            let at: u64 = t.find("=") ?? 0u64
+            let key = t[0..at].trim().clone()
+            let raw = t[at + 1u64..t.len()].trim().replace("\"", "")
+            out.push((key, raw))
+        }
+        i += 1u64
+    }
+    out
+}
+
+fn lookup_base(base: Vec<(str, str)>, id: str) -> Option<str> {
+    let i: u64 = 0
+    while i < base.len() {
+        if base[i].0 == id {
+            return .Some(base[i].1.clone())
+        }
+        i += 1u64
+    }
+    .None
+}
+
+fn lookup_inv(entries: Vec<InvEntry>, id: str) -> Option<i64> {
+    let i: u64 = 0
+    while i < entries.len() {
+        if entries[i].id == id {
+            return .Some(i.to_i64())
+        }
+        i += 1u64
+    }
+    .None
+}
+
+/// The ratchet against the committed baseline: a tier may only drop, and a drop must be
+/// recorded in the baseline in the same change. A silent raise is a gate failure.
+fn baseline_problems(registry_text: str, baseline_text: str) -> Vec<str> {
+    let problems: Vec<str> = []
+    let entries = parse_inv(registry_text)
+    let base = parse_baseline(baseline_text)
+    if base.len() == 0u64 {
+        problems.push("inv.baseline.toml has zero entries")
+        return problems
+    }
+    let i: u64 = 0
+    while i < entries.len() {
+        let e = entries[i]
+        let cur = tier_rank(e.tier)
+        match lookup_base(base, e.id) {
+            .None => problems.push("${e.id} is not in inv.baseline.toml; add its tier in the same change"),
+            .Some(prev) => {
+                let was = tier_rank(prev)
+                if was < 0 {
+                    problems.push("inv.baseline.toml has an invalid tier for ${e.id}: ${prev}")
+                } else if cur > was {
+                    problems.push("${e.id} raises its tier from ${prev} to ${e.tier}: the ratchet only lowers")
+                } else if cur < was {
+                    problems.push("${e.id} improves from ${prev} to ${e.tier}: lower it in inv.baseline.toml in this change")
+                }
+            },
+        }
+        i += 1u64
+    }
+    let j: u64 = 0
+    while j < base.len() {
+        if lookup_inv(entries, base[j].0) is .None {
+            problems.push("inv.baseline.toml lists ${base[j].0}, which is not in inv.toml")
+        }
+        j += 1u64
+    }
+    problems
+}
+
+test "inv.baseline.toml matches the registry: no tier was raised silently" {
+    provide { std.sys.Host } {
+        let registry = std.sys.Fs.read_text("inv.toml")?
+        let baseline = std.sys.Fs.read_text("inv.baseline.toml")?
+        let problems = baseline_problems(registry, baseline)
+        let _ = dbg("baseline problems=${problems.len()}")
+        assert problems.len() == 0u64
+    }
+}
+
+test "the ratchet rejects a silent tier raise" {
+    let registry = "[[inv]]\nid = \"INV-01\"\nstatement = \"s\"\ntier = \"T4\"\ntarget = \"T0\"\nstatus = \"enforced\"\nmechanism = \"aorte/fast_tests.blood::fast scan allocates nothing\"\ngate = \"G0\"\njustification = \"x\"\n"
+    let baseline = "INV-01 = \"T0\"\n"
+    let problems = baseline_problems(registry, baseline)
+    assert problems.len() == 1
+    assert problems[0].contains("ratchet only lowers")
+}
+
+test "the ratchet requires an improvement to be recorded in the baseline" {
+    let registry = "[[inv]]\nid = \"INV-01\"\nstatement = \"s\"\ntier = \"T0\"\ntarget = \"T0\"\nstatus = \"enforced\"\nmechanism = \"aorte/fast_tests.blood::fast scan allocates nothing\"\ngate = \"G0\"\njustification = \"\"\n"
+    let baseline = "INV-01 = \"T4\"\n"
+    let problems = baseline_problems(registry, baseline)
+    assert problems.len() == 1
+    assert problems[0].contains("lower it in inv.baseline.toml")
+}
+
+test "the ratchet rejects an empty baseline and an unknown baseline id" {
+    let registry = "[[inv]]\nid = \"INV-01\"\nstatement = \"s\"\ntier = \"T0\"\ntarget = \"T0\"\nstatus = \"enforced\"\nmechanism = \"aorte/fast_tests.blood::fast scan allocates nothing\"\ngate = \"G0\"\njustification = \"\"\n"
+    let empty = baseline_problems(registry, "")
+    assert empty.len() == 1
+    assert empty[0].contains("zero entries")
+    let stale = baseline_problems(registry, "INV-01 = \"T0\"\nINV-99 = \"T0\"\n")
+    assert stale.len() == 1
+    assert stale[0].contains("not in inv.toml")
+}

@@ -111,8 +111,11 @@ def run(cmd, metric):
         if not m:
             raise SystemExit("abba: %r printed no %s=<number> token" % (cmd, metric))
         return float(m.group(1)), elapsed
-    subprocess.run(["bash", "-c", cmd], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    return float(time.perf_counter_ns() - t0), None
+    proc = subprocess.run(["bash", "-c", cmd], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    elapsed = time.perf_counter_ns() - t0
+    if proc.returncode != 0:
+        raise SystemExit("abba: command failed (%d): %s" % (proc.returncode, cmd))
+    return float(elapsed), None
 
 
 def run_checked(cmd, metric):

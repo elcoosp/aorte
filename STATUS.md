@@ -222,3 +222,13 @@ lint: clean (0 warnings)
   alphabet, length <= 4); the hostile-fixture tests stay as belt-and-braces.
   Tier counts: T0=8, T1=0, T2=7, T3=0, T4=8. `blood check`, `blood lint`
   (0 warnings, 1 deliberate advice), `blood test` (269 passed) green.
+
+## Tier ratchet wave 2 (T4 -> T2 bounded counts)
+
+- Lowered INV-15 (all 8 cli/env/file layer presence combinations), INV-16
+  (259 strings of length <= 3 over {a, quote, backslash, LF, TAB, ESC} in
+  every string field and both outcomes), INV-19 (all 12 cli.ParseError
+  variants against live registry.toml plus every registry row) and INV-20
+  (5 argv0 forms x 31 argument vectors = 155 dispatch inputs). T4 now holds
+  INV-06, INV-07, INV-09, INV-17.
+  Tier counts: T0=8, T1=0, T2=11, T3=0, T4=4.

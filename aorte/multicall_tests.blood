@@ -146,3 +146,70 @@ test "run_multicall accepts the busybox first-arg form" {
         }
     }
 }
+
+fn expected_call(calls: Vec<str>, argv0: str, args: Vec<str>) -> (str, Vec<str>) {
+    let base = base_name(argv0)
+    if calls.contains(base) {
+        return (base.clone(), args.clone())
+    }
+    if args.len() >= 2 && args[0] == "--aorte-as" {
+        if calls.contains(args[1]) {
+            return (args[1].clone(), args.slice(2, args.len()))
+        }
+        let none: Vec<str> = []
+        return ("", none)
+    }
+    if args.len() >= 1 && calls.contains(args[0]) {
+        return (args[0].clone(), args.slice(1, args.len()))
+    }
+    let none: Vec<str> = []
+    ("", none)
+}
+
+test "dispatch selection over the bounded argv0 and argument space" {
+    let calls: Vec<str> = ["add", "rm"]
+    let paths: Vec<str> = ["tool", "/tmp/tool", "/tmp/farm/add", "C:\\bin\\rm", "/tmp/add/"]
+    let tokens: Vec<str> = ["add", "rm", "--aorte-as", "nope", "x"]
+    let arg_sets: Vec<Vec<str>> = []
+    let empty: Vec<str> = []
+    arg_sets.push(empty)
+    let a: u64 = 0
+    while a < tokens.len() {
+        let one: Vec<str> = [tokens[a].clone()]
+        arg_sets.push(one)
+        let b: u64 = 0
+        while b < tokens.len() {
+            let two: Vec<str> = [tokens[a].clone(), tokens[b].clone()]
+            arg_sets.push(two)
+            b += 1
+        }
+        a += 1
+    }
+    assert arg_sets.len() == 31
+    let p: u64 = 0
+    while p < paths.len() {
+        let s: u64 = 0
+        while s < arg_sets.len() {
+            let (want_name, want_args) = expected_call(calls, paths[p], arg_sets[s])
+            let named = resolve_call(calls, paths[p], arg_sets[s])
+            let got_name = match named {
+                .Some(n) => n.clone(),
+                .None => "",
+            }
+            assert got_name == want_name
+            let got = resolve_call_args(calls, paths[p], arg_sets[s])
+            assert got.is_some() == (want_name.len() > 0)
+            if got is .Some(call) {
+                assert call.name == want_name
+                assert call.args.len() == want_args.len()
+                let q: u64 = 0
+                while q < want_args.len() {
+                    assert call.args[q] == want_args[q]
+                    q += 1
+                }
+            }
+            s += 1
+        }
+        p += 1
+    }
+}

@@ -113,3 +113,55 @@ test "rich render colors only when asked" {
     assert colored.contains("\u{1b}[")
     assert colored.contains("--nope")
 }
+
+test "every diagnostic kind maps to a registered AOR code and rich renders carry it" {
+    provide { std.sys.Host } {
+        let registry = std.sys.Fs.read_text("registry.toml")?
+        let rows = parse_registry(registry)
+        assert rows.len() == 8
+        let k: u64 = 0
+        while k < rows.len() {
+            assert rows[k].0.starts_with("AOR-")
+            if k > 0 {
+                assert rows[k].0 > rows[k - 1].0
+                assert rows[k].1 != rows[k - 1].1
+            }
+            assert code_for(registry, rows[k].1) == rows[k].0
+            k += 1
+        }
+        let s = cli.root("probe", "probe")
+        let arg = cli.arg(mut s, cli.ROOT_CMD, "port", cli.Kind.One, cli.Attrs {})
+        let errors: Vec<cli.ParseError> = []
+        errors.push(cli.ParseError.UnknownFlag { cmd: cli.ROOT_CMD, flag: "--nope", suggestion: .None })
+        errors.push(cli.ParseError.UnknownSubcommand { cmd: cli.ROOT_CMD, name: "nope" })
+        errors.push(cli.ParseError.UnexpectedArgument { cmd: cli.ROOT_CMD, token: "x" })
+        errors.push(cli.ParseError.UnexpectedValue { cmd: cli.ROOT_CMD, flag: "--port", value: "x" })
+        errors.push(cli.ParseError.MissingValue { cmd: cli.ROOT_CMD, flag: "--port" })
+        errors.push(cli.ParseError.InvalidValue { cmd: cli.ROOT_CMD, arg: arg, flag: "--port", raw: "x", expected: "u16" })
+        errors.push(cli.ParseError.Duplicate { cmd: cli.ROOT_CMD, arg: arg, flag: "--port" })
+        errors.push(cli.ParseError.MissingRequired { cmd: cli.ROOT_CMD, args: [] })
+        errors.push(cli.ParseError.MissingSubcommand { cmd: cli.ROOT_CMD })
+        errors.push(cli.ParseError.Conflict { cmd: cli.ROOT_CMD, first: arg, first_flag: "--port", second: arg, second_flag: "--all" })
+        errors.push(cli.ParseError.MissingDependency { cmd: cli.ROOT_CMD, arg: arg, flag: "--port", required: arg })
+        errors.push(cli.ParseError.Custom { cmd: cli.ROOT_CMD, message: "bad" })
+        assert errors.len() == 12
+        let spec = cli.describe<DiagServe>("serve")
+        let argv: Vec<str> = ["serve", "--nope"]
+        let e: u64 = 0
+        while e < errors.len() {
+            let code = error_code(errors[e].clone())
+            let j: u64 = 0
+            let registered = false
+            while j < rows.len() {
+                if rows[j].0 == code {
+                    registered = true
+                }
+                j += 1
+            }
+            assert registered
+            let text = rich_render(errors[e].clone(), spec, argv)
+            assert text.contains("error[${code}]:")
+            e += 1
+        }
+    }
+}

@@ -60,3 +60,66 @@ test "malformed lines are counted not silently dropped" {
     assert report.records.len() == 2
     assert report.malformed == 2
 }
+
+test "encode round-trips over every bounded hostile string" {
+    let alphabet: Vec<str> = ["a", "\"", "\\", "\n", "\t", "\u{1b}"]
+    let level: Vec<str> = [""]
+    let all: Vec<str> = [""]
+    let depth: u64 = 0
+    while depth < 3 {
+        let next: Vec<str> = []
+        let i: u64 = 0
+        while i < level.len() {
+            let c: u64 = 0
+            while c < alphabet.len() {
+                next.push("${level[i]}${alphabet[c]}")
+                c += 1
+            }
+            i += 1
+        }
+        let j: u64 = 0
+        while j < next.len() {
+            all.push(next[j].clone())
+            j += 1
+        }
+        level = next
+        depth += 1
+    }
+    assert all.len() == 259
+    let k: u64 = 0
+    while k < all.len() {
+        let s = all[k]
+        let ok_rec: GoldenRecord = GoldenRecord {
+            spec: s.clone(),
+            argv: [s.clone(), "x"],
+            expect_ok: true,
+            err_kind: "",
+            origin: s.clone(),
+        }
+        let ok_again = parse_golden("${encode_golden(ok_rec)}\n")
+        assert ok_again.len() == 1
+        assert ok_again[0].spec == s
+        assert ok_again[0].argv.len() == 2
+        assert ok_again[0].argv[0] == s
+        assert ok_again[0].argv[1] == "x"
+        assert ok_again[0].expect_ok
+        assert ok_again[0].err_kind == ""
+        assert ok_again[0].origin == s
+        let err_rec: GoldenRecord = GoldenRecord {
+            spec: s.clone(),
+            argv: [s.clone()],
+            expect_ok: false,
+            err_kind: s.clone(),
+            origin: s.clone(),
+        }
+        let err_again = parse_golden("${encode_golden(err_rec)}\n")
+        assert err_again.len() == 1
+        assert err_again[0].spec == s
+        assert err_again[0].argv.len() == 1
+        assert err_again[0].argv[0] == s
+        assert !err_again[0].expect_ok
+        assert err_again[0].err_kind == s
+        assert err_again[0].origin == s
+        k += 1
+    }
+}

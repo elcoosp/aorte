@@ -173,3 +173,45 @@ test "shadowed file origins keep the real path" {
     let rows = resolve(ext.binds, cli, none, vals, "serve.toml")
     assert origin_text(rows[0].shadowed[0]) == "file serve.toml:serve.port"
 }
+
+test "precedence and shadow order over every layer combination" {
+    let mask: u64 = 0
+    while mask < 8 {
+        let ext = Ext.new("serve").bind_env("port", "serve.port", "PORT")
+        let has_cli = mask % 2 == 1
+        let has_env = (mask / 2) % 2 == 1
+        let has_file = (mask / 4) % 2 == 1
+        let cli: Vec<(str, str)> = []
+        let env: Vec<(str, str)> = []
+        let file: Vec<(str, str)> = []
+        if has_cli {
+            cli.push(("port", "9000"))
+        }
+        if has_env {
+            env.push(("PORT", "8000"))
+        }
+        if has_file {
+            file.push(("serve.port", "7000"))
+        }
+        let rows = resolve(ext.binds, cli, env, file)
+        let row = rows[0]
+        let want_from = if has_cli { "cli port" } else if has_env { "env PORT" } else if has_file { "file file:serve.port" } else { "default" }
+        let want_value = if has_cli { "9000" } else if has_env { "8000" } else if has_file { "7000" } else { "" }
+        assert origin_text(row.from) == want_from
+        assert row.value == want_value
+        let expected: Vec<str> = []
+        if has_cli && has_env {
+            expected.push("env PORT")
+        }
+        if (has_cli || has_env) && has_file {
+            expected.push("file file:serve.port")
+        }
+        assert row.shadowed.len() == expected.len()
+        let j: u64 = 0
+        while j < expected.len() {
+            assert origin_text(row.shadowed[j]) == expected[j]
+            j += 1
+        }
+        mask += 1
+    }
+}

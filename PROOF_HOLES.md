@@ -72,18 +72,26 @@ the checked input space is sampled or fixture-based rather than modeled:
   external implementation (`std.cli`) and the corpus is pinned/generated
   sampling. Close by using one shared evaluator, formal language equivalence,
   or pinning every counterexample as a regression in the corpus.
-- INV-09 (completion shape), INV-15 (provenance precedence), INV-16 (golden
-  round-trip), INV-17 (transcript parsing), INV-19 (AOR registry), INV-20
-  (multicall dispatch): asserted on hostile or representative fixtures over
-  unbounded strings. Close each by adding the bounded model named in its
-  `inv.toml` justification (4-layer precedence lattice sweep, string
-  round-trip model, ...) and lowering the tier.
+- INV-09 (completion shape) and INV-17 (transcript parsing): asserted on
+  hostile or representative fixtures over unbounded strings. Close each by
+  adding the bounded model named in its `inv.toml` justification (a finite
+  directive/candidate model, a console-block grammar model) and lowering the
+  tier.
 
 Closed by bounded character-class exhaustive proofs (T4 -> T2): INV-10,
 INV-11, INV-12, INV-13 and INV-18 now enumerate every string of length <= 4
 over an 8-character alphabet containing the dangerous bytes (4681 strings
 each) and assert the escaped/sanitized postcondition for every one, so they
 no longer rely on fixed hostile fixtures.
+
+Closed by bounded-domain exhaustive proofs (T4 -> T2): INV-15 enumerates all
+8 presence combinations of the cli/env/file layers (asserting winner, value
+and exact ordered shadow list); INV-16 enumerates all 259 strings of length
+<= 3 over {a, double quote, backslash, LF, TAB, ESC} in every string field
+and both outcomes; INV-19 enumerates all 12 cli.ParseError variants against
+the live registry.toml plus every registry row; INV-20 enumerates 5 argv0
+forms x 31 argument vectors (155 inputs), asserting the selected call, the
+consumed arguments and the None case.
 
 ## Gate environment note
 

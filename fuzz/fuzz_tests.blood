@@ -44,7 +44,7 @@ test "gate: completion candidates, man roff, provenance, config file, scan vs cl
             provide { std.sys.SystemEnv } {
                 provide { std.tasks.Tasks = std.tasks.PoolTasks } {
                     let root: str = ".coag/gate"
-                    std.sys.Fs.make_dir_all(root.clone())?
+                    std.sys.Fs.make_dir_all(root)?
                     let _ = dbg(gate<CompletionTarget>(root.clone(), "completion")?)
                     let _ = dbg(gate<ManRoffTarget>(root.clone(), "man_roff")?)
                     let _ = dbg(gate<ProvenanceTarget>(root.clone(), "provenance")?)
@@ -70,7 +70,7 @@ test "gate: the committed ledger is not regressed" {
             provide { std.sys.SystemEnv } {
                 provide { std.tasks.Tasks = std.tasks.PoolTasks } {
                     let root: str = ".coag/gate-ratchet"
-                    std.sys.Fs.make_dir_all(root.clone())?
+                    std.sys.Fs.make_dir_all(root)?
                     let _ = dbg(ratchet<CompletionTarget>(root.clone(), "completion")?)
                     let _ = dbg(ratchet<ManRoffTarget>(root.clone(), "man_roff")?)
                     let _ = dbg(ratchet<ProvenanceTarget>(root.clone(), "provenance")?)
@@ -143,7 +143,7 @@ test "layered precedence resolves cli, env, file and defaults end to end" {
     let ext: aorte.Ext = fuzz_layered_ext()
     let env: Vec<(str, str)> = [("APP_PORT", "8000"), ("APP_TLS", "true"), ("APP_CONFIG", "ce")]
     let files: Vec<(str, str)> = [("serve.port", "7000"), ("serve.tls", "false"), ("serve.config", "cf")]
-    let l = aorte.parse_layered<FuzzServe>(ext.clone(), ["--port", "9000"], env, files)?
+    let l = aorte.parse_layered<Serve>(ext.clone(), ["--port", "9000"], env, files)?
     assert l.value.port == 9000
     assert l.value.tls
     assert l.value.config == "ce"
@@ -151,7 +151,7 @@ test "layered precedence resolves cli, env, file and defaults end to end" {
     assert aorte.origin_text(l.rows[1].from.clone()) == "env APP_TLS"
     assert aorte.origin_text(l.rows[2].from.clone()) == "env APP_CONFIG"
     let empty: Vec<(str, str)> = []
-    let d = aorte.parse_layered<FuzzServe>(ext, [], empty.clone(), empty)?
+    let d = aorte.parse_layered<Serve>(ext, [], empty.clone(), empty)?
     assert d.value.port == 8080
     assert !d.value.tls
     assert d.value.config == ""

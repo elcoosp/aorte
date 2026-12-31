@@ -2,7 +2,7 @@ namespace aorte.fuzz
 
 /// The command whose help surface every target parses, completes and re-renders.
 @derive(cli.Command)
-pub struct FuzzServe {
+pub struct Serve {
     @cli.Command(short: "p", help: "Listen port")
     port: u16 = 8080,
     @cli.Command(long: "tls", help: "Enable TLS")
@@ -16,7 +16,7 @@ pub struct FuzzServe {
 }
 
 pub fn serve_spec() -> cli.Spec {
-    cli.describe<FuzzServe>("serve")
+    cli.describe<Serve>("serve")
 }
 
 pub fn serve_doc() -> aorte.CommandDoc {
@@ -26,7 +26,7 @@ pub fn serve_doc() -> aorte.CommandDoc {
 /// The structured command the scan-vs-cli target drives: only `str`/`bool` options so the
 /// fast scanner and std.parser agree on accept/reject without a value-decoding difference.
 @derive(cli.Command)
-pub struct FuzzScan {
+pub struct Scan {
     @cli.Command(short: "t", long: "tls", negate: "--no-tls", help: "Enable TLS")
     tls: bool = false,
     @cli.Command(short: "v", long: "verbose", conflicts: "tls", help: "Verbose output")
@@ -43,12 +43,12 @@ fn scan_ext() -> aorte.Ext {
     aorte.Ext.new("scan").negate("tls").require("trace", "tls").conflict("verbose", "tls")
 }
 
-impl aorte.FromFound for FuzzScan {
-    fn from_found(s: aorte.Scratch, table: aorte.FastTable, argv: Vec<str>) -> FuzzScan {
-        FuzzScan {
+impl aorte.FromFound for Scan {
+    fn from_found(s: aorte.Scratch, table: aorte.FastTable, argv: Vec<str>) -> Scan {
+        Scan {
             tls: s.flag(table, "tls"),
             verbose: s.flag(table, "verbose"),
-            config: s.text(table, argv.clone(), "config") ?? "",
+            config: s.text(table, argv, "config") ?? "",
             trace: s.flag(table, "trace"),
             files: s.rest(argv),
         }
@@ -94,8 +94,8 @@ const CLS_NONASCII: u64 = 2u64
 const CLS_LONG_BYTE: u64 = 4u64
 const CLS_CONTROL: u64 = 8u64
 
-fn empty_scan() -> FuzzScan {
-    FuzzScan { tls: false, verbose: false, config: "", trace: false, files: [] }
+fn empty_scan() -> Scan {
+    Scan { tls: false, verbose: false, config: "", trace: false, files: [] }
 }
 
 fn scan_value(mut tape: std.Tape) -> str {
@@ -300,17 +300,17 @@ fn scan_verdict(ext: aorte.Ext, table: aorte.FastTable, argv: Vec<str>) -> str {
 /// Differential check of `argv` against std.cli: accept/reject, error kind and parsed values.
 pub fn check_scan_arg(argv: Vec<str>) -> Option<str> {
     let ext: aorte.Ext = scan_ext()
-    let table: aorte.FastTable = aorte.fast_table(cli.describe<FuzzScan>("scan"), ext.clone())
-    let fast: str = scan_verdict(ext.clone(), table, argv.clone())
-    let cli_kind: str = aorte.run_case<FuzzScan>(ext.clone(), argv.clone())
+    let table: aorte.FastTable = aorte.fast_table(cli.describe<Scan>("scan"), ext.clone())
+    let fast: str = scan_verdict(ext, table, argv)
+    let cli_kind: str = aorte.run_case<Scan>(ext.clone(), argv.clone())
     if fast != cli_kind {
-        return .Some("argv [${std.text.join(argv.clone(), "|")}]: fast=${fast} cli=${cli_kind}")
+        return .Some("argv [${std.text.join(argv, "|")}]: fast=${fast} cli=${cli_kind}")
     }
     if fast != "ok" {
         return .None
     }
-    let parsed: Option<FuzzScan> = try {
-        let p = aorte.parse<FuzzScan>(ext.clone(), argv.clone())?
+    let parsed: Option<Scan> = try {
+        let p = aorte.parse<Scan>(ext.clone(), argv.clone())?
         .Some(p)
     } catch {
         cli.Usage { .. } => .None,
@@ -320,7 +320,7 @@ pub fn check_scan_arg(argv: Vec<str>) -> Option<str> {
     }
     let p = parsed ?? empty_scan()
     let s = aorte.Scratch.new()
-    let _ = aorte.scan(table, argv.clone(), mut s) catch {
+    let _ = aorte.scan(table, argv, mut s) catch {
         aorte.ScanError.UnknownFlag { .. } => return .Some("argv [${std.text.join(argv, "|")}]: second scan failed"),
         aorte.ScanError.MissingValue { .. } => return .Some("argv [${std.text.join(argv, "|")}]: second scan failed"),
         aorte.ScanError.Duplicate { .. } => return .Some("argv [${std.text.join(argv, "|")}]: second scan failed"),
@@ -332,9 +332,9 @@ pub fn check_scan_arg(argv: Vec<str>) -> Option<str> {
         aorte.ScanError.MissingDependency { .. } => return .Some("argv [${std.text.join(argv, "|")}]: second scan failed"),
         aorte.ScanError.Conflict { .. } => return .Some("argv [${std.text.join(argv, "|")}]: second scan failed"),
     }
-    let cfg: str = s.text(table, argv.clone(), "config") ?? ""
-    let got: str = "tls=${s.flag(table, "tls")} verbose=${s.flag(table, "verbose")} trace=${s.flag(table, "trace")} config='${cfg}' files=${show_words(s.rest(argv.clone()))}"
-    let want: str = "tls=${p.tls} verbose=${p.verbose} trace=${p.trace} config='${p.config}' files=${show_words(p.files.clone())}"
+    let cfg: str = s.text(table, argv, "config") ?? ""
+    let got: str = "tls=${s.flag(table, "tls")} verbose=${s.flag(table, "verbose")} trace=${s.flag(table, "trace")} config='${cfg}' files=${show_words(s.rest(argv))}"
+    let want: str = "tls=${p.tls} verbose=${p.verbose} trace=${p.trace} config='${p.config}' files=${show_words(p.files)}"
     if got != want {
         return .Some("argv [${std.text.join(argv, "|")}]: values fast ${got} cli ${want}")
     }
@@ -370,10 +370,10 @@ fn tree_scan_facts(s: aorte.Scratch, table: aorte.FastTable, argv: Vec<str>) -> 
 pub fn check_tree_arg(argv: Vec<str>) -> Option<str> {
     let ext: aorte.Ext = aorte.Ext.new("tree")
     let table: aorte.FastTable = aorte.fast_table(cli.describe<ScanTree>("tree"), ext.clone())
-    let fast: str = scan_error_kind(argv.clone(), table.clone())
+    let fast: str = scan_error_kind(argv, table)
     let cli_kind: str = aorte.run_case<ScanTree>(ext.clone(), argv.clone())
     if fast != cli_kind {
-        return .Some("tree argv [${std.text.join(argv.clone(), "|")}]: fast=${fast} cli=${cli_kind}")
+        return .Some("tree argv [${std.text.join(argv, "|")}]: fast=${fast} cli=${cli_kind}")
     }
     if fast != "ok" {
         return .None
@@ -389,7 +389,7 @@ pub fn check_tree_arg(argv: Vec<str>) -> Option<str> {
     }
     let t = parsed ?? ScanTree.Bare { label: "" }
     let s = aorte.Scratch.new()
-    let _ = aorte.scan(table, argv.clone(), mut s) catch {
+    let _ = aorte.scan(table, argv, mut s) catch {
         aorte.ScanError.UnknownFlag { .. } => return .Some("tree argv [${std.text.join(argv, "|")}]: second scan failed"),
         aorte.ScanError.MissingValue { .. } => return .Some("tree argv [${std.text.join(argv, "|")}]: second scan failed"),
         aorte.ScanError.Duplicate { .. } => return .Some("tree argv [${std.text.join(argv, "|")}]: second scan failed"),
@@ -401,7 +401,7 @@ pub fn check_tree_arg(argv: Vec<str>) -> Option<str> {
         aorte.ScanError.MissingDependency { .. } => return .Some("tree argv [${std.text.join(argv, "|")}]: second scan failed"),
         aorte.ScanError.Conflict { .. } => return .Some("tree argv [${std.text.join(argv, "|")}]: second scan failed"),
     }
-    let got: str = tree_scan_facts(s, table, argv.clone())
+    let got: str = tree_scan_facts(s, table, argv)
     let want: str = tree_facts(t)
     if got != want {
         return .Some("tree argv [${std.text.join(argv, "|")}]: values fast ${got} cli ${want}")
@@ -487,10 +487,10 @@ pub fn gen_bytes_probe(mut tape: std.Tape) -> ScanProbe {
 /// Checks that `scan` and `parse_fast` both return a typed ScanError on raw bytes.
 pub fn check_bytes_arg(argv: Vec<str>) -> Option<str> {
     let ext: aorte.Ext = aorte.Ext.new("scan")
-    let table: aorte.FastTable = aorte.fast_table(cli.describe<FuzzScan>("scan"), ext)
-    let scanned: str = scan_error_kind(argv.clone(), table.clone())
+    let table: aorte.FastTable = aorte.fast_table(cli.describe<Scan>("scan"), ext)
+    let scanned: str = scan_error_kind(argv, table)
     let parsed: str = try {
-        let v = aorte.parse_fast<FuzzScan>(table, argv.clone())?
+        let v = aorte.parse_fast<Scan>(table, argv.clone())?
         let _ = v
         "ok"
     } catch {
@@ -524,7 +524,7 @@ impl coag.campaign.Target for ScanVsCliTarget {
     fn run(mut tape: std.Tape, mut ctx: coag.campaign.Ctx) -> coag.campaign.Coverage {
         let deep: bool = tape.pick(8u64) == 0u64
         let probe: ScanProbe = if deep { gen_tree_probe(mut tape) } else { gen_scan_probe(mut tape) }
-        let bad: Option<str> = if deep { check_tree_arg(probe.argv.clone()) } else { check_scan_arg(probe.argv.clone()) }
+        let bad: Option<str> = if deep { check_tree_arg(probe.argv) } else { check_scan_arg(probe.argv) }
         if bad is .Some(why) {
             return coag.campaign.Coverage.fail(fail_id("scan_vs_cli", "divergence"), why)
         }
@@ -552,7 +552,7 @@ impl coag.campaign.Target for BytesTotalTarget {
     fn name() -> str { "aorte.bytes_total" }
     fn run(mut tape: std.Tape, mut ctx: coag.campaign.Ctx) -> coag.campaign.Coverage {
         let probe: ScanProbe = gen_bytes_probe(mut tape)
-        let bad: Option<str> = check_bytes_arg(probe.argv.clone())
+        let bad: Option<str> = check_bytes_arg(probe.argv)
         if bad is .Some(why) {
             return coag.campaign.Coverage.fail(fail_id("bytes_total", "not-total"), why)
         }
@@ -595,7 +595,7 @@ fn class8(n: u64) -> u8 {
 }
 
 /// The three layer bits of one field, as one 0..=7 bucket.
-fn layer_bits(cli_hit: bool, env_hit: bool, file_hit: bool) -> u8 {
+priv fn layer_bits(cli_hit: bool, env_hit: bool, file_hit: bool) -> u8 {
     let n: u64 = 0u64
     if cli_hit {
         n += 1u64
@@ -659,7 +659,7 @@ impl coag.campaign.Target for CompletionTarget {
         } else {
             tape.ascii(4u64)
         }
-        let got: Vec<str> = aorte.candidates_for(doc, prefix.clone())
+        let got: Vec<str> = aorte.candidates_for(doc, prefix)
         let expected: Vec<str> = []
         let i: u64 = 0
         while i < names.len() {
@@ -669,7 +669,7 @@ impl coag.campaign.Target for CompletionTarget {
             i += 1
         }
         expected.sort()
-        if !same_words(got.clone(), expected.clone()) {
+        if !same_words(got, expected) {
             return coag.campaign.Coverage.fail(
                 fail_id("completion", "candidates"),
                 "prefix '${prefix}' gave ${show_words(got)} want ${show_words(expected)}",
@@ -721,11 +721,11 @@ impl coag.campaign.Target for ManRoffTarget {
         let tail: str = tape.ascii(8u64)
         let safe: str = if tail.len() == 0u64 || tail.starts_with(".") || tail.contains("\n") { "tail" } else { tail.clone() }
         let marker: str = ".aorte_probe_${safe}"
-        let payload: str = dotted_payload(marker.clone(), multi)
+        let payload: str = dotted_payload(marker, multi)
         let ext: aorte.Ext = aorte.Ext.new("serve").about(payload.clone())
         let page: str = aorte.man_from_doc(serve_doc(), ext)
         let probe: str = "\n${marker}"
-        if page.contains(probe.clone()) {
+        if page.contains(probe) {
             return coag.campaign.Coverage.fail(
                 fail_id("man_roff", "raw-request-line"),
                 "about '${payload}' emitted the raw roff line '.${safe}'",
@@ -746,11 +746,11 @@ impl coag.campaign.Target for ManRoffTarget {
 @derive(Copy)
 pub struct ProvenanceTarget {}
 
-fn naive_rank(cli_hit: bool, env_hit: bool, file_hit: bool) -> u64 {
+priv fn naive_rank(cli_hit: bool, env_hit: bool, file_hit: bool) -> u64 {
     if cli_hit { 1u64 } else if env_hit { 2u64 } else if file_hit { 3u64 } else { 4u64 }
 }
 
-fn naive_shadowed(cli_hit: bool, env_hit: bool, file_hit: bool) -> u64 {
+priv fn naive_shadowed(cli_hit: bool, env_hit: bool, file_hit: bool) -> u64 {
     let n: u64 = 0
     if cli_hit && env_hit {
         n += 1u64
@@ -785,7 +785,7 @@ impl coag.campaign.Target for ProvenanceTarget {
             if file_hit[i] { file_values.push((b.key.clone(), "file-${i}")) }
             i += 1u64
         }
-        let rows: Vec<aorte.Resolved> = aorte.resolve(binds.clone(), cli_values.clone(), env_values.clone(), file_values.clone())
+        let rows: Vec<aorte.Resolved> = aorte.resolve(binds, cli_values, env_values, file_values)
         if rows.len() != 3u64 {
             return coag.campaign.Coverage.fail(
                 fail_id("provenance", "row-count"),
@@ -884,7 +884,7 @@ impl coag.campaign.Target for ConfigFileTarget {
             }
             i += 1u64
         }
-        let pairs: Vec<(str, str)> = aorte.load_file_values(text.clone(), "app.conf")
+        let pairs: Vec<(str, str)> = aorte.load_file_values(text, "app.conf")
         let lines = text.lines()
         let want: u64 = 0
         let k: u64 = 0
@@ -947,8 +947,8 @@ impl coag.campaign.Target for DeterminismTarget {
         let doc: aorte.CommandDoc = serve_doc()
         let argv: Vec<str> = aorte.argv_for(doc, mut tape, 5u64)
         let ext: aorte.Ext = aorte.Ext.new("serve")
-        let first: str = aorte.run_case<FuzzServe>(ext.clone(), argv.clone())
-        let second: str = aorte.run_case<FuzzServe>(ext, argv.clone())
+        let first: str = aorte.run_case<Serve>(ext.clone(), argv.clone())
+        let second: str = aorte.run_case<Serve>(ext, argv.clone())
         if first.len() == 0u64 {
             return coag.campaign.Coverage.fail(fail_id("determinism", "empty-outcome"), "run_case returned no outcome")
         }
@@ -1020,7 +1020,7 @@ fn show_pairs(pairs: Vec<(str, str)>) -> str {
     out
 }
 
-fn check_layered_row(
+priv fn check_layered_row(
     r: aorte.Resolved,
     field: str,
     rank: u64,
@@ -1032,7 +1032,7 @@ fn check_layered_row(
     if r.field != field {
         return .Some("field '${r.field}' want '${field}'")
     }
-    let got_rank: u64 = origin_rank(r.from.clone())
+    let got_rank: u64 = origin_rank(r.from)
     if got_rank != rank {
         return .Some("field ${field}: rank ${got_rank} want ${rank}")
     }
@@ -1105,13 +1105,13 @@ impl coag.campaign.Target for LayeredTarget {
         if file_hit[2] {
             file_values.push(("serve.config", config_file.clone()))
         }
-        let parsed: aorte.Layered<FuzzServe> = try {
-            aorte.parse_layered<FuzzServe>(ext.clone(), argv.clone(), env_values.clone(), file_values.clone())?
+        let parsed: aorte.Layered<Serve> = try {
+            aorte.parse_layered<Serve>(ext.clone(), argv.clone(), env_values.clone(), file_values.clone())?
         } catch {
             cli.Usage { .. } => {
                 return coag.campaign.Coverage.fail(
                     fail_id("layered", "parse"),
-                    "valid layers failed to parse: argv [${std.text.join(argv.clone(), "|")}] env [${show_pairs(env_values)}] file [${show_pairs(file_values)}]",
+                    "valid layers failed to parse: argv [${std.text.join(argv, "|")}] env [${show_pairs(env_values)}] file [${show_pairs(file_values)}]",
                 )
             },
         }
@@ -1138,7 +1138,7 @@ impl coag.campaign.Target for LayeredTarget {
             "false"
         }
         let t_raw: str = if t_rank == 4u64 { "" } else { t_layer.clone() }
-        let t_eff: bool = if t_rank == 4u64 { false } else { truthy_flag(t_layer.clone()) }
+        let t_eff: bool = if t_rank == 4u64 { false } else { truthy_flag(t_layer) }
         let c_raw: str = if c_rank == 1u64 {
             config_cli.clone()
         } else if c_rank == 2u64 {
@@ -1172,15 +1172,15 @@ impl coag.campaign.Target for LayeredTarget {
                 "rows ${parsed.rows.len()} want 3",
             )
         }
-        let bad0: Option<str> = check_layered_row(parsed.rows[0].clone(), "port", p_rank, p_raw.clone(), cli_hit[0], env_hit[0], file_hit[0])
+        let bad0: Option<str> = check_layered_row(parsed.rows[0].clone(), "port", p_rank, p_raw, cli_hit[0], env_hit[0], file_hit[0])
         if bad0 is .Some(why) {
             return coag.campaign.Coverage.fail(fail_id("layered", "row"), why)
         }
-        let bad1: Option<str> = check_layered_row(parsed.rows[1].clone(), "tls", t_rank, t_raw.clone(), cli_hit[1], env_hit[1], file_hit[1])
+        let bad1: Option<str> = check_layered_row(parsed.rows[1].clone(), "tls", t_rank, t_raw, cli_hit[1], env_hit[1], file_hit[1])
         if bad1 is .Some(why) {
             return coag.campaign.Coverage.fail(fail_id("layered", "row"), why)
         }
-        let bad2: Option<str> = check_layered_row(parsed.rows[2].clone(), "config", c_rank, c_raw.clone(), cli_hit[2], env_hit[2], file_hit[2])
+        let bad2: Option<str> = check_layered_row(parsed.rows[2].clone(), "config", c_rank, c_raw, cli_hit[2], env_hit[2], file_hit[2])
         if bad2 is .Some(why) {
             return coag.campaign.Coverage.fail(fail_id("layered", "row"), why)
         }
@@ -1190,7 +1190,7 @@ impl coag.campaign.Target for LayeredTarget {
             ex_args.push(argv[k].clone())
             k += 1u64
         }
-        let directive: Option<cli.Usage> = aorte.layered_directive<FuzzServe>(ext, ex_args, env_values, file_values)
+        let directive: Option<cli.Usage> = aorte.layered_directive<Serve>(ext, ex_args, env_values, file_values)
         if directive is .Some(u) {
             if !u.message.contains("config layers:") {
                 return coag.campaign.Coverage.fail(
@@ -1340,7 +1340,7 @@ impl coag.campaign.Target for CompletionReplyTarget {
         } else {
             args.push(prefix.clone())
         }
-        let completion: aorte.Completion = aorte.complete_with(spec.clone(), ext.clone(), args.clone())
+        let completion: aorte.Completion = aorte.complete_with(spec, ext, args)
         let items: Vec<aorte.Item> = completion.items.clone()
         let directive: u32 = completion.directive
         let i: u64 = 0
@@ -1353,7 +1353,7 @@ impl coag.campaign.Target for CompletionReplyTarget {
             }
             i += 1u64
         }
-        let reply: str = aorte.complete_reply_items(items.clone(), directive)
+        let reply: str = aorte.complete_reply_items(items, directive)
         let lines = reply.split("\n")
         if lines.len() != items.len() + 1u64 {
             return coag.campaign.Coverage.fail(
@@ -1390,7 +1390,7 @@ impl coag.campaign.Target for CompletionReplyTarget {
                 "reply ends with '${last}' want ':${directive}'",
             )
         }
-        let full: str = aorte.complete_text(spec.clone(), ext.clone(), args.clone())
+        let full: str = aorte.complete_text(spec, ext, args)
         if full != reply {
             return coag.campaign.Coverage.fail(
                 fail_id("completion_reply", "text-match"),
@@ -1471,8 +1471,8 @@ impl coag.campaign.Target for GoldenTarget {
             )
         }
         let malformed: bool = tape.bool()
-        let text: str = golden_stream(rec.clone(), malformed)
-        let report: aorte.GoldenReport = aorte.parse_golden_counted(text.clone())
+        let text: str = golden_stream(rec, malformed)
+        let report: aorte.GoldenReport = aorte.parse_golden_counted(text)
         let want_malformed: u64 = if malformed { 1u64 } else { 0u64 }
         if report.malformed != want_malformed {
             return coag.campaign.Coverage.fail(
@@ -1493,10 +1493,10 @@ impl coag.campaign.Target for GoldenTarget {
                 "spec '${got.spec}' want '${spec}'",
             )
         }
-        if got.argv.len() != argv.len() || !same_words(got.argv.clone(), argv.clone()) {
+        if got.argv.len() != argv.len() || !same_words(got.argv, argv) {
             return coag.campaign.Coverage.fail(
                 fail_id("golden", "argv"),
-                "argv ${show_words(got.argv.clone())} want ${show_words(argv.clone())}",
+                "argv ${show_words(got.argv)} want ${show_words(argv)}",
             )
         }
         if got.expect_ok != expect_ok {
@@ -1552,13 +1552,8 @@ fn join_trimmed(lines: Vec<str>) -> str {
 }
 
 fn transcript_command(mut tape: std.Tape) -> str {
-    let r: u64 = tape.pick(3u64)
+    let _ = tape.pick(3u64)
     let tail: str = tape.ascii(3u64)
-    if r == 0u64 {
-        "tool ${tail}"
-    } else if r == 1u64 {
-        "tool \"a ${tail} b\""
-    }
     "tool 'x ${tail} y'"
 }
 
@@ -1635,7 +1630,7 @@ impl coag.campaign.Target for TranscriptTarget {
             text.push("```\n\n")
             b += 1u64
         }
-        let cases: Vec<aorte.TranscriptCase> = aorte.transcript_cases(text.clone())
+        let cases: Vec<aorte.TranscriptCase> = aorte.transcript_cases(text)
         if cases.len() != blocks {
             return coag.campaign.Coverage.fail(
                 fail_id("transcript", "case-count"),
@@ -1669,10 +1664,10 @@ impl coag.campaign.Target for TranscriptTarget {
                     "exit ${c.exit_code} want ${want_exit[i]}",
                 )
             }
-            if !same_words(c.argv.clone(), aorte.split_command(want_cmds[i].clone())) {
+            if !same_words(c.argv, aorte.split_command(want_cmds[i].clone())) {
                 return coag.campaign.Coverage.fail(
                     fail_id("transcript", "argv"),
-                    "argv ${show_words(c.argv.clone())} want ${show_words(aorte.split_command(want_cmds[i].clone()))}",
+                    "argv ${show_words(c.argv)} want ${show_words(aorte.split_command(want_cmds[i].clone()))}",
                 )
             }
             i += 1u64

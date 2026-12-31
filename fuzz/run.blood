@@ -64,7 +64,7 @@ pub fn main() -> u8 needs { std.sys.Env, std.sys.Stdio, std.sys.Fs, std.sys.Cloc
     let execs: u64 = env_u64("FUZZ_EXECS", 4096u64)
     let workers: u64 = env_u64("FUZZ_WORKERS", 4u64)
     let target: str = env_str("FUZZ_TARGET", "all")
-    std.sys.Fs.make_dir_all(root.clone()) catch {
+    std.sys.Fs.make_dir_all(root) catch {
         std.sys.IoError { .. } => {
             let _ = say("cannot create ${root}")
             return 1u8

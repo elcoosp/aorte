@@ -213,3 +213,13 @@ status = "enforced"
 mechanism = "aorte/docs_tests.blood::man page is deterministic | aorte/docs_tests.blood::markdown page is deterministic"
 gate = "G5"
 justification = ""
+
+[[inv]]
+id = "INV-22"
+statement = "Caller-owned destinations (fill_rest, fill_words, fill_extras) and the borrowed text view allocate zero heap memory, clearing and reusing the caller's capacity."
+tier = "T0"
+target = "T0"
+status = "enforced"
+mechanism = "aorte/fast_tests.blood::per-accessor allocation budgets hold | aorte/fast_tests.blood::fill_words and fill_extras reuse caller-owned vecs | aorte/fast_tests.blood::text_view borrows the value instead of owning it"
+gate = "G2"
+justification = ""

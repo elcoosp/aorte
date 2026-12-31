@@ -975,6 +975,18 @@ fn hit_text(s: Scratch, argv: Vec<str>, at: u64) -> str {
     tok[s.offs[at].to_u64()..tok.len()].clone()
 }
 
+fn hit_text_view(s: Scratch, argv: Vec<str>, at: u64) -> view str {
+    let slot = s.texts[at]
+    if slot == NO_ARG {
+        return "true"
+    }
+    if slot == FALSE_ARG {
+        return "false"
+    }
+    let tok = argv[slot.to_u64()]
+    tok[s.offs[at].to_u64()..tok.len()]
+}
+
 /// How many times a resolved field was given.
 pub fn Scratch.count_at(s: Scratch, f: Field) -> u64 {
     let idx = f.idx
@@ -1027,6 +1039,25 @@ pub fn Scratch.text_at(s: Scratch, argv: Vec<str>, f: Field) -> Option<str> {
     out
 }
 
+/// The last value for a resolved field as a borrowed view into argv, if any.
+pub fn Scratch.text_view_at(s: Scratch, argv: Vec<str>, f: Field) -> Option<view str> {
+    let idx = f.idx
+    let out: Option<view str> = .None
+    let i: u64 = 0
+    while i < s.hit_len.to_u64() {
+        if s.hits[i].to_i64() == idx {
+            out = .Some(hit_text_view(s, argv, i))
+        }
+        i += 1
+    }
+    out
+}
+
+/// The last value for `field` as a borrowed view into argv, if any.
+pub fn Scratch.text_view(s: Scratch, table: FastTable, argv: Vec<str>, field: str) -> Option<view str> {
+    s.text_view_at(argv, table.field(field))
+}
+
 /// The last value for `field`, if any.
 pub fn Scratch.text(s: Scratch, table: FastTable, argv: Vec<str>, field: str) -> Option<str> {
     s.text_at(argv, table.field(field))
@@ -1034,8 +1065,20 @@ pub fn Scratch.text(s: Scratch, table: FastTable, argv: Vec<str>, field: str) ->
 
 /// Extra value tokens consumed by an arity > 1 option for a resolved field.
 pub fn Scratch.extras_at(s: Scratch, argv: Vec<str>, f: Field) -> Vec<str> {
-    let idx = f.idx
     let out: Vec<str> = []
+    s.fill_extras_at(argv, f, mut out)
+    out
+}
+
+/// Extra value tokens consumed by an arity > 1 option for `field`.
+pub fn Scratch.extras(s: Scratch, table: FastTable, argv: Vec<str>, field: str) -> Vec<str> {
+    s.extras_at(argv, table.field(field))
+}
+
+/// Fill a caller-owned Vec with the extra tokens for a resolved field, reusing its capacity.
+pub fn Scratch.fill_extras_at(s: Scratch, argv: Vec<str>, f: Field, mut out: Vec<str>) {
+    let idx = f.idx
+    out.clear()
     let i: u64 = 0
     while i < s.hit_len.to_u64() {
         if s.hits[i].to_i64() == idx {
@@ -1049,29 +1092,46 @@ pub fn Scratch.extras_at(s: Scratch, argv: Vec<str>, f: Field) -> Vec<str> {
         }
         i += 1
     }
-    out
 }
 
-/// Extra value tokens consumed by an arity > 1 option for `field`.
-pub fn Scratch.extras(s: Scratch, table: FastTable, argv: Vec<str>, field: str) -> Vec<str> {
-    s.extras_at(argv, table.field(field))
+/// Fill a caller-owned Vec with the extra tokens for `field`, reusing its capacity.
+pub fn Scratch.fill_extras(s: Scratch, table: FastTable, argv: Vec<str>, field: str, mut out: Vec<str>) {
+    s.fill_extras_at(argv, table.field(field), mut out)
 }
 
 /// Every value for a resolved field, in order, split by the declared delimiter.
 pub fn Scratch.words_at(s: Scratch, table: FastTable, argv: Vec<str>, f: Field) -> Vec<str> {
-    let idx = f.idx
-    let sep = if idx >= 0 { table.flags[idx.to_u64()].delim.clone() } else { "" }
     let out: Vec<str> = []
+    s.fill_words_at(table, argv, f, mut out)
+    out
+}
+
+/// Every value for `field`, in order, split by the declared delimiter.
+pub fn Scratch.words(s: Scratch, table: FastTable, argv: Vec<str>, field: str) -> Vec<str> {
+    s.words_at(table, argv, table.field(field))
+}
+
+/// Fill a caller-owned Vec with every value for a resolved field, split by the
+/// declared delimiter, reusing its capacity.
+pub fn Scratch.fill_words_at(s: Scratch, table: FastTable, argv: Vec<str>, f: Field, mut out: Vec<str>) {
+    let idx = f.idx
+    let sep = if idx >= 0 { table.flags[idx.to_u64()].delim } else { "" }
+    out.clear()
     let i: u64 = 0
     while i < s.hit_len.to_u64() {
         if s.hits[i].to_i64() == idx {
             let text = hit_text(s, argv, i)
             if sep.len() > 0 && text.contains(sep) {
-                let parts = text.split(sep)
-                let j: u64 = 0
-                while j < parts.len() {
-                    out.push(parts[j].clone())
-                    j += 1
+                let pos: u64 = 0
+                while pos <= text.len() {
+                    let at = text.find_from(sep, pos) catch {
+                        NotFound { .. } => text.len()
+                    }
+                    out.push(text[pos..at].clone())
+                    pos = at + sep.len()
+                    if at == text.len() {
+                        break
+                    }
                 }
             } else {
                 out.push(text)
@@ -1079,12 +1139,12 @@ pub fn Scratch.words_at(s: Scratch, table: FastTable, argv: Vec<str>, f: Field) 
         }
         i += 1
     }
-    out
 }
 
-/// Every value for `field`, in order, split by the declared delimiter.
-pub fn Scratch.words(s: Scratch, table: FastTable, argv: Vec<str>, field: str) -> Vec<str> {
-    s.words_at(table, argv, table.field(field))
+/// Fill a caller-owned Vec with every value for `field`, split by the declared
+/// delimiter, reusing its capacity.
+pub fn Scratch.fill_words(s: Scratch, table: FastTable, argv: Vec<str>, field: str, mut out: Vec<str>) {
+    s.fill_words_at(table, argv, table.field(field), mut out)
 }
 
 /// The `u64` value of a resolved field, or `fallback` when absent or unparseable.

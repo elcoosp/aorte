@@ -23,14 +23,14 @@ T0 invariants INV-02 and INV-03. The pinned non-zero budgets are the escapes:
 |---|---|---|---|---|
 | `aorte/budget_tests.blood:14` (`ping_count`) | 10 | fixed-cardinality parse stays within the measured budget | `cli.describe<T>()` rebuilds the `cli.Spec` and std copies `Matches`/`Vec` on every `aorte.parse` | frozen/prepared spec path so parse no longer rebuilds `cli.Spec` (ARCHITECTURE.md section 9 S1), then budget 0 |
 | `aorte/budget_tests.blood:29` (`describe_ping`) | 3 | spec describe stays within its measured budget | `cli.describe<T>` itself allocates inside `std.cli` | upstream std change or a cached spec owned outside aorte; not closable in aorte alone |
-| `aorte/fast_tests.blood:765` (`text_long_at_budget`) | 2 | per-accessor allocation budgets hold | a value longer than the 23-byte SSO inline size must become an owned `str` | return a borrowed slice/view into argv or a caller-owned buffer |
-| `aorte/fast_tests.blood:792` (`rest_budget`) | 1 | per-accessor allocation budgets hold | returns a fresh `Vec<str>` of rest operands | caller-owned destination vector (the `fill_rest_budget` path is already 0) |
-| `aorte/fast_tests.blood:799` (`words_at_budget`) | 2 | per-accessor allocation budgets hold | `words_at` returns a fresh `Vec` after delimiter splitting | caller-owned split buffer |
-| `aorte/fast_tests.blood:806` (`extras_at_budget`) | 1 | per-accessor allocation budgets hold | `extras_at` returns a fresh `Vec` | caller-owned extras buffer |
-| `aorte/fast_tests.blood:835` (`fast_table_build_budget`) | 39 | fast-table build allocation budget holds | building the fast table copies flag, field, alias and delimiter strings out of `cli.Spec` / `Ext` into owned storage | build the table once at startup with a planned arena/borrowed views, then ratchet the budget down |
+| `aorte/fast_tests.blood:880` (`fast_table_build_budget`) | 39 | fast-table build allocation budget holds | building the fast table copies flag, field, alias and delimiter strings out of `cli.Spec` / `Ext` into owned storage | build the table once at startup with a planned arena/borrowed views, then ratchet the budget down |
 
-The 8 zero budgets in `aorte/fast_tests.blood` (lines 248, 715, 736, 743,
-750, 757, 773, 780) back INV-02/INV-03 and are not escapes.
+The zero budgets in `aorte/fast_tests.blood` back INV-02/INV-03/INV-22 and are
+not escapes. The owning `rest`/`words_at`/`extras_at` wrappers still allocate
+their returned `Vec` by contract; the zero-alloc paths are the caller-owned
+`fill_rest`/`fill_words`/`fill_extras` destinations, and the borrowed
+`text_view_at`/`text_view` accessor for values longer than the 23-byte SSO
+inline size.
 
 ## Advice diagnostics and suppressions
 

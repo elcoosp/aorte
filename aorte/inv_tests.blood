@@ -178,7 +178,7 @@ test "inv.toml registry is well formed and every mechanism test exists" {
     provide { std.sys.Host } {
         let text = std.sys.Fs.read_text("inv.toml")?
         let entries = parse_inv(text)
-        assert entries.len() == 21
+        assert entries.len() == 22
         let problems = registry_problems(text)
         assert problems.len() == 0
         let walked: u64 = 0
@@ -199,7 +199,7 @@ test "inv.toml registry is well formed and every mechanism test exists" {
             i += 1
         }
         assert walked == entries.len()
-        assert walked == 21
+        assert walked == 22
     }
 }
 

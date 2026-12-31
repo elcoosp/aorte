@@ -712,6 +712,46 @@ test "fill_rest reuses a caller-owned vec" {
     assert out[0] == "x"
 }
 
+test "fill_words and fill_extras reuse caller-owned vecs" {
+    let ext = Ext.new("serve").delimiter("port", ",")
+    let t = fast_table(cli.describe<FastServe>("serve"), ext)
+    let argv: Vec<str> = ["--port=80,443,8080"]
+    let s = Scratch.new()
+    let _ = scan(t, argv, mut s)?
+    let ws = Vec.with_capacity<str>(3)
+    s.fill_words(t, argv, "port", mut ws)
+    assert ws.len() == 3
+    assert ws[0] == "80"
+    assert ws[2] == "8080"
+    let argv2: Vec<str> = ["--port=9"]
+    let s2 = Scratch.new()
+    let _ = scan(t, argv2, mut s2)?
+    s2.fill_words(t, argv2, "port", mut ws)
+    assert ws.len() == 1
+    assert ws[0] == "9"
+    let pt = fast_pair()
+    let pair_argv: Vec<str> = ["--pair", "a", "b"]
+    let s3 = Scratch.new()
+    let _ = scan(pt, pair_argv, mut s3)?
+    let ex = Vec.with_capacity<str>(1)
+    s3.fill_extras(pt, pair_argv, "pair", mut ex)
+    assert ex.len() == 1
+    assert ex[0] == "b"
+}
+
+test "text_view borrows the value instead of owning it" {
+    let t = fast_serve()
+    let long_argv: Vec<str> = ["--port", "1234567890123456789012345678901234567890"]
+    let s = Scratch.new()
+    let _ = scan(t, long_argv, mut s)?
+    assert (s.text_view(t, long_argv, "port") ?? "") == "1234567890123456789012345678901234567890"
+    assert (s.text_view_at(long_argv, t.field("port")) ?? "").len() == 40
+    let flag_argv: Vec<str> = ["--tls"]
+    let s2 = Scratch.new()
+    let _ = scan(t, flag_argv, mut s2)?
+    assert (s2.text_view(t, flag_argv, "tls") ?? "") == "true"
+}
+
 @budget(max_heap_allocs: 0)
 fn spill_budget(t: FastTable, argv: Vec<str>, mut s: Scratch, mut out: Vec<str>) -> u64 {
     let _ = scan_either(t, argv, mut s)
@@ -762,11 +802,11 @@ fn text_short_at_budget(t: FastTable, argv: Vec<str>) -> u64 {
     text.len()
 }
 
-@budget(max_heap_allocs: 2)
+@budget(max_heap_allocs: 0)
 fn text_long_at_budget(t: FastTable, argv: Vec<str>) -> u64 {
     let s = Scratch.new()
     let _ = scan_either(t, argv, mut s)
-    let text = s.text_at(argv, t.field("port")) ?? ""
+    let text = s.text_view_at(argv, t.field("port")) ?? ""
     text.len()
 }
 
@@ -785,29 +825,31 @@ fn fill_rest_budget(t: FastTable, argv: Vec<str>, mut out: Vec<str>) -> u64 {
     out.len()
 }
 
-// Allocation budget matrix: count_at/flag_at/uint_at/text_at (short tokens),
-// sub, fill_rest (preallocated out) and the spill path stay at zero. `rest`,
-// `words_at` and `extras_at` return fresh Vecs, so they allocate; see the
-// pinned budgets below.
-@budget(max_heap_allocs: 1)
-fn rest_budget(t: FastTable, argv: Vec<str>) -> u64 {
+// Allocation budget matrix: count_at/flag_at/uint_at/text_view_at (short and
+// long tokens), sub, fill_rest, fill_words, fill_extras (preallocated out)
+// and the spill path all stay at zero.
+@budget(max_heap_allocs: 0)
+fn rest_budget(t: FastTable, argv: Vec<str>, mut out: Vec<str>) -> u64 {
     let s = Scratch.new()
     let _ = scan_either(t, argv, mut s)
-    s.rest(argv).len()
+    s.fill_rest(argv, mut out)
+    out.len()
 }
 
-@budget(max_heap_allocs: 2)
-fn words_at_budget(t: FastTable, argv: Vec<str>) -> u64 {
+@budget(max_heap_allocs: 0)
+fn words_at_budget(t: FastTable, argv: Vec<str>, mut out: Vec<str>) -> u64 {
     let s = Scratch.new()
     let _ = scan_either(t, argv, mut s)
-    s.words_at(t, argv, t.field("port")).len()
+    s.fill_words_at(t, argv, t.field("port"), mut out)
+    out.len()
 }
 
-@budget(max_heap_allocs: 1)
-fn extras_at_budget(t: FastTable, argv: Vec<str>) -> u64 {
+@budget(max_heap_allocs: 0)
+fn extras_at_budget(t: FastTable, argv: Vec<str>, mut out: Vec<str>) -> u64 {
     let s = Scratch.new()
     let _ = scan_either(t, argv, mut s)
-    s.extras_at(argv, t.field("pair")).len()
+    s.fill_extras_at(argv, t.field("pair"), mut out)
+    out.len()
 }
 
 test "per-accessor allocation budgets hold" {
@@ -822,14 +864,17 @@ test "per-accessor allocation budgets hold" {
     assert sub_budget(t, argv.clone()) == 5
     let out = Vec.with_capacity<str>(4)
     assert fill_rest_budget(t, argv.clone(), mut out) == 1
-    assert rest_budget(t, argv.clone()) == 1
+    let rout = Vec.with_capacity<str>(4)
+    assert rest_budget(t, argv.clone(), mut rout) == 1
     let delim = Ext.new("serve").delimiter("port", ",")
     let td = fast_table(cli.describe<FastServe>("serve"), delim)
     let delim_argv: Vec<str> = ["--port=80,443"]
-    assert words_at_budget(td, delim_argv) == 2
+    let wout = Vec.with_capacity<str>(2)
+    assert words_at_budget(td, delim_argv, mut wout) == 2
     let pt = fast_pair()
     let pair_argv: Vec<str> = ["--pair", "a", "b"]
-    assert extras_at_budget(pt, pair_argv) == 1
+    let eout = Vec.with_capacity<str>(1)
+    assert extras_at_budget(pt, pair_argv, mut eout) == 1
 }
 
 @budget(max_heap_allocs: 39)

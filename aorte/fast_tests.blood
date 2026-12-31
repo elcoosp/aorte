@@ -935,3 +935,16 @@ test "owning text_at keeps its measured allocation for a long value" {
     let long_argv: Vec<str> = ["--port", "1234567890123456789012345678901234567890"]
     assert owning_text_long_budget(t, long_argv) == 40
 }
+
+test "duplicate long spellings keep their insertion order" {
+    let flags: Vec<FlagSpec> = [
+        FlagSpec { field: "a", long: "--dup", short: "", takes_value: false, negate: false, delim: "", required: false, arity: 1u8, last_wins: false },
+        FlagSpec { field: "b", long: "--dup", short: "", takes_value: false, negate: false, delim: "", required: false, arity: 1u8, last_wins: false },
+        FlagSpec { field: "c", long: "--aaa", short: "", takes_value: false, negate: false, delim: "", required: false, arity: 1u8, last_wins: false },
+    ]
+    let slots = build_long_slots(flags, 0u32, 3u32)
+    assert slots.len() == 3
+    assert slots[0].name == "--aaa"
+    assert slots[1].index == 0u32
+    assert slots[2].index == 1u32
+}

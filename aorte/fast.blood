@@ -419,7 +419,7 @@ fn build_long_slots(flags: Vec<FlagSpec>, start: u32, end: u32) -> Vec<LongSlot>
             let mut_hi = out.len()
             while mut_lo < mut_hi {
                 let mid = mut_lo + (mut_hi - mut_lo) / 2
-                if name_order(out[mid].name, name) < 0 {
+                if name_order(out[mid].name, name) <= 0 {
                     mut_lo = mid + 1
                 } else {
                     mut_hi = mid

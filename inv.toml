@@ -230,6 +230,6 @@ statement = "fast_table build stays within 37 heap allocations for a one-node, t
 tier = "T0"
 target = "T0"
 status = "enforced"
-mechanism = "aorte/fast_tests.blood::fast-table build allocation budget holds"
+mechanism = "aorte/fast_tests.blood::fast-table build allocation budget holds | aorte/fast_tests.blood::duplicate long spellings keep their insertion order"
 gate = "G2"
 justification = ""

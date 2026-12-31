@@ -8,9 +8,11 @@ added here when an invariant has to be weakened.
 
 No lint allowances exist: the `allow` list is empty and no inline suppression
 pragma is used. The former workspace-wide `clone_in_loop` exception was closed
-by borrowing instead of copying at every flagged site; the deliberate
-per-iteration clones in `bench/main.blood` are named helpers so the measured
-cost stays intact. `blood lint` stays at 0 warnings.
+by borrowing instead of copying at every flagged site. The clone benchmarks in
+`bench/main.blood` keep their per-iteration clone through named `clone_args` /
+`clone_spec` helpers so the measured cost stays intact; the `man_page` loop's
+copy was redundant (the callee borrows) so `man_page_ns` now measures slightly
+less work than before. `blood lint` stays at 0 warnings.
 
 ## Non-zero `@budget` allowances
 

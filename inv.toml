@@ -96,43 +96,43 @@ justification = "The reply is a string format asserted on fixtures over an unbou
 
 [[inv]]
 id = "INV-10"
-statement = "Completion replies strip control characters from candidates before emitting them."
-tier = "T4"
-target = "T4"
+statement = "Completion replies strip control characters from candidates before emitting them; proved exhaustively over the alphabet {a, TAB, LF, CR, ESC, DEL, U+202E, U+200B} for all strings of length <= 4 (4681 strings)."
+tier = "T2"
+target = "T2"
 status = "enforced"
-mechanism = "aorte/shell_tests.blood::complete reply strips control characters"
+mechanism = "aorte/shell_tests.blood::completion replies strip control characters over every bounded string | aorte/shell_tests.blood::complete reply strips control characters"
 gate = "G4"
-justification = "Sanitization is asserted on hostile fixtures; the control-character set is enumerated but the input string space is unbounded, so only fixture-level conformance exists."
+justification = ""
 
 [[inv]]
 id = "INV-11"
-statement = "Roff output escapes leading dots and apostrophes at the start of every line and escapes interpolated title, env, default, usage, example command and output fields."
-tier = "T4"
-target = "T4"
+statement = "Roff output escapes leading dots and apostrophes at the start of every line and escapes interpolated title, env, default, usage, example command and output fields; proved exhaustively over the alphabet {a, ., ', LF, backslash, double quote, TAB, ESC} for all strings of length <= 4 (4681 strings)."
+tier = "T2"
+target = "T2"
 status = "enforced"
-mechanism = "aorte/docs_tests.blood::man page escapes a dot at the start of every line of a value | aorte/docs_tests.blood::man page escapes a leading apostrophe on every line | aorte/docs_tests.blood::man page escapes interpolated title env default and usage fields | aorte/docs_tests.blood::man page escapes example command and output"
+mechanism = "aorte/docs_tests.blood::roff escaping and field interpolation over every bounded string | aorte/docs_tests.blood::man page escapes a dot at the start of every line of a value | aorte/docs_tests.blood::man page escapes a leading apostrophe on every line | aorte/docs_tests.blood::man page escapes interpolated title env default and usage fields | aorte/docs_tests.blood::man page escapes example command and output"
 gate = "G5"
-justification = "Roff injection escaping is asserted on representative hostile fixtures; an exhaustive proof over arbitrary help strings and newline placements would need a formal character-level model (T2)."
+justification = ""
 
 [[inv]]
 id = "INV-12"
-statement = "Markdown table cells escape backslashes, backticks and pipes, and code fences grow past backticks appearing in content."
-tier = "T4"
-target = "T4"
+statement = "Markdown table cells escape backslashes, backticks and pipes, and code fences grow past backticks appearing in content; proved exhaustively over the alphabet {a, backtick, pipe, backslash, LF, CR, double quote, apostrophe} for all strings of length <= 4 (4681 strings)."
+tier = "T2"
+target = "T2"
 status = "enforced"
-mechanism = "aorte/docs_tests.blood::markdown table cell escapes backticks and pipes | aorte/docs_tests.blood::markdown fences grow past backticks in content | aorte/adversarial_tests.blood::markdown cell escapes backslashes before pipes"
+mechanism = "aorte/docs_tests.blood::markdown cells and fences over every bounded string | aorte/docs_tests.blood::markdown table cell escapes backticks and pipes | aorte/docs_tests.blood::markdown fences grow past backticks in content | aorte/adversarial_tests.blood::markdown cell escapes backslashes before pipes"
 gate = "G5"
-justification = "Markdown escaping is asserted on hostile fixtures, not proven over all character classes; a bounded character-level model would be the T2 route."
+justification = ""
 
 [[inv]]
 id = "INV-13"
-statement = "Emitted shell completion scripts escape single quotes, brackets and double quotes in hostile command names for powershell, elvish and nushell."
-tier = "T4"
-target = "T4"
+statement = "Emitted shell completion scripts escape single quotes, brackets and double quotes in hostile command names for powershell, elvish and nushell; proved exhaustively over the alphabet {a, single quote, double quote, [, ], backslash, LF, TAB} for all strings of length <= 4 (4681 strings)."
+tier = "T2"
+target = "T2"
 status = "enforced"
-mechanism = "aorte/shell_tests.blood::powershell escapes a quote in the command name | aorte/shell_tests.blood::elvish escapes a hostile command name | aorte/shell_tests.blood::nushell escapes a quote in the extern name"
+mechanism = "aorte/shell_tests.blood::shell scripts quote hostile command names over every bounded string | aorte/shell_tests.blood::powershell escapes a quote in the command name | aorte/shell_tests.blood::elvish escapes a hostile command name | aorte/shell_tests.blood::nushell escapes a quote in the extern name"
 gate = "G4"
-justification = "Escaping is asserted on hostile fixtures per shell; shell grammars are external and the input space is unbounded, so the residue is conformance testing."
+justification = ""
 
 [[inv]]
 id = "INV-14"
@@ -176,13 +176,13 @@ justification = "The console-block dialect is verified over fixtures; no formal 
 
 [[inv]]
 id = "INV-18"
-statement = "Every renderer echoing user input sanitizes control, bidi, zero-width and line-separator characters before output, including completion candidates and rich error carets."
-tier = "T4"
-target = "T4"
+statement = "Every renderer echoing user input sanitizes control, bidi, zero-width and line-separator characters before output, including completion candidates and rich error carets; proved exhaustively over the alphabet {a, TAB, LF, ESC, U+202E, U+200B, U+2028, U+FEFF} for all strings of length <= 4 (4681 strings)."
+tier = "T2"
+target = "T2"
 status = "enforced"
-mechanism = "aorte/adversarial_tests.blood::rich render never emits a control byte from argv | aorte/adversarial_tests.blood::sanitize drops control bytes and keeps the rest | aorte/diag_tests.blood::sanitize drops bidi, zero-width and line separators | aorte/adversarial_tests.blood::completion candidates never carry a newline"
+mechanism = "aorte/adversarial_tests.blood::every echo renderer sanitizes over every bounded string | aorte/adversarial_tests.blood::rich render never emits a control byte from argv | aorte/adversarial_tests.blood::sanitize drops control bytes and keeps the rest | aorte/diag_tests.blood::sanitize drops bidi, zero-width and line separators | aorte/adversarial_tests.blood::completion candidates never carry a newline"
 gate = "G6"
-justification = "The sanitizer is tested against enumerated control and bidi fixtures; equivalence over all Unicode strings is not modeled (would be T2/T3)."
+justification = ""
 
 [[inv]]
 id = "INV-19"

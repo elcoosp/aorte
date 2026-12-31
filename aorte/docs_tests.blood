@@ -270,3 +270,182 @@ test "env_vars renders a field env fallback" {
     assert envs.len() == 1
     assert envs[0].0 == "port"
 }
+
+fn docs_bounded_strings(alphabet: Vec<str>, max_len: u64) -> Vec<str> {
+    let out: Vec<str> = []
+    let k = alphabet.len()
+    let len: u64 = 0
+    while len <= max_len {
+        let count: u64 = 1
+        let p: u64 = 0
+        while p < len {
+            count = count * k
+            p += 1
+        }
+        let n: u64 = 0
+        while n < count {
+            let s: str = ""
+            let rest = n
+            let q: u64 = 0
+            while q < len {
+                s.push(alphabet[rest % k])
+                rest = rest / k
+                q += 1
+            }
+            out.push(s)
+            n += 1
+        }
+        len += 1
+    }
+    out
+}
+
+/// Decode the roff escaping contract: `\\` is a backslash and `\&` a
+/// zero-width guard; any other backslash is an unescaped escape.
+fn docs_roff_decode(text: str) -> Option<str> {
+    let out: str = ""
+    let n = text.len()
+    let i: u64 = 0
+    while i < n {
+        let b = text.byte(i)
+        if b == 92 {
+            if i + 1 >= n {
+                return .None
+            }
+            let next = text.byte(i + 1)
+            if next == 92 {
+                out.push("\\")
+                i += 2
+            } else if next == 38 {
+                i += 2
+            } else {
+                return .None
+            }
+        } else {
+            out.push(text[i..i + 1])
+            i += 1
+        }
+    }
+    .Some(out)
+}
+
+test "roff escaping and field interpolation over every bounded string" {
+    let alphabet: Vec<str> = ["a", ".", "'", "\n", "\\", "\"", "\t", "\u{1b}"]
+    let strings = docs_bounded_strings(alphabet, 4)
+    assert strings.len() == 4681
+    let i: u64 = 0
+    while i < strings.len() {
+        let s = strings[i]
+        let escaped = roff_escape(s)
+        let decoded = docs_roff_decode(escaped) ?? "!"
+        assert decoded == s
+        let lines = escaped.lines()
+        let j: u64 = 0
+        while j < lines.len() {
+            if lines[j].len() > 0 {
+                let first = lines[j].byte(0)
+                assert first != 46
+                assert first != 39
+            }
+            j += 1
+        }
+        let doc = CommandDoc {
+            name: "serve",
+            about: "",
+            usage: s.clone(),
+            arguments: [],
+            options: [OptionDoc { short: "-p", long: "--port", value: "PORT", help: s.clone(), env: s.clone(), default: s.clone() }],
+            commands: [],
+        }
+        let ext = Ext.new(s.clone()).about(s.clone()).example_with("t", s.clone(), s.clone())
+        let page = man_from_doc(doc, ext)
+        assert page.contains(".TH \"${escaped}\" \"1\"")
+        if s.len() > 0 {
+            assert page.contains("${escaped} \\- ${escaped}")
+            assert page.contains(".SH SYNOPSIS\n.B ${escaped}\n${escaped}\n.SH DESCRIPTION")
+            assert page.contains("Environment: \\fI${escaped}\\fR.")
+            assert page.contains("Default: \\fI${escaped}\\fR.")
+            assert page.contains(".nf\n${escaped}\n${escaped}\n.fi")
+        }
+        i += 1
+    }
+}
+
+/// Independent specification of the markdown table-cell escaping.
+fn docs_cell_spec(text: str) -> str {
+    let out: str = ""
+    let i: u64 = 0
+    while i < text.len() {
+        let b = text.byte(i)
+        if b == 92 {
+            out.push("\\\\")
+        } else if b == 124 {
+            out.push("\\|")
+        } else if b == 96 {
+            out.push("\\`")
+        } else if b == 10 || b == 13 {
+            out.push(" ")
+        } else {
+            out.push(text[i..i + 1])
+        }
+        i += 1
+    }
+    out
+}
+
+/// Longest run of backticks in `text`.
+fn docs_max_backticks(text: str) -> u64 {
+    let best: u64 = 0
+    let run: u64 = 0
+    let i: u64 = 0
+    while i < text.len() {
+        if text.byte(i) == 96 {
+            run += 1
+            if run > best {
+                best = run
+            }
+        } else {
+            run = 0
+        }
+        i += 1
+    }
+    best
+}
+
+test "markdown cells and fences over every bounded string" {
+    let alphabet: Vec<str> = ["a", "`", "|", "\\", "\n", "\r", "\"", "'"]
+    let strings = docs_bounded_strings(alphabet, 4)
+    assert strings.len() == 4681
+    let i: u64 = 0
+    while i < strings.len() {
+        let s = strings[i]
+        let safe = cell(s)
+        assert safe == docs_cell_spec(s)
+        assert !safe.contains("\n")
+        assert !safe.contains("\r")
+        let run = docs_max_backticks(s)
+        let marker = fence(s)
+        let expected_len = if run >= 3 { run + 1 } else { 3 }
+        assert marker.len() == expected_len
+        assert !s.contains(marker)
+        let j: u64 = 0
+        while j < marker.len() {
+            assert marker.byte(j) == 96
+            j += 1
+        }
+        let doc = CommandDoc {
+            name: "serve",
+            about: "",
+            usage: s.clone(),
+            arguments: [],
+            options: [OptionDoc { short: "-p", long: "--port", value: s.clone(), help: s.clone(), env: s.clone(), default: s.clone() }],
+            commands: [],
+        }
+        let page = markdown_from_doc(doc, Ext.new("serve"))
+        assert page.contains("| -p, --port | ${safe} | ${safe} | ${safe} | ${safe} |")
+        if s.len() > 0 {
+            assert page.contains("${marker}\n${s}\n${marker}")
+        }
+        i += 1
+    }
+}

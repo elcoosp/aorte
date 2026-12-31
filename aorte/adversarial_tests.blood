@@ -265,3 +265,110 @@ test "a secret file value reaches the layered parse" {
         i += 1
     }
 }
+
+fn adv_bounded_strings(alphabet: Vec<str>, max_len: u64) -> Vec<str> {
+    let out: Vec<str> = []
+    let k = alphabet.len()
+    let len: u64 = 0
+    while len <= max_len {
+        let count: u64 = 1
+        let p: u64 = 0
+        while p < len {
+            count = count * k
+            p += 1
+        }
+        let n: u64 = 0
+        while n < count {
+            let s: str = ""
+            let rest = n
+            let q: u64 = 0
+            while q < len {
+                s.push(alphabet[rest % k])
+                rest = rest / k
+                q += 1
+            }
+            out.push(s)
+            n += 1
+        }
+        len += 1
+    }
+    out
+}
+
+/// Independent check that a rendered line carries no control, bidi,
+/// zero-width or line-separator character.
+fn adv_clean(text: str) -> bool {
+    let i: u64 = 0
+    while i < text.len() {
+        let b = text.byte(i)
+        if b < 32 || b == 127 {
+            return false
+        }
+        if b == 194 && i + 1 < text.len() && text.byte(i + 1) >= 128 && text.byte(i + 1) <= 159 {
+            return false
+        }
+        i += 1
+    }
+    if text.contains("\u{202e}") || text.contains("\u{200b}") {
+        return false
+    }
+    if text.contains("\u{2028}") || text.contains("\u{feff}") {
+        return false
+    }
+    true
+}
+
+fn adv_lines_clean(text: str) -> bool {
+    let lines = text.lines()
+    let i: u64 = 0
+    while i < lines.len() {
+        if !adv_clean(lines[i]) {
+            return false
+        }
+        i += 1
+    }
+    true
+}
+
+test "every echo renderer sanitizes over every bounded string" {
+    let alphabet: Vec<str> = ["a", "\t", "\n", "\u{1b}", "\u{202e}", "\u{200b}", "\u{2028}", "\u{feff}"]
+    let strings = adv_bounded_strings(alphabet, 4)
+    assert strings.len() == 4681
+    let spec = adv_spec()
+    let ext = Ext.new("serve")
+    let doc = parse_help(cli.help(spec, cli.ROOT_CMD, cli.HelpLevel.All), "serve")
+    let source_ext = Ext.new("serve").bind("port", "serve.port")
+    let none: Vec<(str, str)> = []
+    let i: u64 = 0
+    while i < strings.len() {
+        let s = strings[i]
+        let clean: str = ""
+        let j: u64 = 0
+        while j < s.len() {
+            if s.byte(j) == 97 {
+                clean.push("a")
+            }
+            j += 1
+        }
+        assert sanitize(s) == clean
+        let help = call_help([s.clone()], s)
+        assert adv_lines_clean(help)
+        assert help.contains(sanitize(s))
+        let err = cli.ParseError.UnknownFlag { cmd: cli.ROOT_CMD, flag: s.clone(), suggestion: .None }
+        let argv: Vec<str> = ["serve", s.clone()]
+        let rendered = rich_render(err, spec, argv)
+        assert adv_lines_clean(rendered)
+        assert rendered.lines()[0] == "$ serve ${clean}"
+        let reply = complete_reply([s.clone()], DIRECTIVE_NONE)
+        assert reply == "${clean}\n:0"
+        let rows = resolve(source_ext.binds, [("port", s.clone())], none, none)
+        let row_lines = explain_rows(rows)
+        assert adv_lines_clean(row_lines[0])
+        assert row_lines[0].starts_with("port = ${clean}   <- ")
+        let explained = explain_text(ext, doc, [s.clone()])
+        assert adv_lines_clean(explained)
+        let argv_line = if s.len() == 0 { "argv[0] = " } else { "argv[0] = ${clean}" }
+        assert explained.contains("${argv_line}\n")
+        i += 1
+    }
+}

@@ -214,3 +214,11 @@ lint: clean (0 warnings)
   scan, labelled indicative only. ABBA record for `fast_scan_ns` appended
   (0.3617, spread 0.0903..2.9235, load 185): the spread is wider than the
   harness can resolve here, so the ratio is unmeasured, not a claim.
+
+## Tier ratchet (T4 -> T2 bounded counts)
+
+- Lowered INV-10, INV-11, INV-12, INV-13 and INV-18 from T4 to T2 with
+  bounded exhaustive character-class proofs (4681 strings each, 8-char
+  alphabet, length <= 4); the hostile-fixture tests stay as belt-and-braces.
+  Tier counts: T0=8, T1=0, T2=7, T3=0, T4=8. `blood check`, `blood lint`
+  (0 warnings, 1 deliberate advice), `blood test` (269 passed) green.

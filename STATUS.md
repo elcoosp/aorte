@@ -1,11 +1,11 @@
 # aorte — status
 
 ```yaml
-updated: 2026-12-26
-toolchain: blood 0.0.25
+updated: 2027-01-01
+toolchain: blood 0.0.29
 phase: R1–R6
-tests: 118 passing (+4 in clot)
-lint: clean (0 warnings)
+tests: 277 passing
+lint: clean (0 warnings, 7 advice)
 ```
 
 ## Handoff log
@@ -279,3 +279,16 @@ lint: clean (0 warnings)
   value vs duplicate precedence, and repeated hits on a repeatable field
   (with_repeat policy on FlagSpec). Existing corpus and fuzz mechanisms stay.
 - Tier counts: T0=8, T1=0, T2=15, T3=0, T4=0. No T4 residue remains.
+
+## Fresh-eyes audit (2027-01-01, blood 0.0.29)
+
+- Documentation drift fixed against the tree: README test badge/quickstart (275 -> 277),
+  fuzz section (coag 0.2.5, root `package.lock`, eleven targets, gate worker count),
+  AGENTS/ARCHITECTURE toolchain pins (0.0.25 -> 0.0.29), ARCHITECTURE repo layout and
+  historical perf labels, PROOF-FIRST T4 example.
+- Verified state: `blood check` ok, `blood lint` 0 warnings with 7 deliberate advice
+  (listed in PROOF_HOLES.md), `blood test` 277 passed; inv.toml 23 entries,
+  tiers T0=8, T1=0, T2=15, T3=0, T4=0; PROOF_HOLES budget sites at
+  aorte/budget_tests.blood:18/:36 and aorte/fast_tests.blood:880.
+- Open finding (not changed, public API): `aorte.parse_with` and `aorte.run_layered_rich`
+  have no callers or tests.

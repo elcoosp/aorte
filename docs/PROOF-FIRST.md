@@ -9,7 +9,7 @@ detail of those properties; tests are the justified residue. The ladder:
 | T1 | contracts: `ensures` / requires | (none yet) |
 | T2 | bounded/exhaustive: model-check, SMT, small-domain | scanner FSM `verify.spec` proofs; S2 lookup bound |
 | T3 | unbounded/kernel proof | (none yet) |
-| T4 | residue: fuzz, conformance corpus, external oracle | std.cli parity corpus; hostile-fixture escaping tests |
+| T4 | residue: fuzz, conformance corpus, external oracle | (none today: no T4 residue remains; see `PROOF_HOLES.md`) |
 
 Rule 1: every invariant has one current tier and one target tier. The ratchet
 allows only lowering (for example T4 to T0); a raised tier fails the gate.

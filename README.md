@@ -10,7 +10,7 @@ Derive-first commands stay exactly as `std.cli` wrote them. aorte adds the layer
 <a href="https://github.com/elcoosp/aorte/releases/latest"><img src="https://img.shields.io/github/v/release/elcoosp/aorte?style=flat-square" alt="Latest release"/></a>
 <a href="LICENSE-MIT"><img src="https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue?style=flat-square" alt="License: MIT OR Apache-2.0"/></a>
 <a href="workspace.blood"><img src="https://img.shields.io/badge/blood-0.0.29-B3122E?style=flat-square" alt="Blood toolchain 0.0.29"/></a>
-<a href="STATUS.md"><img src="https://img.shields.io/badge/tests-275%20passing-brightgreen?style=flat-square" alt="Tests passing"/></a>
+<a href="STATUS.md"><img src="https://img.shields.io/badge/tests-277%20passing-brightgreen?style=flat-square" alt="Tests passing"/></a>
 <a href="aorte/scanner.blood"><img src="https://img.shields.io/badge/proof-Proof.Proved-B3122E?style=flat-square" alt="Scanner proof"/></a>
 <img src="https://img.shields.io/badge/unsafe-0-brightgreen?style=flat-square" alt="Zero unsafe"/>
 
@@ -23,7 +23,7 @@ Derive-first commands stay exactly as `std.cli` wrote them. aorte adds the layer
 ```sh
 export PATH="$HOME/.blood/bin:$PATH"     # blood 0.0.29, Clang 16+
 git clone https://github.com/elcoosp/aorte && cd aorte
-blood check && blood test                  # 275 tests
+blood check && blood test                  # 277 tests
 blood build bench.main -o /tmp/aorte_bench && /tmp/aorte_bench
 ```
 
@@ -248,8 +248,9 @@ examples, config binds, aliases, relations, negations, delimiters.
 ## Fuzzing
 
 `fuzz/` is a workspace member that drives aorte with
-[coag](https://github.com/elcoosp/coag) (`0.1.0`, pinned by tag in
-`fuzz/package.lock`). Five targets, one per property family:
+[coag](https://github.com/elcoosp/coag) (`0.2.5`, pinned by tag `v0.2.5` in the
+root `package.lock`; the dependency is declared in `fuzz/package.blood`).
+Eleven targets:
 
 | Target | Family | Property |
 |---|---|---|
@@ -257,7 +258,13 @@ examples, config binds, aliases, relations, negations, delimiters.
 | `man_roff` | `man.man_from_doc` | a dot-leading line in any rendered value cannot reach the page as a raw roff request |
 | `provenance` | `source.resolve`, `source.explain_rows` | the fixed precedence Cli > Env > File > Default, its shadowed layers, and the secret redaction |
 | `config_file` | `source.load_file_values` | the line discipline (blank, comment, keyless) and the key/value shape |
-| `argv` | `argv_for`, `differential.run_case` | a doc-shaped argv never traps the parser and two runs agree |
+| `scan_vs_cli` | `aorte.fast.scan`, `aorte.validate`, `aorte.parse` | a structured argv differential against std.cli (accept/reject, error kind, decoded values) |
+| `bytes_total` | fast scanner | raw argv bytes and non-ASCII short clusters never trap |
+| `determinism` | `aorte.run_case` | a doc-shaped argv never traps the parser and two runs agree |
+| `layered` | `aorte.parse_layered` | CLI > env > file > default end to end |
+| `completion_reply` | `aorte.complete_reply` | one sanitized candidate per line and a final `:directive` line |
+| `golden` | `encode_golden`, `parse_golden_counted` | golden records round-trip every field |
+| `transcript` | transcript parser | fences, commands, stderr prefixes, exit status and argv split |
 
 ```bash
 blood test -k gate                  # the CI gate: 1024 execs per target + the ledger ratchet
@@ -265,13 +272,15 @@ blood build aorte.fuzz.main -o ./fuzz-run
 FUZZ_EXECS=2000000 FUZZ_WORKERS=8 FUZZ_SEED=3232301065 ./fuzz-run
 ```
 
-`fuzz/ledger/*.jsonl` is the reference run at `FUZZ_SEED=3232301057`, 1024 execs,
-2 workers — the seed and width the gate test uses. The gate test runs the same
-campaign and fails on any `coag.report.ratchet` regression of `edges`,
-`edge_buckets` or `milestones`.
+`fuzz/ledger/*.jsonl` is the reference run at the gate seed
+(`0xC0A9_0001` = `3232301057`, 1024 execs; the ledger was recorded at 2 workers,
+while the gate runs one worker so the ratchet baseline is stable). The gate test
+runs the same campaign and fails on any `coag.report.ratchet` regression of
+`edges`, `edge_buckets` or `milestones`.
 
-Last run: **8 seeds × 5 targets × 2,000,000 execs (80,000,000 executions), 0
-failures**; the gate itself at 1024 execs per target, 0 failures.
+Historical swarm run (when the gate covered the five original targets):
+**8 seeds × 5 targets × 2,000,000 execs (80,000,000 executions), 0 failures**;
+the gate itself at 1024 execs per target, 0 failures.
 
 The properties found two defects in aorte, both fixed in
 [986f5cf](https://github.com/elcoosp/aorte/commit/986f5cf): `roff_escape`

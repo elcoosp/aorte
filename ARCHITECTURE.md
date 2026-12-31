@@ -5,7 +5,7 @@ doc-id: aorte-architecture
 version: 0.2.0
 status: ACTIVE
 date: 2026-12-26
-language-pin: blood v0.0.25 (was reconnoitred on v0.0.23; toolchain at ~/.blood/bin/blood)
+language-pin: blood v0.0.29 in workspace.blood (reconnoitred on v0.0.23; toolchain at ~/.blood/bin/blood)
 license: MIT OR Apache-2.0
 ratchet: STATUS.md + milestones/R*.md (front matter machine-readable)
 companion: ROADMAP.md, AGENTS.md, bench/CLAIMS.md
@@ -92,7 +92,7 @@ initializers. **aorte reuses all of it.**
 
 ---
 
-## 2. Ground truth (verified 2026-12-26 on blood 0.0.23, re-verified on 0.0.25 2026-12-27)
+## 2. Ground truth (verified 2026-12-26 on blood 0.0.23, re-verified on 0.0.25 2026-12-27; current pin 0.0.29)
 
 ### 2.1 Facts verified by spike (code run, not read)
 
@@ -119,7 +119,7 @@ initializers. **aorte reuses all of it.**
 | `Map`/`Set` unseeded | No hash maps on argv |
 | `main() -> u8` is the exit status; `blood test` exits 2 on zero matches | Exit-code convention §7.7 |
 | `blood bench --compare`, `blood profile --alloc` | Native perf tooling |
-| Toolchain pinning: `blood toolchain use 0.0.25`, `--frozen` | ADR-0013 |
+| Toolchain pinning: `blood toolchain use 0.0.29`, `--frozen` | ADR-0013 |
 
 ### 2.3 Feasibility questions (resolved)
 
@@ -189,40 +189,42 @@ initializers. **aorte reuses all of it.**
 
 ```
 aorte/
-├── package.blood            # Package { name: "aorte", caps: [.Env, .Stdio, .Tty, .Fs] }
-├── workspace.blood          # Workspace { members: ["aorte", "examples/*"] }
-├── blood-lint.json          # { "lexicon": true }
-├── lib.blood                # namespace aorte — facade
-├── ext.blood                # aorte.Ext (value) + Provenance + Item + Query
-├── model.blood              # CommandDoc: cli.help text → structured options/arguments/subcommands
-├── parse.blood              # aorte.parse / parse_bytes / run / parse_self + directives
-├── source.blood             # source chain (Cli > Env > File > Default) over pkg/config
-├── multicall.blood          # argv0 dispatch
-├── explain.blood            # --aorte-explain / --aorte-diagram (text + JSON)
-├── diag.blood               # AOR-xxxx registry rendering; rich caret renderer; suggestions
-├── registry.toml            # append-only diagnostic code registry
-├── complete/
-│   ├── lib.blood            # shell emitters (powershell/elvish/nushell) + bridge
-│   └── dynamic.blood        # __complete handler, directive bitmask, candidates
-├── docs/
-│   ├── help_text.blood      # parser for cli.help output (line-based, regex-free)
+├── aorte/package.blood      # Package { name: "aorte", caps: [.Env, .Stdio, .Fs] }
+├── workspace.blood          # Workspace { toolchain: "0.0.29", members: [...] }
+├── blood-lint.json          # { "lexicon": true, "allow": [] }
+├── registry.toml            # append-only diagnostic code registry (parsed by aorte/diag_tests.blood)
+├── aorte/
+│   ├── ext.blood            # aorte.Ext (value) + Provenance + Item + Query
+│   ├── model.blood          # CommandDoc: cli.help text → structured options/arguments/subcommands
+│   ├── parse.blood          # parse / parse_bytes / parse_with / run + directives
+│   ├── prepared.blood       # Prepared: prepare, parse_prepared, man_prepared, ...
+│   ├── fast.blood           # FastTable, Scratch, scan and typed accessors
+│   ├── from_found.blood     # FromFound trait + parse_fast<T>
+│   ├── source.blood         # source chain (Cli > Env > File > Default) over pkg/config
+│   ├── multicall.blood      # argv0 dispatch
+│   ├── explain.blood        # --aorte-explain / --aorte-diagram (text + JSON)
+│   ├── diag.blood           # AOR-xxxx registry rendering; rich caret renderer; suggestions
+│   ├── shells.blood         # shell emitters (bash/zsh/fish bridge + powershell/elvish/nushell) + dynamic completion
 │   ├── man.blood            # roff emitter
-│   └── markdown.blood       # markdown tree emitter
-├── testing/
-│   ├── transcript.blood     # trycmd-style transcript runner (--update)
+│   ├── markdown.blood       # markdown tree emitter
 │   ├── golden.blood         # argv-golden-v1 reader/writer
-│   └── draw.blood           # Spec-derived argv generator
-├── verify/
-│   └── scanner.blood        # pkg/verify model of the token-class FSM + laws
-├── examples/{greet,todo,multicall,config-layered}/
-├── specs/argv-golden-v1.schema.json + golden/*.jsonl
-├── bench/{ledger.jsonl,slo.toml,CLAIMS.md}
-├── milestones/R0.md … R5.md
+│   ├── transcript.blood     # trycmd-style transcript runner (--update)
+│   ├── differential.blood   # frozen-vs-oracle differential lane
+│   ├── draw.blood           # Spec-derived argv generator
+│   ├── scanner.blood        # pkg/verify model of the token-class FSM + laws
+│   ├── inv_tests.blood      # inv.toml registry gate
+│   └── *_tests.blood        # sibling test modules
+├── examples/{greet,todo,multicall,config-layered,orm}/
+├── specs/golden/greet-v1.jsonl
+├── bench/{ledger.jsonl,slo.toml,CLAIMS.md,main.blood,...}
+├── fuzz/                    # coag campaigns + ledger
+├── tools/{aorte-gen,aorte-transcript}/
+├── milestones/R0.md … R7.md
 └── ARCHITECTURE.md ROADMAP.md STATUS.md AGENTS.md
 ```
 
 Deps (all first-party Blood): `std`, `pkg/config`, `pkg/verify` (test-only).
-No FFI. Caps ceiling: `.Env .Stdio .Tty .Fs`.
+No FFI. Caps ceiling: `.Env .Stdio .Fs`.
 
 ---
 
@@ -285,8 +287,9 @@ static spelling lists in the shell emitters and the AOR registry.
 `aorte.prepare<T>(ext)` builds the spec, the `CommandDoc` and the `Ext` once and
 returns an `aorte.Prepared`. `parse_prepared`, `man_prepared`,
 `markdown_prepared`, `candidates_prepared` and `explain_prepared` then skip the
-`cli.describe` rebuild and the help-text reparse. Measured: 4.3× faster doc
-rendering, 12% faster parsing. The remaining parse cost (spec clone + std's
+`cli.describe` rebuild and the help-text reparse. Measured (0.0.26,
+`bench/CLAIMS.md`): `man_prepared` 1892 ns vs `man_page` 4052 ns, and
+`parse_prepared` 493 ns vs `parse` 612 ns. The remaining parse cost (spec clone + std's
 matcher + decode) is inside `std.cli` and cannot be shortened from outside it —
 see `bench/CLAIMS.md`.
 
@@ -310,10 +313,12 @@ using `Matches` at all.
 - `aorte.FromFound` + `aorte.parse_fast<T>` decode into your own struct; the
   glue is 10 lines and `tools/aorte-gen/gen.py` emits it from the source.
 
-Measured: 57 ns per 3-token argv and **0 heap allocations** (`@budget(0)`),
-against 530 ns / 10 allocs for `aorte.parse`. Parity with std is checked on a
-10-case argv matrix and a 60-case generated fuzz corpus comparing accept/reject
-and the decoded values.
+Measured (0.0.26, historical: not re-measured on 0.0.29): 27 ns per 3-token
+argv (42 ns with the per-call argv clone) and **0 heap allocations**
+(`@budget(0)`), against 612 ns / 10 allocs for `aorte.parse` (0.0.29 ABBA
+`fast_scan_ns`/`parse_ns` ratio 0.0514). Parity with std is checked on a
+10-case argv matrix, a 43-vector `argv-golden-v1` parity corpus and a 60-case
+generated fuzz corpus comparing accept/reject and the decoded values.
 
 ### 6.3 Token classes (documented once)
 
@@ -515,14 +520,14 @@ them. Format: `bench/ledger.jsonl`, budgets in `bench/slo.toml`, validated
 | Scenario | Metric | v0.1 budget | Method |
 |---|---|---|---|
 | S1 tiny (5 flags, 2 positionals) | heap allocs | 0 target; **measured 10** in v0.1, re-measured 10 on 0.0.29 (2 `cli.describe` + 7 `cli.parse_spec` + 1 argv literal) | `@budget` test (ledger S1) |
-| S1 | parse ns per call (3-token argv) | ≤ 180 (60/token) | **measured 435 ns** in v0.1 | `blood build bench.main` (ledger S1) |
+| S1 | parse ns per call (3-token argv) | ≤ 180 (60/token) | **measured 612 ns** (`parse_ns_per_call`, historical 0.0.26); scan 27 ns (`fast_scan_ns`), 0.0.29 ABBA scan/parse ratio 0.0514 | `blood build bench.main` (ledger S1) |
 | S1 | parse ns/argv token | ≤ 60 ns/token (native, release) | `blood bench --compare` |
 | S2 medium (40 flags, 3 subcommand levels) | long lookup compares | ≤ 7 | counter test |
 | S3 heavy (200 positionals + Many) | spill allocs | ≤ 1 arena block | `@budget` + `profile --alloc` |
 | S4 startup (`--version` path) | wall ms vs std.cli baseline | no regression > 5% | hyperfine, 100 runs |
 | S5 binary delta vs std.cli same app | stripped size | ≤ +15 KB | `blood build` + size |
 | S6 completion static candidates | p95 latency | ≤ 15 ms | bench harness |
-| S7 help render (40 flags, wrap 80) | ms | ≤ 2 ms | bench — measured 1.05 µs on a 154-byte page |
+| S7 help render (40 flags, wrap 80) | ms | ≤ 2 ms | bench — measured 4052 ns (`man_page_ns`) and 1892 ns (`man_prepared_ns`), historical 0.0.26 |
 
 Rules: every CLAIMS.md row cites a ledger record (commit, toolchain, host, seed);
 regressions > 5% fail the gate; improvements ratchet the budget down.
@@ -543,7 +548,7 @@ regressions > 5% fail the gate; improvements ratchet the budget down.
   suggestions never cross script boundaries.
 - **Secrets**: values marked `secret` stay `std.Redacted<T>` through
   provenance/explain — explain prints `[redacted]`, never values.
-- **Caps ceiling**: `.Env .Stdio .Tty .Fs`; no `.Net`, `.Process` in the library.
+- **Caps ceiling**: `.Env .Stdio .Fs`; no `.Net`, `.Process` in the library.
 
 ---
 
@@ -637,7 +642,7 @@ dispatch, `--aorte-as` override.
   emitted from the same spec; sanitization mandatory.
 - **0011 — AOR-xxxx registry, append-only.** Codes never reused.
 - **0012 — Abbreviations OFF by default.** GNU interspersed default.
-- **0013 — Pre-alpha pinning.** Toolchain 0.0.25 pinned; `--frozen` CI; upgrades
+- **0013 — Pre-alpha pinning.** Toolchain 0.0.29 pinned; `--frozen` CI; upgrades
   via `blood rewrite --to` + `api-diff.txt`.
 - **0014 — Golden vectors cross languages, code never.**
 - **0015 — Upstream-first.** std bugs → PRs with vectors; never patch std locally.
@@ -706,7 +711,7 @@ fixtures loaded into MemFs; `provenance` is optional.
 
 ```sh
 export PATH="$HOME/.blood/bin:$PATH"
-blood --version                      # 0.0.25
+blood --version                      # 0.0.29
 blood check && blood lint && blood test
 blood build aorte.examples.greet.main -o ./greet
 ```

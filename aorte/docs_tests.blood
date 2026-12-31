@@ -366,6 +366,7 @@ test "roff escaping and field interpolation over every bounded string" {
             assert page.contains("Environment: \\fI${escaped}\\fR.")
             assert page.contains("Default: \\fI${escaped}\\fR.")
             assert page.contains(".nf\n${escaped}\n${escaped}\n.fi")
+            assert page.contains(".B -p, --port PORT\n${escaped}\n")
         }
         i += 1
     }

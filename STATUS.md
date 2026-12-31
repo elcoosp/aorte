@@ -185,3 +185,10 @@ lint: clean (0 warnings)
   `fuzz/` member is back in the workspace with `coag.cov` granted `.Fs`.
 - Gate on 0.0.28: `blood check` ok, `blood lint` 0 warnings, **250/250 tests** including the 11 fuzz
   targets and their ledger ratchet.
+
+## Lint advice cleanup
+
+- Cleared 169 of 170 advice diagnostics at the source (needless clones, unused needs, Copy derives,
+  fuzz private helpers/renames, discarded interpolation, clone-then-clear); only the public-API
+  `lex_banned_suffix` on `aorte.parse_fast` remains, recorded in `PROOF_HOLES.md`.
+- Gate: `blood check` ok, `blood lint` 0 warnings (1 advice), **263/263 tests**.

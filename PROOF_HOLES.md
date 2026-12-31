@@ -40,12 +40,14 @@ inline size.
 
 No advice suppression exists: `blood-lint.json` has an empty `allow` list,
 and there is no inline advice/allow pragma in `aorte/`. `blood lint` exits 0
-with 0 warnings today, but it still emits advice-level
-diagnostics (`needless_clone`, `bool_param_flag`, `unused_needs`,
-`unmarked_copy`, ...) across `tools/`, `bench/`, `examples/`, `fuzz/` and parts
-of `aorte/`. Those are unaddressed lint residue, not suppressions; each line's
-fix is printed with the diagnostic. Any future suppression must be recorded
-here with its justification, and the lint gate must stay at zero warnings.
+with 0 warnings and one remaining advice-level diagnostic, down from 170:
+`aorte/from_found.blood:11` `lex_banned_suffix` on the public function
+`aorte.parse_fast`. Its printed fix renames the public entry point, which the
+superset contract forbids, so it is deliberately skipped. The other 169 advice
+diagnostics were fixed at the source (`needless_clone`, `unused_needs`,
+`unmarked_copy`, `bool_param_flag`, `lex_stutter_type`, `clone_then_clear`,
+`discarded_allocating_call`). Any future suppression must be recorded here with
+its justification, and the lint gate must stay at zero warnings.
 
 ## Bounded model check and model/code correspondence
 

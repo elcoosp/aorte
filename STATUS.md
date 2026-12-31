@@ -238,8 +238,9 @@ lint: clean (0 warnings)
 - Lowered INV-09 (candidate counts 0..3 over {empty, a, b} x description
   presence x all 64 directive values, 512 replies per reply form, exact text
   for complete_reply/complete_reply_items/complete_no_desc_reply plus the
-  cobra six-bit mask) and INV-17 (all 11111 transcripts of length <= 4 over a
-  10-line-kind console alphabet, parsed cases against a reference model and
-  the exact rewrite round trip/idempotence). T4 now holds only INV-06 and
-  INV-07 (std.cli parity).
+  cobra six constants as distinct powers of two) and INV-17 (all 37449
+  transcripts of length <= 5 over an 8-line-kind console alphabet, parsed
+  cases against an independent token-table oracle and the exact rewrite
+  round trip/idempotence, including a malformed exit after a valid one).
+  T4 now holds only INV-06 and INV-07 (std.cli parity).
   Tier counts: T0=8, T1=0, T2=13, T3=0, T4=2.

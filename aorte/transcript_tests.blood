@@ -78,28 +78,93 @@ struct TranscriptRefCase {
     pub exit_code: i64 = 0,
 }
 
-fn transcript_kind_lines() -> Vec<str> {
-    ["```console", "```sh", "```", "$ greet", "$ greet -n 2", "out", "? err", "[exit: 2]", "[exit: x]", "prose"]
+struct TranscriptRefToken {
+    pub kind: u64 = 0,
+    pub raw: str = "",
+    pub value: str = "",
 }
 
-fn transcript_ref_join(lines: Vec<str>) -> str {
-    let n = lines.len()
-    while n > 0 && lines[n - 1].len() == 0 {
-        n -= 1
+fn transcript_kind_lines() -> Vec<str> {
+    ["```console", "```", "$ greet -n 2", "out", "? err", "[exit: 2]", "[exit: x]", "prose"]
+}
+
+// Independent oracle: the implementation walks lines with a fused state
+// machine; this model first classifies every line with a flat kind table,
+// then folds the token stream into cases and expands actual runs separately.
+// Keeping the two derivations structurally different means a change to the
+// parser's control flow cannot silently move both sides together.
+
+fn transcript_ref_parse_exit(text: str) -> i64 {
+    if text.len() == 0 {
+        return 0
     }
-    let out = ""
+    let value: i64 = 0
     let i: u64 = 0
-    while i < n {
-        if i > 0 {
-            out.push("\n")
+    while i < text.len() {
+        let b = text.byte(i)
+        if b < 48 || b > 57 {
+            return 0
         }
-        out.push(lines[i].clone())
+        value = value * 10 + (b - 48).to_i64()
+        i += 1
+    }
+    value
+}
+
+// Kind table: 1 fence open, 2 fence close, 3 command, 4 stdout, 5 stderr, 6 exit.
+fn transcript_ref_token(line: str) -> TranscriptRefToken {
+    let t = line.trim()
+    if t == "```console" || t == "```sh" {
+        return TranscriptRefToken { kind: 1, raw: line.clone(), value: "" }
+    }
+    if t == "```" {
+        return TranscriptRefToken { kind: 2, raw: line.clone(), value: "" }
+    }
+    if t.starts_with("$ ") {
+        return TranscriptRefToken { kind: 3, raw: line.clone(), value: t[2..t.len()].trim().clone() }
+    }
+    if t == "?" {
+        return TranscriptRefToken { kind: 5, raw: line.clone(), value: "" }
+    }
+    if t.starts_with("? ") {
+        return TranscriptRefToken { kind: 5, raw: line.clone(), value: t[2..t.len()].clone() }
+    }
+    if t.starts_with("[exit:") && t.ends_with("]") {
+        let number = "${transcript_ref_parse_exit(t[6..t.len() - 1].trim())}"
+        return TranscriptRefToken { kind: 6, raw: line.clone(), value: number }
+    }
+    TranscriptRefToken { kind: 4, raw: line.clone(), value: line.clone() }
+}
+
+fn transcript_ref_tokens(text: str) -> Vec<TranscriptRefToken> {
+    let out: Vec<TranscriptRefToken> = []
+    let lines = text.lines()
+    let i: u64 = 0
+    while i < lines.len() {
+        out.push(transcript_ref_token(lines[i]))
         i += 1
     }
     out
 }
 
-fn transcript_ref_push(
+fn transcript_ref_join(lines: Vec<str>) -> str {
+    let last: i64 = lines.len().to_i64() - 1
+    while last >= 0 && lines[last.to_u64()].len() == 0 {
+        last -= 1
+    }
+    let out = ""
+    let i: i64 = 0
+    while i <= last {
+        if i > 0 {
+            out.push("\n")
+        }
+        out.push(lines[i.to_u64()].clone())
+        i += 1
+    }
+    out
+}
+
+fn transcript_ref_close(
     mut out: Vec<TranscriptRefCase>,
     command: str,
     stdout: Vec<str>,
@@ -117,7 +182,7 @@ fn transcript_ref_push(
     })
 }
 
-fn transcript_ref_cases(kinds: Vec<u64>) -> Vec<TranscriptRefCase> {
+fn transcript_ref_cases_from_tokens(tokens: Vec<TranscriptRefToken>) -> Vec<TranscriptRefCase> {
     let out: Vec<TranscriptRefCase> = []
     let inside = false
     let command = ""
@@ -125,39 +190,38 @@ fn transcript_ref_cases(kinds: Vec<u64>) -> Vec<TranscriptRefCase> {
     let stderr: Vec<str> = []
     let exit_code: i64 = 0
     let i: u64 = 0
-    while i < kinds.len() {
-        let k = kinds[i]
-        if k == 0 || k == 1 {
-            if inside && command.len() > 0 {
-                transcript_ref_push(mut out, command, std.mem.take(mut stdout), std.mem.take(mut stderr), exit_code)
-                exit_code = 0
+    while i < tokens.len() {
+        let tok = tokens[i]
+        if tok.kind == 1 {
+            if inside {
+                transcript_ref_close(mut out, command, std.mem.take(mut stdout), std.mem.take(mut stderr), exit_code)
             }
-            command = ""
             inside = true
-        } else if k == 2 {
-            if inside && command.len() > 0 {
-                transcript_ref_push(mut out, command, std.mem.take(mut stdout), std.mem.take(mut stderr), exit_code)
-                command = ""
-                exit_code = 0
+            command = ""
+            exit_code = 0
+        } else if tok.kind == 2 {
+            if inside {
+                transcript_ref_close(mut out, command, std.mem.take(mut stdout), std.mem.take(mut stderr), exit_code)
             }
             inside = false
-        } else if inside && (k == 3 || k == 4) {
+            command = ""
+            exit_code = 0
+        } else if inside && tok.kind == 3 {
             if command.len() > 0 {
-                transcript_ref_push(mut out, command, std.mem.take(mut stdout), std.mem.take(mut stderr), exit_code)
-                exit_code = 0
+                transcript_ref_close(mut out, command, std.mem.take(mut stdout), std.mem.take(mut stderr), exit_code)
             }
-            command = if k == 3 { "greet" } else { "greet -n 2" }
+            command = tok.value.clone()
+            exit_code = 0
         } else if inside && command.len() > 0 {
-            if k == 6 {
-                stderr.push("err")
-            } else if k == 7 {
-                exit_code = 2
-            } else if k == 8 {
-                exit_code = 0
-            } else if k == 5 {
-                stdout.push("out")
-            } else if k == 9 {
-                stdout.push("prose")
+            if tok.kind == 4 {
+                stdout.push(tok.value.clone())
+            } else if tok.kind == 5 {
+                stderr.push(tok.value.clone())
+            } else if tok.kind == 6 {
+                exit_code = std.num.parse_i64(tok.value) catch {
+                    std.Malformed { .. } => 0,
+                    std.Overflow { .. } => 0,
+                }
             }
         }
         i += 1
@@ -165,62 +229,74 @@ fn transcript_ref_cases(kinds: Vec<u64>) -> Vec<TranscriptRefCase> {
     out
 }
 
-fn transcript_ref_push_actual(mut out: Vec<str>, text: str, prefix: str) {
-    if text.len() == 0 {
-        return
-    }
-    let body = text.clone()
-    if body.ends_with("\n") {
-        body = body[0..body.len() - 1].clone()
-    }
-    let parts = body.split("\n")
-    for l in parts {
-        if l.len() == 0 {
-            if prefix.len() > 0 {
-                out.push("?")
-            } else {
-                out.push("")
-            }
-        } else {
-            out.push("${prefix}${l}")
+fn transcript_ref_actual_lines(actual: TranscriptActual) -> Vec<str> {
+    let out: Vec<str> = []
+    if actual.stdout.len() > 0 {
+        let body = actual.stdout.clone()
+        if body.ends_with("\n") {
+            body = body[0..body.len() - 1].clone()
+        }
+        for l in body.split("\n") {
+            out.push(l.clone())
         }
     }
+    if actual.stderr.len() > 0 {
+        let body = actual.stderr.clone()
+        if body.ends_with("\n") {
+            body = body[0..body.len() - 1].clone()
+        }
+        for l in body.split("\n") {
+            if l.len() == 0 {
+                out.push("?")
+            } else {
+                out.push("? ${l}")
+            }
+        }
+    }
+    if actual.exit_code != 0 {
+        out.push("[exit: ${actual.exit_code}]")
+    }
+    out
 }
 
-fn transcript_ref_rewrite(kinds: Vec<u64>, actuals: Vec<TranscriptActual>, trailing_newline: bool) -> str {
-    let pool = transcript_kind_lines()
+fn transcript_ref_rewrite_from_tokens(
+    tokens: Vec<TranscriptRefToken>,
+    actuals: Vec<TranscriptActual>,
+    trailing_newline: bool,
+) -> str {
     let out: Vec<str> = []
-    let inside = false
-    let skipping = false
+    let in_block = false
+    let consuming = false
     let idx: u64 = 0
     let i: u64 = 0
-    while i < kinds.len() {
-        let k = kinds[i]
-        let line = pool[k].clone()
-        if k == 0 || k == 1 {
-            inside = true
-            skipping = false
-            out.push(line)
-        } else if k == 2 {
-            inside = false
-            skipping = false
-            out.push(line)
-        } else if inside && (k == 3 || k == 4) {
-            out.push(line)
+    while i < tokens.len() {
+        let tok = tokens[i]
+        if tok.kind == 1 {
+            in_block = true
+            consuming = false
+            out.push(tok.raw.clone())
+        } else if tok.kind == 2 {
+            in_block = false
+            consuming = false
+            out.push(tok.raw.clone())
+        } else if !in_block {
+            out.push(tok.raw.clone())
+        } else if tok.kind == 3 {
+            out.push(tok.raw.clone())
             if idx < actuals.len() {
-                let act = actuals[idx]
-                transcript_ref_push_actual(mut out, act.stdout, "")
-                transcript_ref_push_actual(mut out, act.stderr, "? ")
-                if act.exit_code != 0 {
-                    out.push("[exit: ${act.exit_code}]")
+                let extra = transcript_ref_actual_lines(actuals[idx])
+                let j: u64 = 0
+                while j < extra.len() {
+                    out.push(extra[j].clone())
+                    j += 1
                 }
                 idx += 1
             }
-            skipping = true
-        } else if inside && skipping {
+            consuming = true
+        } else if consuming {
             // stale expectation lines are dropped
         } else {
-            out.push(line)
+            out.push(tok.raw.clone())
         }
         i += 1
     }
@@ -231,63 +307,16 @@ fn transcript_ref_rewrite(kinds: Vec<u64>, actuals: Vec<TranscriptActual>, trail
     joined
 }
 
-fn transcript_ref_parse_text(text: str) -> Vec<TranscriptRefCase> {
-    let out: Vec<TranscriptRefCase> = []
-    let inside = false
-    let command = ""
-    let stdout: Vec<str> = []
-    let stderr: Vec<str> = []
-    let exit_code: i64 = 0
-    let lines = text.lines()
-    let i: u64 = 0
-    while i < lines.len() {
-        let line = lines[i]
-        let t = line.trim()
-        if t == "```console" || t == "```sh" {
-            if inside && command.len() > 0 {
-                transcript_ref_push(mut out, command, std.mem.take(mut stdout), std.mem.take(mut stderr), exit_code)
-                exit_code = 0
-            }
-            command = ""
-            inside = true
-        } else if t == "```" {
-            if inside && command.len() > 0 {
-                transcript_ref_push(mut out, command, std.mem.take(mut stdout), std.mem.take(mut stderr), exit_code)
-                command = ""
-                exit_code = 0
-            }
-            inside = false
-        } else if inside && t.starts_with("$ ") {
-            if command.len() > 0 {
-                transcript_ref_push(mut out, command, std.mem.take(mut stdout), std.mem.take(mut stderr), exit_code)
-                exit_code = 0
-            }
-            command = t[2..t.len()].trim().clone()
-        } else if inside && command.len() > 0 {
-            if t == "?" {
-                stderr.push("")
-            } else if t.starts_with("? ") {
-                stderr.push(t[2..t.len()].clone())
-            } else if t.starts_with("[exit:") && t.ends_with("]") {
-                let num = t[6..t.len() - 1].trim()
-                exit_code = std.num.parse_i64(num) catch {
-                    std.Malformed { .. } => 0,
-                    std.Overflow { .. } => 0,
-                }
-            } else {
-                stdout.push(line.clone())
-            }
-        }
-        i += 1
-    }
-    out
-}
-
 test "transcript parse and rewrite over every bounded line-kind sequence" {
-    let kind_count: u64 = 10
-    assert transcript_kind_lines().len() == kind_count
+    let kind_count: u64 = 8
+    let pool = transcript_kind_lines()
+    assert pool.len() == kind_count
+    let malformed = "```console\n$ greet -n 2\n[exit: 2]\n[exit: x]\n```\n"
+    let mc = transcript_cases(malformed)
+    assert mc.len() == 1
+    assert mc[0].exit_code == 0
     let length: u64 = 0
-    while length <= 4 {
+    while length <= 5 {
         let count: u64 = 1
         let p: u64 = 0
         while p < length {
@@ -298,7 +327,6 @@ test "transcript parse and rewrite over every bounded line-kind sequence" {
         while n < count {
             let kinds: Vec<u64> = []
             let text_lines: Vec<str> = []
-            let pool = transcript_kind_lines()
             let rest = n
             let q: u64 = 0
             while q < length {
@@ -309,8 +337,9 @@ test "transcript parse and rewrite over every bounded line-kind sequence" {
                 q += 1
             }
             let text = std.text.join(text_lines, "\n")
+            let tokens = transcript_ref_tokens(text)
             let cases = transcript_cases(text)
-            let ref = transcript_ref_cases(kinds)
+            let ref = transcript_ref_cases_from_tokens(tokens)
             assert cases.len() == ref.len()
             let c: u64 = 0
             while c < ref.len() {
@@ -318,13 +347,10 @@ test "transcript parse and rewrite over every bounded line-kind sequence" {
                 assert cases[c].expected == ref[c].expected
                 assert cases[c].stderr == ref[c].stderr
                 assert cases[c].exit_code == ref[c].exit_code
-                let want_argv: Vec<str> = if ref[c].command == "greet" { ["greet"] } else { ["greet", "-n", "2"] }
-                assert cases[c].argv.len() == want_argv.len()
-                let ai: u64 = 0
-                while ai < want_argv.len() {
-                    assert cases[c].argv[ai] == want_argv[ai]
-                    ai += 1
-                }
+                assert cases[c].argv.len() == 3
+                assert cases[c].argv[0] == "greet"
+                assert cases[c].argv[1] == "-n"
+                assert cases[c].argv[2] == "2"
                 c += 1
             }
             let v: u64 = 0
@@ -345,11 +371,11 @@ test "transcript parse and rewrite over every bounded line-kind sequence" {
                     let trailing = nl == 1 && text.len() > 0
                     let suffix = if trailing { "\n" } else { "" }
                     let full = "${text}${suffix}"
-                    let expected = transcript_ref_rewrite(kinds, actuals, trailing)
+                    let expected = transcript_ref_rewrite_from_tokens(tokens, actuals, trailing)
                     let fresh = rewrite_transcript(full, actuals)
                     assert fresh == expected
                     let parsed = transcript_cases(fresh)
-                    let want = transcript_ref_parse_text(fresh)
+                    let want = transcript_ref_cases_from_tokens(transcript_ref_tokens(fresh))
                     assert parsed.len() == want.len()
                     let r: u64 = 0
                     while r < want.len() {

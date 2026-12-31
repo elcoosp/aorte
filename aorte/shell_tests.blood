@@ -340,6 +340,20 @@ fn shell_expected_reply(values: Vec<str>, desc_on: bool, directive: u32) -> str 
 test "completion reply shape over every bounded candidate and directive" {
     let all_bits = DIRECTIVE_ERROR | DIRECTIVE_NO_SPACE | DIRECTIVE_NO_FILE_COMP | DIRECTIVE_FILTER_FILE_EXT | DIRECTIVE_FILTER_DIRS | DIRECTIVE_KEEP_ORDER
     assert all_bits == 63
+    let bits: Vec<u32> = [DIRECTIVE_ERROR, DIRECTIVE_NO_SPACE, DIRECTIVE_NO_FILE_COMP, DIRECTIVE_FILTER_FILE_EXT, DIRECTIVE_FILTER_DIRS, DIRECTIVE_KEEP_ORDER]
+    assert bits.len() == 6
+    let bi: u64 = 0
+    while bi < bits.len() {
+        let b = bits[bi]
+        assert b > 0
+        assert (b & (b - 1)) == 0
+        let bj: u64 = bi + 1
+        while bj < bits.len() {
+            assert bits[bj] != b
+            bj += 1
+        }
+        bi += 1
+    }
     let pool: Vec<str> = ["", "a", "b"]
     let directive: u32 = 0
     while directive < 64 {

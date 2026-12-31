@@ -95,13 +95,14 @@ Closed by bounded-domain exhaustive proofs (T4 -> T2, wave 3): INV-09
 enumerates candidate counts 0..3 over {empty, a, b} x description present or
 absent x all 64 directive bitmask values (512 replies per reply form) and
 asserts the exact reply text for complete_reply, complete_reply_items and
-complete_no_desc_reply plus the six-bit cobra mask; INV-17 enumerates all
-11111 transcripts of length <= 4 over the 10-line-kind console alphabet
-{fence console, fence sh, fence close, $ greet, $ greet -n 2, out, ? err,
-[exit: 2], [exit: x], prose} and asserts the exact parsed cases (command,
-argv, expected, stderr, exit status) against a reference model, the exact
-rewrite text for both trailing-newline forms under two actual-output
-regimes, the reparse of the rewrite, and rewrite idempotence.
+complete_no_desc_reply plus the six cobra constants as distinct powers of two
+covering 63; INV-17 enumerates all 37449 transcripts of length <= 5 over the
+8-line-kind console alphabet {fence console, fence close, $ greet -n 2, out,
+? err, [exit: 2], [exit: x], prose} and asserts the exact parsed cases
+(command, argv, expected, stderr, exit status, including a malformed exit
+line resetting the status to 0) against an independent token-table oracle,
+the exact rewrite text for both trailing-newline forms under two
+actual-output regimes, the reparse of the rewrite, and rewrite idempotence.
 
 ## Gate environment note
 

@@ -72,11 +72,9 @@ the checked input space is sampled or fixture-based rather than modeled:
   external implementation (`std.cli`) and the corpus is pinned/generated
   sampling. Close by using one shared evaluator, formal language equivalence,
   or pinning every counterexample as a regression in the corpus.
-- INV-09 (completion shape) and INV-17 (transcript parsing): asserted on
-  hostile or representative fixtures over unbounded strings. Close each by
-  adding the bounded model named in its `inv.toml` justification (a finite
-  directive/candidate model, a console-block grammar model) and lowering the
-  tier.
+- The remaining T4 entries are INV-06 and INV-07 only (std.cli parity and
+  fast-path parity); the open argv space makes them genuine external-oracle
+  residue.
 
 Closed by bounded character-class exhaustive proofs (T4 -> T2): INV-10,
 INV-11, INV-12, INV-13 and INV-18 now enumerate every string of length <= 4
@@ -92,6 +90,18 @@ and both outcomes; INV-19 enumerates all 12 cli.ParseError variants against
 the live registry.toml plus every registry row; INV-20 enumerates 5 argv0
 forms x 31 argument vectors (155 inputs), asserting the selected call, the
 consumed arguments and the None case.
+
+Closed by bounded-domain exhaustive proofs (T4 -> T2, wave 3): INV-09
+enumerates candidate counts 0..3 over {empty, a, b} x description present or
+absent x all 64 directive bitmask values (512 replies per reply form) and
+asserts the exact reply text for complete_reply, complete_reply_items and
+complete_no_desc_reply plus the six-bit cobra mask; INV-17 enumerates all
+11111 transcripts of length <= 4 over the 10-line-kind console alphabet
+{fence console, fence sh, fence close, $ greet, $ greet -n 2, out, ? err,
+[exit: 2], [exit: x], prose} and asserts the exact parsed cases (command,
+argv, expected, stderr, exit status) against a reference model, the exact
+rewrite text for both trailing-newline forms under two actual-output
+regimes, the reparse of the rewrite, and rewrite idempotence.
 
 ## Gate environment note
 

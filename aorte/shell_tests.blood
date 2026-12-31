@@ -321,3 +321,51 @@ test "shell scripts quote hostile command names over every bounded string" {
         i += 1
     }
 }
+
+fn shell_expected_reply(values: Vec<str>, desc_on: bool, directive: u32) -> str {
+    let lines: Vec<str> = []
+    let i: u64 = 0
+    while i < values.len() {
+        if desc_on {
+            lines.push("${values[i]}\tD")
+        } else {
+            lines.push(values[i].clone())
+        }
+        i += 1
+    }
+    lines.push(":${directive}")
+    std.text.join(lines, "\n")
+}
+
+test "completion reply shape over every bounded candidate and directive" {
+    let all_bits = DIRECTIVE_ERROR | DIRECTIVE_NO_SPACE | DIRECTIVE_NO_FILE_COMP | DIRECTIVE_FILTER_FILE_EXT | DIRECTIVE_FILTER_DIRS | DIRECTIVE_KEEP_ORDER
+    assert all_bits == 63
+    let pool: Vec<str> = ["", "a", "b"]
+    let directive: u32 = 0
+    while directive < 64 {
+        let d: u64 = 0
+        while d < 2 {
+            let desc_on = d == 1
+            let count: u64 = 0
+            while count <= 3 {
+                let values: Vec<str> = []
+                let items: Vec<Item> = []
+                let j: u64 = 0
+                while j < count {
+                    let v = pool[j % 3].clone()
+                    values.push(v.clone())
+                    items.push(Item { value: v, desc: if desc_on { "D" } else { "" } })
+                    j += 1
+                }
+                let expected = shell_expected_reply(values, desc_on, directive)
+                let expected_plain = shell_expected_reply(values, false, directive)
+                assert complete_reply(values, directive) == expected_plain
+                assert complete_reply_items(items, directive) == expected
+                assert complete_no_desc_reply(items, directive) == expected_plain
+                count += 1
+            }
+            d += 1
+        }
+        directive += 1
+    }
+}

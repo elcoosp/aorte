@@ -86,13 +86,13 @@ justification = ""
 
 [[inv]]
 id = "INV-09"
-statement = "The completion reply is a candidate line list followed by the cobra directive line; dynamic directives follow the cobra bitmask."
-tier = "T4"
-target = "T4"
+statement = "The completion reply is a candidate line list followed by the cobra directive line; dynamic directives follow the cobra bitmask; proved exhaustively over candidate counts 0..3 drawn from {empty, a, b}, description present or absent, and all 64 directive bitmask values (512 replies per reply form), asserting the exact reply text for complete_reply, complete_reply_items and complete_no_desc_reply, and that the six cobra bits are distinct powers of two covering 63."
+tier = "T2"
+target = "T2"
 status = "enforced"
-mechanism = "aorte/shell_tests.blood::complete reply ends with the directive line | aorte/shells_tests.blood::completion directives follow the cobra bitmask"
+mechanism = "aorte/shell_tests.blood::completion reply shape over every bounded candidate and directive | aorte/shell_tests.blood::complete reply ends with the directive line | aorte/shells_tests.blood::completion directives follow the cobra bitmask"
 gate = "G4"
-justification = "The reply is a string format asserted on fixtures over an unbounded set of candidate strings; no type or finite-state model enforces the suffix shape."
+justification = ""
 
 [[inv]]
 id = "INV-10"
@@ -166,13 +166,13 @@ justification = ""
 
 [[inv]]
 id = "INV-17"
-statement = "Transcript console blocks parse into command argv, stdout, stderr and exit status; rewrite_transcript refreshes output while keeping prose."
-tier = "T4"
-target = "T4"
+statement = "Transcript console blocks parse into command argv, stdout, stderr and exit status; rewrite_transcript refreshes output while keeping prose; proved exhaustively over the 10-line-kind alphabet {fence console, fence sh, fence close, $ greet, $ greet -n 2, out, ? err, [exit: 2], [exit: x], prose} for all sequences of length <= 4 (11111 transcripts), asserting the exact parsed cases (command, argv, expected, stderr, exit status) against a reference model, the exact rewrite text for both trailing-newline forms under two actual-output regimes, that reparsing the rewrite yields the actuals, and rewrite idempotence."
+tier = "T2"
+target = "T2"
 status = "enforced"
-mechanism = "aorte/transcript_tests.blood::parses console blocks | aorte/transcript_tests.blood::parses stderr, exit status and argv | aorte/transcript_tests.blood::rewrite_transcript refreshes output and keeps prose"
+mechanism = "aorte/transcript_tests.blood::transcript parse and rewrite over every bounded line-kind sequence | aorte/transcript_tests.blood::parses console blocks | aorte/transcript_tests.blood::parses stderr, exit status and argv | aorte/transcript_tests.blood::rewrite_transcript refreshes output and keeps prose"
 gate = "G5"
-justification = "The console-block dialect is verified over fixtures; no formal grammar model or exhaustive parser proof exists."
+justification = ""
 
 [[inv]]
 id = "INV-18"

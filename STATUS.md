@@ -232,3 +232,14 @@ lint: clean (0 warnings)
   (5 argv0 forms x 31 argument vectors = 155 dispatch inputs). T4 now holds
   INV-06, INV-07, INV-09, INV-17.
   Tier counts: T0=8, T1=0, T2=11, T3=0, T4=4.
+
+## Tier ratchet wave 3 (T4 -> T2 bounded counts)
+
+- Lowered INV-09 (candidate counts 0..3 over {empty, a, b} x description
+  presence x all 64 directive values, 512 replies per reply form, exact text
+  for complete_reply/complete_reply_items/complete_no_desc_reply plus the
+  cobra six-bit mask) and INV-17 (all 11111 transcripts of length <= 4 over a
+  10-line-kind console alphabet, parsed cases against a reference model and
+  the exact rewrite round trip/idempotence). T4 now holds only INV-06 and
+  INV-07 (std.cli parity).
+  Tier counts: T0=8, T1=0, T2=13, T3=0, T4=2.

@@ -252,3 +252,64 @@ test "explain hook dispatches through the entry point" {
         }
     }
 }
+
+test "has_flag stops at the separator and scans past the first token" {
+    let args: Vec<str> = ["--", EXPLAIN_FLAG]
+    assert !has_flag(args, EXPLAIN_FLAG)
+    let later: Vec<str> = ["-n", "2", EXPLAIN_FLAG]
+    assert has_flag(later, EXPLAIN_FLAG)
+}
+
+test "directive needs ext.explain even with the flag" {
+    let args: Vec<str> = [EXPLAIN_FLAG]
+    assert directive<Greet>(Ext.new("greet"), args).is_none()
+    assert directive<Greet>(Ext.new("greet").with_explain(), args).is_some()
+}
+
+test "diagram directive renders mermaid when asked" {
+    let ext = Ext.new("greet").with_explain()
+    let args: Vec<str> = [DIAGRAM_FLAG, "--mermaid"]
+    let u = directive<Greet>(ext, args)
+    if u is .Some(usage) {
+        assert usage.message.contains("graph TD")
+    } else {
+        assert false
+    }
+}
+
+test "suggest directive answers no suggestion when nothing is close" {
+    let ext = Ext.new("greet").with_explain()
+    let args: Vec<str> = [SUGGEST_FLAG, "zzzzzzzz"]
+    let u = directive<Greet>(ext, args)
+    if u is .Some(usage) {
+        assert usage.message == "no suggestion"
+    } else {
+        assert false
+    }
+}
+
+test "resolve_layered strips both hidden directives" {
+    let ext = Ext.new("greet").bind("count", "greet.count")
+    let args: Vec<str> = ["-n", "4", EXPLAIN_FLAG, DIAGRAM_FLAG]
+    let env: Vec<(str, str)> = []
+    let file: Vec<(str, str)> = []
+    let rows = resolve_layered<Greet>(ext, args, env, file)?
+    assert rows.len() == 1
+    assert rows[0].value == "4"
+}
+
+@derive(cli.Command)
+pub struct Tags {
+    @cli.Command(long: "tag", help: "A tag")
+    tag: Vec<str> = [],
+}
+
+test "the last occurrence of a repeated option wins in the layered cli values" {
+    let ext = Ext.new("tags").bind("tag", "tags.tag")
+    let args: Vec<str> = ["--tag", "a", "--tag", "b"]
+    let env: Vec<(str, str)> = []
+    let file: Vec<(str, str)> = []
+    let rows = resolve_layered<Tags>(ext, args, env, file)?
+    assert rows.len() == 1
+    assert rows[0].value == "b"
+}

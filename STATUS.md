@@ -4,7 +4,7 @@
 updated: 2027-01-01
 toolchain: blood 0.0.29
 phase: R1–R6
-tests: 391 passing
+tests: 397 passing
 lint: clean (0 warnings, 7 advice)
 ```
 
@@ -968,4 +968,25 @@ lint: clean (0 warnings, 7 advice)
   for `--shout` without `--count`). Neither test file is registered under an
   INV-id, matching their existing pattern.
 - README/STATUS counts 388 -> 391; `blood check`, `blood lint` (0 warnings,
+  7 advice), `blood test` and `blood test aorte/inv_tests.blood` pass.
+
+## Mutation sweep over aorte/parse.blood (2027-01-01, blood 0.0.29)
+
+- 14 hand-picked mutations over the entry module (`has_flag`'s separator and
+  scan loop, `flag_value`'s token offset, the `ext.explain` gate on `directive`,
+  the mermaid branch of `diagram_usage`, the suggestion body, the three
+  `rich_color` terms, `strip_directives`' diagram flag, `cli_values_from`'s
+  winning text, `parse_with`'s spec clone, `parse_bytes`' ext touch and
+  `suggest_usage`'s hits), each applied alone and run against `parse_tests`,
+  `explain_tests`, `layered_tests`, `diag_tests`, `docs_tests` and
+  `adversarial_tests`: 12 killed by the existing suite, 2 equivalent (the
+  `ext.explain` gate on `directive` is repeated inside `explain_directive`,
+  and the `parse_bytes` ext touch is a deliberate link-keeping no-op).
+- 6 survivors were real and now have a test each in `aorte/parse_tests.blood`:
+  `has_flag` stops at `--` and still finds a flag past the first token (INV-06),
+  `directive` answers none without `ext.explain`, the diagram directive renders
+  mermaid for `--mermaid`, the suggest directive answers "no suggestion" (all
+  INV-06), `resolve_layered` strips both hidden directives and the last
+  occurrence of a repeated option wins the layered cli value (both INV-15).
+- README/STATUS counts 391 -> 397; `blood check`, `blood lint` (0 warnings,
   7 advice), `blood test` and `blood test aorte/inv_tests.blood` pass.

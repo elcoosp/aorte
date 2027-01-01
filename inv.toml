@@ -120,7 +120,7 @@ statement = "Markdown table cells escape backslashes, backticks and pipes and ho
 tier = "T1"
 target = "T1"
 status = "enforced"
-mechanism = "aorte/docs_tests.blood::markdown cell contract holds on a hostile cell | aorte/docs_tests.blood::fence contract outgrows every backtick run | aorte/docs_tests.blood::markdown cells and fences over every bounded string | aorte/docs_tests.blood::markdown table cell escapes backticks and pipes | aorte/docs_tests.blood::markdown fences grow past backticks in content | aorte/adversarial_tests.blood::markdown cell escapes backslashes before pipes"
+mechanism = "aorte/docs_tests.blood::markdown cell contract holds on a hostile cell | aorte/docs_tests.blood::fence contract outgrows every backtick run | aorte/docs_tests.blood::markdown cells and fences over every bounded string | aorte/docs_tests.blood::markdown table cell escapes backticks and pipes | aorte/docs_tests.blood::markdown fences grow past backticks in content | aorte/docs_tests.blood::cell_escaped refuses a raw pipe, a backtick, a newline and an unknown escape | aorte/docs_tests.blood::backtick_run returns the longest run | aorte/docs_tests.blood::backtick_fence holds only for a long enough pure-backtick fence | aorte/adversarial_tests.blood::markdown cell escapes backslashes before pipes"
 gate = "G5"
 justification = ""
 
@@ -210,7 +210,7 @@ statement = "Man and markdown rendering are deterministic pure functions of the 
 tier = "T0"
 target = "T0"
 status = "enforced"
-mechanism = "aorte/docs_tests.blood::man page is deterministic | aorte/docs_tests.blood::markdown page is deterministic"
+mechanism = "aorte/docs_tests.blood::man page is deterministic | aorte/docs_tests.blood::markdown page is deterministic | aorte/docs_tests.blood::markdown page falls back to the doc about and the ext name | aorte/docs_tests.blood::markdown page uses the ext name when the doc has no usage line | aorte/docs_tests.blood::the exit status table pins the documented codes"
 gate = "G5"
 justification = ""
 

@@ -4,7 +4,7 @@
 updated: 2027-01-01
 toolchain: blood 0.0.29
 phase: R1–R6
-tests: 367 passing
+tests: 373 passing
 lint: clean (0 warnings, 7 advice)
 ```
 
@@ -842,4 +842,29 @@ lint: clean (0 warnings, 7 advice)
   expectation contains `[..]`) and the `rest.len() < p.len()` guard is
   redundant because `ends_with` already answers false for a short rest.
 - README/STATUS counts 358 -> 367; `blood check`, `blood lint` (0 warnings,
+  7 advice), `blood test` and `blood test aorte/inv_tests.blood` pass.
+
+## Mutation sweep over aorte/markdown.blood (2027-01-01, blood 0.0.29)
+
+- 18 hand-picked mutations over the markdown renderer and its escaping
+  predicates: `cell_escaped` (any escape accepted, the CR test, the backtick
+  test, the trailing-backslash test), `backtick_run` (last run instead of the
+  longest, missing reset), `backtick_fence` (equal length allowed, backtick
+  check dropped), `cell` (pipe, newline and backtick replacements dropped),
+  `fence` (grow once), the render fallbacks (about always from the ext, usage
+  always from the doc), the example heading level and fence language, the
+  exit-status table text and the see-also link — each applied alone and run
+  against `docs_tests`, `explain_tests`, `parse_tests` and `shell_tests`:
+  12 killed by the existing suite, 6 survived.
+- 3 survivors were real render gaps and now have a test each in
+  `aorte/docs_tests.blood`: the fallback from `ext.about` to the doc about and
+  from a missing doc usage to the ext name, and the exact exit-status table
+  rows (registered under INV-21).
+- 3 survivors sat in the `ensures` predicates (`cell_escaped`, `backtick_run`,
+  `backtick_fence`) and changed no output, so no rendered text could catch
+  them: three direct predicate tests now pin them (a raw pipe, backtick, LF or
+  CR and an unknown or trailing escape are refused; `backtick_run` returns the
+  longest run; `backtick_fence` refuses an equal-length fence and a non-pure
+  fence), registered under INV-12.
+- README/STATUS counts 367 -> 373; `blood check`, `blood lint` (0 warnings,
   7 advice), `blood test` and `blood test aorte/inv_tests.blood` pass.

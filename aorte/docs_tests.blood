@@ -472,3 +472,51 @@ test "fence contract outgrows every backtick run" {
     assert backtick_fence(f, text)
     assert f == "````"
 }
+
+test "markdown page falls back to the doc about and the ext name" {
+    let doc = parse_help("Serve files\n\nUsage: serve [OPTIONS]\n", "serve")
+    let text = markdown_from_doc(doc, Ext.new("serve"))
+    assert text.contains("# serve")
+    assert text.contains("Serve files")
+    assert text.contains("## Description")
+    assert text.contains("```\nserve [OPTIONS]\n```")
+}
+
+test "markdown page uses the ext name when the doc has no usage line" {
+    let doc = parse_help("Serve files\n", "serve")
+    let text = markdown_from_doc(doc, Ext.new("serve"))
+    assert text.contains("```\nserve\n```")
+}
+
+test "the exit status table pins the documented codes" {
+    let doc = parse_help("Usage: serve\n", "serve")
+    let text = markdown_from_doc(doc, Ext.new("serve"))
+    assert text.contains("| 0 | Success, help, or version |")
+    assert text.contains("| 2 | Parse refusal |")
+    assert text.contains("| 1 | Application error |")
+}
+
+test "cell_escaped refuses a raw pipe, a backtick, a newline and an unknown escape" {
+    assert cell_escaped("a\\|b")
+    assert cell_escaped("a\\`b")
+    assert cell_escaped("a\\\\b")
+    assert !cell_escaped("a|b")
+    assert !cell_escaped("a`b")
+    assert !cell_escaped("a\nb")
+    assert !cell_escaped("a\rb")
+    assert !cell_escaped("a\\xb")
+    assert !cell_escaped("a\\")
+}
+
+test "backtick_run returns the longest run" {
+    assert backtick_run("a``b`c") == 2
+    assert backtick_run("a`b``c") == 2
+    assert backtick_run("abc") == 0
+}
+
+test "backtick_fence holds only for a long enough pure-backtick fence" {
+    assert backtick_fence("```", "ab")
+    assert !backtick_fence("```", "a```b")
+    assert !backtick_fence("``", "ab")
+    assert !backtick_fence("```x", "ab")
+}

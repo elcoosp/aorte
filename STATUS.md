@@ -4,7 +4,7 @@
 updated: 2027-01-01
 toolchain: blood 0.0.29
 phase: R1–R6
-tests: 338 passing
+tests: 340 passing
 lint: clean (0 warnings, 7 advice)
 ```
 
@@ -681,7 +681,7 @@ lint: clean (0 warnings, 7 advice)
   pre-existing escape was recorded: an optional positional declared before a
   required one makes the count model answer `MissingSubcommand` where std.cli
   answers `MissingRequired` (closed in the next session).
-- README/STATUS counts 331 -> 338; `blood check`, `blood lint` (0 warnings,
+- README/STATUS counts 331 -> 333; `blood check`, `blood lint` (0 warnings,
   7 advice), `blood test` and `blood test aorte/inv_tests.blood` pass.
 
 ## Optional positional before a required one (2027-01-01, blood 0.0.29)
@@ -706,7 +706,7 @@ lint: clean (0 warnings, 7 advice)
   flat and with an `add` subcommand); fails on the pre-fix scanner, eight
   pinned expectations.
 - The PROOF_HOLES escape for the shape is closed and removed.
-- README/STATUS counts 333 -> 338; `blood check`, `blood lint` (0 warnings,
+- README/STATUS counts 333 -> 334; `blood check`, `blood lint` (0 warnings,
   7 advice), `blood test` and `blood test aorte/inv_tests.blood` pass.
 
 ## Mutation sweep over aorte/model.blood (2027-01-01, blood 0.0.29)
@@ -720,19 +720,21 @@ lint: clean (0 warnings, 7 advice)
   against `model_tests`, `docs_tests`, `draw_tests`, `explain_tests`,
   `adversarial_tests`, `shell_tests` and `diag_tests`: 16 killed by the
   existing suite, 9 survived.
-- 5 survivors were real behaviour changes and now have a test each in
+- 7 survivors were real behaviour changes and now have a test each in
   `aorte/model_tests.blood`: `CommandDoc.names` lists the long then short
   spelling of every option and then every subcommand (kills the dropped short
   push and the dropped command loop), the first non-empty line before a
   section is the about (kills about-last-wins), the first continuation line of
-  an empty `Usage:` header wins (kills usage-last-wins), and an option row
+  an empty `Usage:` header wins (kills usage-last-wins), an option row
   mentioning `Usage:` does not open the usage section (kills a `contains`
-  match).
-- 4 survivors are equivalent on reachable help text: the `two_spaces` loop
-  bound (rows are trimmed before the scan, so no trailing space reaches it),
-  the space-followed-by-control test (help rows carry no tabs or control
-  bytes), the `[env: ` prefix search (the shorter `env: ` finds the same
-  substring inside the bracket) and `starts_with("Arguments:")` (std never
-  emits a line that starts with the header plus more text).
-- README/STATUS counts 334 -> 338; `blood check`, `blood lint` (0 warnings,
+  match), a help string mentioning `env:` outside brackets sets no env, and an
+  `Arguments:` line with trailing text stays an argument row instead of
+  opening a section. The last two were classified equivalent in the first cut;
+  blind review showed the `[env: ` prefix and the exact `Arguments:` header
+  comparison are observable through user help strings, so both carry a test.
+- 2 survivors are equivalent on reachable help text: the `two_spaces` loop
+  bound (rows are trimmed before the scan, so no trailing space reaches it)
+  and the space-followed-by-control test (std.cli collapses tabs, and help
+  rows carry no control bytes).
+- README/STATUS counts 334 -> 340; `blood check`, `blood lint` (0 warnings,
   7 advice), `blood test` and `blood test aorte/inv_tests.blood` pass.

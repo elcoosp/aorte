@@ -68,3 +68,19 @@ test "an option row mentioning Usage: does not open the usage section" {
     assert doc.options[0].long == "--name"
     assert doc.options[0].help == "Show Usage: info"
 }
+
+test "a help mentioning env: without brackets sets no env" {
+    let doc = parse_help("Usage: x\n\nOptions:\n  -n, --name <N>  Set env: PORT for it\n", "x")
+    assert doc.options.len() == 1
+    assert doc.options[0].long == "--name"
+    assert doc.options[0].env == ""
+    assert doc.options[0].help == "Set env: PORT for it"
+}
+
+test "an Arguments line with trailing text is a row, not a section header" {
+    let doc = parse_help("Usage: x\n\nArguments:\n  [A]  An a\n  Arguments: bogus  Row\n", "x")
+    assert doc.arguments.len() == 2
+    assert doc.arguments[0].value == "[A]"
+    assert doc.arguments[1].value == "Arguments: bogus"
+    assert doc.options.len() == 0
+}

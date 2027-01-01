@@ -201,3 +201,12 @@ test "error_code and rich render contracts hold on every kind" {
         i += 1
     }
 }
+
+test "suggest returns the three closest candidates, best first" {
+    let cands: Vec<str> = ["addy", "addx", "adds", "add", "remote"]
+    let out = suggest("add", cands)
+    assert out.len() == 3
+    assert out[0] == "add"
+    assert out[1] == "adds"
+    assert out[2] == "addx"
+}

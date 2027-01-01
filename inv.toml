@@ -190,7 +190,7 @@ statement = "Diagnostic kinds map to append-only AOR codes in the registered usa
 tier = "T1"
 target = "T1"
 status = "enforced"
-mechanism = "aorte/diag_tests.blood::error_code and rich render contracts hold on every kind | aorte/diag_tests.blood::every diagnostic kind maps to a registered AOR code and rich renders carry it | aorte/diag_tests.blood::registry parses codes, kinds and severities | aorte/diag_tests.blood::error_code maps usage refusals into the registry | aorte/diag_tests.blood::rich render carries the AOR code in its envelope | aorte/layered_tests.blood::run_layered_rich renders the rich error envelope with the AOR code"
+mechanism = "aorte/diag_tests.blood::error_code and rich render contracts hold on every kind | aorte/diag_tests.blood::every diagnostic kind maps to a registered AOR code and rich renders carry it | aorte/diag_tests.blood::registry parses codes, kinds and severities | aorte/diag_tests.blood::error_code maps usage refusals into the registry | aorte/diag_tests.blood::rich render carries the AOR code in its envelope | aorte/diag_tests.blood::suggest returns the three closest candidates, best first | aorte/layered_tests.blood::run_layered_rich renders the rich error envelope with the AOR code"
 gate = "G6"
 justification = ""
 

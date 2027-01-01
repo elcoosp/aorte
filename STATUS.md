@@ -4,7 +4,7 @@
 updated: 2027-01-01
 toolchain: blood 0.0.29
 phase: R1–R6
-tests: 378 passing
+tests: 379 passing
 lint: clean (0 warnings, 7 advice)
 ```
 
@@ -889,4 +889,20 @@ lint: clean (0 warnings, 7 advice)
   line-leading one after a newline and a mid-line dot; a 3-byte and a 4-byte
   character survive escaping intact), registered under INV-11.
 - README/STATUS counts 373 -> 378; `blood check`, `blood lint` (0 warnings,
+  7 advice), `blood test` and `blood test aorte/inv_tests.blood` pass.
+
+## Mutation sweep over aorte/diag.blood (2027-01-01, blood 0.0.29)
+
+- 12 hand-picked mutations over the diagnostics module (Levenshtein cost and
+  substitution, the suggestion threshold, the suggestion cap and its sort,
+  sanitize's C1, hidden and DEL tests, `char_count` bytes over characters,
+  `carets` length and `blanks` fill), each applied alone and run against
+  `diag_tests`, `parse_tests`, `explain_tests` and `adversarial_tests`:
+  10 killed by the existing suite, 2 survived.
+- Both survivors were real suggestion gaps and now have a test in
+  `aorte/diag_tests.blood`, registered under INV-19: `suggest` caps at three
+  matches and orders them best first (exact match, then the alphabetically
+  first distance-1 candidates), where the suite never ran a typo with more
+  than two matches and never shuffled the candidate order.
+- README/STATUS counts 378 -> 379; `blood check`, `blood lint` (0 warnings,
   7 advice), `blood test` and `blood test aorte/inv_tests.blood` pass.

@@ -70,3 +70,34 @@ test "layered bool values come from the file layer" {
     let l = parse_layered<LayeredServe>(layered_ext(), [], env, files)?
     assert l.value.tls
 }
+
+test "run_layered_rich returns the body's exit code on a valid argv" {
+    provide { std.sys.Env.Test } {
+        provide { std.sys.Stdio.Capture } {
+            provide { std.sys.Fs.Empty } {
+                std.sys.Env.Test.clear_args()
+                std.sys.Env.Test.set("PORT", "9000")
+                std.sys.Env.Test.push_arg("--tls")
+                let code = run_layered_rich<LayeredServe>(layered_ext(), Sources { file_path: "" }, { l => if l.value.port == 9000 && l.value.tls { 7 } else { 1 } })
+                assert code == 7
+            }
+        }
+    }
+}
+
+test "run_layered_rich renders the rich error envelope with the AOR code" {
+    provide { std.sys.Env.Test } {
+        provide { std.sys.Stdio.Capture } {
+            provide { std.sys.Fs.Empty } {
+                std.sys.Env.Test.clear_args()
+                std.sys.Env.Test.push_arg("--nope")
+                std.sys.Stdio.Capture.clear_stderr()
+                let code = run_layered_rich<LayeredServe>(layered_ext(), Sources { file_path: "" }, { _l => 0 })
+                assert code == 2
+                let err = std.sys.Stdio.Capture.stderr_text()?
+                assert err.contains("$ serve --nope")
+                assert err.contains("AOR-0008")
+            }
+        }
+    }
+}

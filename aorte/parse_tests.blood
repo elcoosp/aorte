@@ -8,12 +8,64 @@ pub struct Greet {
     names: Vec<str>,
 }
 
+fn usage_error_kind(u: cli.Usage) -> str {
+    match u.kind {
+        cli.UsageKind.Error { err } => match err {
+            cli.ParseError.UnknownFlag { .. } => "UnknownFlag",
+            cli.ParseError.UnknownSubcommand { .. } => "UnknownSubcommand",
+            cli.ParseError.UnexpectedArgument { .. } => "UnexpectedArgument",
+            cli.ParseError.UnexpectedValue { .. } => "UnexpectedValue",
+            cli.ParseError.MissingValue { .. } => "MissingValue",
+            cli.ParseError.InvalidValue { .. } => "InvalidValue",
+            cli.ParseError.Duplicate { .. } => "Duplicate",
+            cli.ParseError.MissingRequired { .. } => "MissingRequired",
+            cli.ParseError.MissingSubcommand { .. } => "MissingSubcommand",
+            cli.ParseError.Conflict { .. } => "Conflict",
+            cli.ParseError.MissingDependency { .. } => "MissingDependency",
+            cli.ParseError.Custom { .. } => "Custom",
+        },
+        _ => "not-an-error",
+    }
+}
+
 test "parses through aorte.parse" {
     let ext = Ext.new("greet")
     let g = parse<Greet>(ext, ["-n", "2", "ana"])?
     assert g.count == 2
     assert g.names.len() == 1
     assert g.names[0] == "ana"
+}
+
+test "parse_with decodes the same fields as parse and keeps the spec" {
+    let ext = Ext.new("greet")
+    let spec = spec_for<Greet>(ext.clone())
+    let a = parse<Greet>(ext, ["-n", "2", "ana"])?
+    let b = parse_with<Greet>(spec.clone(), ["-n", "2", "ana"])?
+    assert b.count == a.count
+    assert b.names.len() == a.names.len()
+    assert b.names[0] == a.names[0]
+    let c = parse_with<Greet>(spec, ["-n", "3", "bob"])?
+    assert c.count == 3
+    assert c.names[0] == "bob"
+}
+
+test "parse_with refuses an invalid argv with the same kind as parse" {
+    let ext = Ext.new("greet")
+    let spec = spec_for<Greet>(ext.clone())
+    let from_parse = try {
+        let _ = parse<Greet>(ext, ["--nope"])?
+        "ok"
+    } catch {
+        u => usage_error_kind(u),
+    }
+    let from_with = try {
+        let _ = parse_with<Greet>(spec, ["--nope"])?
+        "ok"
+    } catch {
+        u => usage_error_kind(u),
+    }
+    assert from_parse == "UnknownFlag"
+    assert from_with == from_parse
 }
 
 test "unknown flag surfaces the cli envelope" {

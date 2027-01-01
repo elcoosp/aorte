@@ -253,6 +253,15 @@ derive. The user's existing type is unchanged; aorte adds:
 3. `aorte.parse<T>(ext, args)` — the superset entry point: layers sources, runs
    std's matcher/decoder, renders enriched errors, handles directives.
 
+**Retained surface.** `aorte.parse_with<T>(spec, args)` parses an argv with a
+`cli.Spec` the caller already built, skipping the per-call `cli.describe`; it
+clones the spec so the caller keeps using it, and it decodes and refuses exactly
+like `aorte.parse`. `aorte.run_layered_rich<T>(ext, sources, body)` is
+`aorte.run_layered` with Rich error rendering. Neither has internal callers
+today; both are kept as public API for compatibility (the superset contract
+guards them), not dead code, and are covered by `aorte/parse_tests.blood` and
+`aorte/layered_tests.blood`.
+
 ### 6.2 Model: the public window into a `cli.Spec`
 
 A deciding fact from §2.1: `cli.Arg` / `cli.Cmd` keep their help, defaults,

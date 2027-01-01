@@ -60,7 +60,7 @@ statement = "aorte.parse agrees with the std.cli reference on accept/reject outc
 tier = "T2"
 target = "T2"
 status = "enforced"
-mechanism = "aorte/differential_tests.blood::gate G1: parity corpus has at least 30 vectors and no divergence | aorte/differential_tests.blood::the shipped corpus file runs through the lane | aorte/differential_tests.blood::INV-06 grid: aorte.parse matches std.cli over every bounded argv"
+mechanism = "aorte/differential_tests.blood::gate G1: parity corpus has at least 30 vectors and no divergence | aorte/differential_tests.blood::the shipped corpus file runs through the lane | aorte/differential_tests.blood::INV-06 grid: aorte.parse matches std.cli over every bounded argv | aorte/parse_tests.blood::parse_with decodes the same fields as parse and keeps the spec | aorte/parse_tests.blood::parse_with refuses an invalid argv with the same kind as parse"
 gate = "G1"
 justification = ""
 
@@ -150,7 +150,7 @@ statement = "Provenance precedence is cli > env > file > default, and every shad
 tier = "T2"
 target = "T2"
 status = "enforced"
-mechanism = "aorte/source_tests.blood::precedence and shadow order over every layer combination | aorte/source_tests.blood::cli beats env beats file beats default | aorte/source_tests.blood::shadowed layers are recorded in order | aorte/source_tests.blood::env wins when cli is silent"
+mechanism = "aorte/source_tests.blood::precedence and shadow order over every layer combination | aorte/source_tests.blood::cli beats env beats file beats default | aorte/source_tests.blood::shadowed layers are recorded in order | aorte/source_tests.blood::env wins when cli is silent | aorte/layered_tests.blood::run_layered_rich returns the body's exit code on a valid argv"
 gate = "G3"
 justification = ""
 
@@ -190,7 +190,7 @@ statement = "Diagnostic kinds map to append-only AOR codes from the registry, an
 tier = "T2"
 target = "T2"
 status = "enforced"
-mechanism = "aorte/diag_tests.blood::every diagnostic kind maps to a registered AOR code and rich renders carry it | aorte/diag_tests.blood::registry parses codes, kinds and severities | aorte/diag_tests.blood::error_code maps usage refusals into the registry | aorte/diag_tests.blood::rich render carries the AOR code in its envelope"
+mechanism = "aorte/diag_tests.blood::every diagnostic kind maps to a registered AOR code and rich renders carry it | aorte/diag_tests.blood::registry parses codes, kinds and severities | aorte/diag_tests.blood::error_code maps usage refusals into the registry | aorte/diag_tests.blood::rich render carries the AOR code in its envelope | aorte/layered_tests.blood::run_layered_rich renders the rich error envelope with the AOR code"
 gate = "G6"
 justification = ""
 

@@ -4,7 +4,7 @@
 updated: 2027-01-01
 toolchain: blood 0.0.29
 phase: R1–R6
-tests: 277 passing
+tests: 281 passing
 lint: clean (0 warnings, 7 advice)
 ```
 
@@ -103,7 +103,7 @@ lint: clean (0 warnings, 7 advice)
   page, markdown and completion candidates from `clot.cli.help_text()` — additive,
   no second command table, 4 tests, lint clean. The `clot.cli` parser itself was
   left alone: its error strings are a frozen contract in `adversarial_tests.blood`.
-  Launch copy is in `docs/launch.md`.
+  Launch copy is in `docs/internal/launch.md` (formerly `docs/launch.md`).
 
 ## Fuzzing (coag dogfood)
 
@@ -292,3 +292,18 @@ lint: clean (0 warnings, 7 advice)
   aorte/budget_tests.blood:18/:36 and aorte/fast_tests.blood:880.
 - Open finding (not changed, public API): `aorte.parse_with` and `aorte.run_layered_rich`
   have no callers or tests.
+
+## Retained surface coverage (2027-01-01, blood 0.0.29)
+
+- Documented `aorte.parse_with` and `aorte.run_layered_rich` as retained public
+  surface in ARCHITECTURE.md §6.1 and README's Usage section: kept for
+  compatibility under the superset contract, not dead code.
+- Added tests: `parse_with` decodes the same fields as `parse`, keeps the
+  caller's spec usable, and refuses an invalid argv with the same error kind
+  (INV-06); `run_layered_rich` returns the body's exit code on a valid argv
+  (INV-15) and renders the rich error envelope carrying AOR-0008 on an invalid
+  one (INV-19).
+- Fixed the stale launch path: STATUS.md and milestones/R7.md now point at
+  `docs/internal/launch.md`.
+- Verified: `blood check` ok, `blood lint` 0 warnings (7 advice), `blood test`
+  281 passed, `blood test aorte/inv_tests.blood` passed.

@@ -1075,3 +1075,12 @@ lint: clean (0 warnings, 7 advice)
   0.0.30: `blood check` ok, `blood lint` exit 0 with 0 warnings and the same 7
   advice, `blood test` 405/405, `blood test aorte/inv_tests.blood` 12/12 — no
   behaviour change and no new lint finding surfaced.
+
+- 2027-01-01 — Parity grids symmetric: the parse lane now runs the other four
+  grids to argv length <= 4 as well (Grid2Cli 11111, Grid2NestCli 4681,
+  Grid3Cli 16105, AliasCli 7381, alongside GridCli 4681), so INV-06 and INV-07
+  compare the same ~44 000 vectors each. No divergence found in either lane.
+  The lane-split caveat in PROOF_HOLES and the readiness page is gone: both
+  lanes are bounded to argv length <= 4. No test added or renamed, count stays
+  405. (The alternative entry points — parse_prepared, parse_with, parse_bytes
+  — still run the 585 argv GridCli grid up to length 3.)

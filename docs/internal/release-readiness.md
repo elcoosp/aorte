@@ -58,8 +58,8 @@ None open.
   for hits and extras unless the caller opts into `Scratch.with_full_spill`
   (rest has `Scratch.with_spill`); pinned budgets
   `ping_count` 10, `describe_ping` 2, `toggle_attached_budget` 19,
-  `fast_table_build` 37; parity grids bounded to argv length <= 4 for the fast
-  scanner and for parse on `GridCli` (<= 3 for parse on the other four); the bounded
+  `fast_table_build` 37; parity grids bounded to argv length <= 4 in both lanes;
+  the bounded
   model-check limits.
 - Lint: 0 warnings, 7 advice, all on public names the superset contract forbids
   renaming (`parse_fast`, `line_is`, `multicall`, `spec_for`, `man_from_doc`,

@@ -2235,3 +2235,49 @@ test "INV-07 mixed node: positionals are collected per level like std.cli" {
     assert mixed_fast_kind(t, filled) == "MissingSubcommand"
     assert mixed_fast_kind(t, leaf_missing) == "MissingRequired"
 }
+
+fn req_option_spec() -> cli.Spec {
+    let s = cli.root("req", "req")
+    let add = cli.sub(mut s, cli.ROOT_CMD, "add", "Add")
+    let _ = cli.arg(mut s, add, "name", cli.Kind.One, cli.Attrs { role: cli.ArgRole.Option { long: "name" }, help: "Name" })
+    let _ = cli.sub(mut s, add, "leaf", "Leaf")
+    s
+}
+
+test "INV-07 a required option on a parent node is not satisfied by a subcommand descent" {
+    let spec = req_option_spec()
+    let t = fast_table(spec.clone(), Ext.new("req"))
+    let toks: Vec<str> = ["add", "leaf", "--name", "n", "--", "x"]
+    let cases: Vec<Vec<str>> = []
+    let empty: Vec<str> = []
+    cases.push(empty)
+    let i: u64 = 0
+    while i < toks.len() {
+        cases.push([toks[i].clone()])
+        let j: u64 = 0
+        while j < toks.len() {
+            cases.push([toks[i].clone(), toks[j].clone()])
+            let k: u64 = 0
+            while k < toks.len() {
+                cases.push([toks[i].clone(), toks[j].clone(), toks[k].clone()])
+                k += 1
+            }
+            j += 1
+        }
+        i += 1
+    }
+    assert cases.len() == 259
+    let bad: u64 = 0
+    let n: u64 = 0
+    while n < cases.len() {
+        if mixed_fast_kind(t, cases[n]) != mixed_std_kind(spec.clone(), cases[n].clone()) {
+            bad += 1
+        }
+        n += 1
+    }
+    assert bad == 0
+    let nested: Vec<str> = ["add", "leaf"]
+    let filled: Vec<str> = ["add", "--name", "n", "leaf"]
+    assert mixed_fast_kind(t, nested) == "MissingRequired"
+    assert mixed_fast_kind(t, filled) == "ok"
+}

@@ -44,6 +44,10 @@ parity grid that closed the last two T4 tiers.
   `MissingRequired` like `std.cli` instead of being accepted, and `[x, add]`
   is accepted like `std.cli` instead of failing `UnexpectedArgument`. Found by
   the 156-argv mixed-node parity grid.
+- Fast scanner parity for a required option on an ancestor node: descending
+  into a subcommand no longer forgets the parent's unmet required flags, so
+  `add leaf` on a spec whose `add` requires `--name` fails `MissingRequired`
+  like `std.cli`. Found by a 259-argv grid.
 - Subcommand and long-option aliases declared on the spec (`@cli.Command(alias: ...)`,
   `cli.Attrs` `aliases`) are read from the help `Commands:` and `Options:` rows:
   the fast table split the `Commands:` row only on its first two-space run and

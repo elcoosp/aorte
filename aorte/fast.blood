@@ -105,6 +105,7 @@ pub struct Scratch {
     pub rest_len: u32,
     pub level_rest: u32,
     pub ancestor_missing: bool,
+    pub ancestor_field: str,
     pub extra_len: u32,
     pub node: u32,
     pub after_dd: bool,
@@ -152,6 +153,7 @@ pub fn Scratch.new() -> Scratch {
         rest_len: 0u32,
         level_rest: 0u32,
         ancestor_missing: false,
+        ancestor_field: "",
         extra_len: 0u32,
         node: 0u32,
         after_dd: false,
@@ -971,6 +973,7 @@ pub fn scan(table: FastTable, argv: Vec<str>, mut s: Scratch) -> u32 fails { Sca
     s.rest_len = 0u32
     s.level_rest = 0u32
     s.ancestor_missing = false
+    s.ancestor_field = ""
     s.extra_len = 0u32
     s.spill.clear()
     s.after_dd = false
@@ -1143,8 +1146,18 @@ pub fn scan(table: FastTable, argv: Vec<str>, mut s: Scratch) -> u32 fails { Sca
         } else {
             let sub = sub_index(table, s.node, tok)
             if sub >= 0 {
-                if s.level_rest < table.nodes[s.node.to_u64()].required_positionals {
+                let up = table.nodes[s.node.to_u64()]
+                let k = up.flag_start.to_u64()
+                while k < up.flag_end.to_u64() {
+                    if table.flags[k].required && !hit_of(s, table, k.to_i64()) && !s.ancestor_missing {
+                        s.ancestor_missing = true
+                        s.ancestor_field = table.flags[k].field.clone()
+                    }
+                    k += 1
+                }
+                if s.level_rest < up.required_positionals && !s.ancestor_missing {
                     s.ancestor_missing = true
+                    s.ancestor_field = ""
                 }
                 s.level_rest = 0u32
                 s.node = sub.to_u32()
@@ -1172,7 +1185,13 @@ pub fn scan(table: FastTable, argv: Vec<str>, mut s: Scratch) -> u32 fails { Sca
         }
         k += 1
     }
-    if s.level_rest < node.required_positionals || s.ancestor_missing {
+    if s.ancestor_missing {
+        if s.ancestor_field.len() > 0 {
+            fail ScanError.MissingRequired { field: s.ancestor_field.clone() }
+        }
+        fail ScanError.MissingRequired { field: "positional" }
+    }
+    if s.level_rest < node.required_positionals {
         fail ScanError.MissingRequired { field: "positional" }
     }
     if node.requires_subcommand {

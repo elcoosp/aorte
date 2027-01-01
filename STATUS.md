@@ -4,7 +4,7 @@
 updated: 2027-01-01
 toolchain: blood 0.0.29
 phase: R1–R6
-tests: 332 passing
+tests: 333 passing
 lint: clean (0 warnings, 7 advice)
 ```
 
@@ -655,8 +655,19 @@ lint: clean (0 warnings, 7 advice)
   required positionals (`<NAME>` rows of the help `Arguments:` block) were
   satisfied, the extra-argument check uses the level count, and the final
   required check fails when the last level or any ancestor is short. The
-  descent does not fail eagerly, so `[add, x]` keeps std.cli's
-  `UnexpectedArgument` precedence over `MissingRequired`.
+  descent does not fail eagerly: on a spec whose root has a required
+  positional and whose subcommand has no positionals of its own, `[add, x]`
+  reports `UnexpectedArgument` on both sides (`[add]` alone is
+  `MissingRequired`), so a hard error inside the subcommand keeps precedence
+  over the parent's missing positional.
+- The same per-level check covers a required option on an ancestor: a
+  subcommand descent records the first missing required flag of the parent
+  (`Scratch.ancestor_field`, checked in the same flag order as the final node)
+  and the end of the scan reports `MissingRequired` with that field, so
+  `add leaf` on a spec whose `add` requires `--name` is refused like std.cli
+  where the pre-fix scanner accepted it. New bounded grid `INV-07 a required
+  option on a parent node is not satisfied by a subcommand descent` over 259
+  argvs (length <= 3, alphabet {add, leaf, --name, n, --, x}).
 - New bounded grid `INV-07 mixed node: positionals are collected per level like
   std.cli` over 156 argvs (length <= 3, alphabet {x, add, rm, --, leaf}) for a
   spec with a required `Kind.One` positional, an optional `Kind.Many`
@@ -667,5 +678,5 @@ lint: clean (0 warnings, 7 advice)
   `MissingRequired`). The grid fails 42 of 156 cases on the pre-fix scanner.
 - The PROOF_HOLES escape for the mixed-node positional requiredness is closed
   and removed; the mutation-sweep test for the unknown-token path stays.
-- README/STATUS counts 331 -> 332; `blood check`, `blood lint` (0 warnings,
+- README/STATUS counts 331 -> 333; `blood check`, `blood lint` (0 warnings,
   7 advice), `blood test` and `blood test aorte/inv_tests.blood` pass.

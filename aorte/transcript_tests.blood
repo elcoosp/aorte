@@ -396,3 +396,75 @@ test "transcript parse and rewrite over every bounded line-kind sequence" {
         length += 1
     }
 }
+
+test "split_command splits on a tab" {
+    let a = split_command("a\tb")
+    assert a.len() == 2
+    assert a[0] == "a"
+    assert a[1] == "b"
+}
+
+test "split_command keeps an empty quoted argument" {
+    let a = split_command("a \"\"")
+    assert a.len() == 2
+    assert a[0] == "a"
+    assert a[1] == ""
+    let b = split_command("\"\"")
+    assert b.len() == 1
+    assert b[0] == ""
+    let c = split_command("a \"\" b")
+    assert c.len() == 3
+    assert c[0] == "a"
+    assert c[1] == ""
+    assert c[2] == "b"
+}
+
+test "split_command escapes inside double quotes" {
+    let a = split_command("say \"a \\\"b\\\" c\"")
+    assert a.len() == 2
+    assert a[1] == "a \"b\" c"
+}
+
+test "split_command honors a backslash outside quotes" {
+    let a = split_command("a\\ b")
+    assert a.len() == 1
+    assert a[0] == "a b"
+}
+
+test "a sh fence is parsed like a console fence" {
+    let text = "```sh\n$ greet\nhello\n```\n"
+    let cases = transcript_cases(text)
+    assert cases.len() == 1
+    assert cases[0].command == "greet"
+    assert cases[0].expected == "hello"
+    assert cases[0].argv.len() == 1
+    assert cases[0].argv[0] == "greet"
+}
+
+test "a bare question line starts the stderr stream" {
+    let text = "```console\n$ greet\n?\n? oops\n```\n"
+    let cases = transcript_cases(text)
+    assert cases.len() == 1
+    assert cases[0].stderr == "\noops"
+}
+
+test "stdout lines keep their indentation" {
+    let text = "```console\n$ greet\n  indented\n```\n"
+    let cases = transcript_cases(text)
+    assert cases.len() == 1
+    assert cases[0].expected == "  indented"
+}
+
+test "rewrite_transcript marks a blank stderr line with a bare question" {
+    let text = "```console\n$ greet\n```\n"
+    let act: Vec<TranscriptActual> = [TranscriptActual { stdout: "", stderr: "\nboom", exit_code: 0 }]
+    let out = rewrite_transcript(text, act)
+    assert out == "```console\n$ greet\n?\n? boom\n```\n"
+}
+
+test "rewrite_transcript drops a trailing newline from actual output" {
+    let text = "```console\n$ greet\n```\n"
+    let act: Vec<TranscriptActual> = [TranscriptActual { stdout: "hi\n", stderr: "", exit_code: 0 }]
+    let out = rewrite_transcript(text, act)
+    assert out == "```console\n$ greet\nhi\n```\n"
+}

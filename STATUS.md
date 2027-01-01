@@ -4,7 +4,7 @@
 updated: 2027-01-01
 toolchain: blood 0.0.29
 phase: R1–R6
-tests: 358 passing
+tests: 367 passing
 lint: clean (0 warnings, 7 advice)
 ```
 
@@ -815,4 +815,31 @@ lint: clean (0 warnings, 7 advice)
   last one was classified equivalent in the first cut; blind review showed the
   empty-secret path. Registered under INV-15 except the two INV-14 tests.
 - README/STATUS counts 351 -> 358; `blood check`, `blood lint` (0 warnings,
+  7 advice), `blood test` and `blood test aorte/inv_tests.blood` pass.
+
+## Mutation sweep over aorte/transcript.blood (2027-01-01, blood 0.0.29)
+
+- 20 hand-picked mutations over the transcript parser and rewriter
+  (`split_command` multibyte, tab separator, quote close, escapes in and out
+  of quotes, empty-token push and the tail push, `transcript_cases` fence
+  opening, `[exit:` parsing, the bare `?` line and stdout indentation,
+  `wildcard_match` branches, `matches_stream` newline, `push_actual_lines`
+  blank stderr markers and the trailing-newline strip, the rewrite exit line,
+  trailing newline and stale-expectation skip), each applied alone and run
+  against `transcript_tests` and `docs_tests`: 9 killed by the existing
+  37449-transcript bounded proof, 11 survived.
+- 9 of the 11 survivors were real and now have a test each in
+  `aorte/transcript_tests.blood`, all registered under INV-17: tabs split
+  `split_command` tokens, an empty quoted argument is kept mid-command as well
+  as at the ends, backslash escapes inside double quotes and outside quotes,
+  a ````sh` fence parses like a ```console fence, a bare `?` line starts the
+  stderr stream, stdout keeps its indentation, a blank stderr line rewrites to
+  a bare `?` and a trailing newline in actual output produces no extra blank
+  line. The survivors show the bounded proof's line-kind alphabet never varies
+  indentation or trailing newlines and never opens a `sh` fence.
+- 2 survivors are equivalent: the `parts.len() <= 1` branch of
+  `wildcard_match` is unreachable (`matches_stream` only calls it when the
+  expectation contains `[..]`) and the `rest.len() < p.len()` guard is
+  redundant because `ends_with` already answers false for a short rest.
+- README/STATUS counts 358 -> 367; `blood check`, `blood lint` (0 warnings,
   7 advice), `blood test` and `blood test aorte/inv_tests.blood` pass.

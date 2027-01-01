@@ -170,7 +170,7 @@ statement = "Transcript console blocks parse into command argv, stdout, stderr a
 tier = "T2"
 target = "T2"
 status = "enforced"
-mechanism = "aorte/transcript_tests.blood::transcript parse and rewrite over every bounded line-kind sequence | aorte/transcript_tests.blood::parses console blocks | aorte/transcript_tests.blood::parses stderr, exit status and argv | aorte/transcript_tests.blood::rewrite_transcript refreshes output and keeps prose"
+mechanism = "aorte/transcript_tests.blood::transcript parse and rewrite over every bounded line-kind sequence | aorte/transcript_tests.blood::parses console blocks | aorte/transcript_tests.blood::parses stderr, exit status and argv | aorte/transcript_tests.blood::rewrite_transcript refreshes output and keeps prose | aorte/transcript_tests.blood::split_command splits on a tab | aorte/transcript_tests.blood::split_command keeps an empty quoted argument | aorte/transcript_tests.blood::split_command escapes inside double quotes | aorte/transcript_tests.blood::split_command honors a backslash outside quotes | aorte/transcript_tests.blood::a sh fence is parsed like a console fence | aorte/transcript_tests.blood::a bare question line starts the stderr stream | aorte/transcript_tests.blood::stdout lines keep their indentation | aorte/transcript_tests.blood::rewrite_transcript marks a blank stderr line with a bare question | aorte/transcript_tests.blood::rewrite_transcript drops a trailing newline from actual output"
 gate = "G5"
 justification = ""
 

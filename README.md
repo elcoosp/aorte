@@ -10,7 +10,7 @@ Derive-first commands stay exactly as `std.cli` wrote them. aorte adds the layer
 <a href="https://github.com/elcoosp/aorte/releases/latest"><img src="https://img.shields.io/github/v/release/elcoosp/aorte?style=flat-square" alt="Latest release"/></a>
 <a href="LICENSE-MIT"><img src="https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue?style=flat-square" alt="License: MIT OR Apache-2.0"/></a>
 <a href="workspace.blood"><img src="https://img.shields.io/badge/blood-0.0.29-B3122E?style=flat-square" alt="Blood toolchain 0.0.29"/></a>
-<a href="STATUS.md"><img src="https://img.shields.io/badge/tests-358%20passing-brightgreen?style=flat-square" alt="Tests passing"/></a>
+<a href="STATUS.md"><img src="https://img.shields.io/badge/tests-367%20passing-brightgreen?style=flat-square" alt="Tests passing"/></a>
 <a href="aorte/scanner.blood"><img src="https://img.shields.io/badge/proof-Proof.Proved-B3122E?style=flat-square" alt="Scanner proof"/></a>
 <img src="https://img.shields.io/badge/unsafe-0-brightgreen?style=flat-square" alt="Zero unsafe"/>
 
@@ -23,7 +23,7 @@ Derive-first commands stay exactly as `std.cli` wrote them. aorte adds the layer
 ```sh
 export PATH="$HOME/.blood/bin:$PATH"     # blood 0.0.29, Clang 16+
 git clone https://github.com/elcoosp/aorte && cd aorte
-blood check && blood test                  # 358 tests
+blood check && blood test                  # 367 tests
 blood build bench.main -o /tmp/aorte_bench && /tmp/aorte_bench
 ```
 

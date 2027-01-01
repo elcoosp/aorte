@@ -160,7 +160,7 @@ statement = "argv-golden-v1 records round-trip: encode_golden then parse_golden 
 tier = "T2"
 target = "T2"
 status = "enforced"
-mechanism = "aorte/golden_tests.blood::encode round-trips over every bounded hostile string | aorte/golden_tests.blood::encode round-trips a record | aorte/golden_tests.blood::encode quotes hostile strings and round-trips"
+mechanism = "aorte/golden_tests.blood::encode round-trips over every bounded hostile string | aorte/golden_tests.blood::encode round-trips a record | aorte/golden_tests.blood::encode quotes hostile strings and round-trips | aorte/golden_tests.blood::encode writes the argv-golden-v1 record shape | aorte/golden_tests.blood::a record without origin or err kind takes the defaults | aorte/golden_tests.blood::a null spec is malformed, not a record"
 gate = "G1"
 justification = ""
 

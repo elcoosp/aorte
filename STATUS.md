@@ -4,7 +4,7 @@
 updated: 2027-01-01
 toolchain: blood 0.0.29
 phase: R1–R6
-tests: 340 passing
+tests: 348 passing
 lint: clean (0 warnings, 7 advice)
 ```
 
@@ -701,7 +701,7 @@ lint: clean (0 warnings, 7 advice)
   required one is not treated as blocked (blind review caught the first cut
   treating it so: that made `[x, y]` a false reject).
 - New grid `INV-07 an optional positional before a required one matches
-  std.cli in both shapes`: 340 comparisons (85 argvs of length <= 3 from
+  std.cli in both shapes`: 348 comparisons (85 argvs of length <= 3 from
   {x, y, add, --} on a greedy-first and a defaulted-optional-first spec, each
   flat and with an `add` subcommand); fails on the pre-fix scanner, eight
   pinned expectations.
@@ -736,5 +736,36 @@ lint: clean (0 warnings, 7 advice)
   bound (rows are trimmed before the scan, so no trailing space reaches it)
   and the space-followed-by-control test (std.cli collapses tabs, and help
   rows carry no control bytes).
-- README/STATUS counts 334 -> 340; `blood check`, `blood lint` (0 warnings,
+- README/STATUS counts 334 -> 348; `blood check`, `blood lint` (0 warnings,
+  7 advice), `blood test` and `blood test aorte/inv_tests.blood` pass.
+
+## Mutation sweep over golden and explain rendering (2027-01-01, blood 0.0.29)
+
+- 28 hand-picked mutations over `aorte/golden.blood` (record decode defaults,
+  expect-ok test, err-kind default, malformed counting, blank-line skip, argv
+  separator, encoded expect shape, schema version, line trim, null-spec guard)
+  and `aorte/explain.blood` (explain header/usage/argv sanitizing, option loop,
+  field-of prefixes, provenance env fallback and unset, first-binding wins,
+  note suffix, diagram option arrow and short fallback, argument and command
+  loops, mermaid heading/root/option/command rows), each applied alone and run
+  against the golden, explain, differential, diag, parse, adversarial, docs and
+  draw suites: 11 killed by the existing suite, 17 survived.
+- 15 survivors were real behaviour changes and now have a test each: five in
+  `aorte/explain_tests.blood` (explain_text sanitizes the header, the usage and
+  the argv; an option line carries the provenance note inline with its help;
+  the first binding for a field wins the note; `diagram_text` renders options,
+  arguments and commands, including the short-only fallback and the value
+  arrow; `diagram_mermaid` renders the root, option and command rows — both
+  diagram renderers were untested before) and three in
+  `aorte/golden_tests.blood`, registered under INV-16 (encode writes the exact
+  `argv-golden-v1` record shape for an ok and an error record; a record
+  without origin or err kind takes the defaults; a null spec is counted
+  malformed). The golden defaults/shape tests kill the default, separator,
+  expect-shape and schema-version mutants.
+- 3 survivors are equivalent: the golden line trim (the JSON cursor accepts
+  surrounding whitespace, so a padded line decodes either way), the null-spec
+  guard (decoding the null spec fails into the malformed count without it),
+  and `field_of`'s short-spelling branch (only reached with long spellings:
+  `provenance_note` is called with `OptionDoc.long` only).
+- README/STATUS counts 340 -> 348; `blood check`, `blood lint` (0 warnings,
   7 advice), `blood test` and `blood test aorte/inv_tests.blood` pass.

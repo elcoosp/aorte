@@ -123,3 +123,25 @@ test "encode round-trips over every bounded hostile string" {
         k += 1
     }
 }
+
+test "encode writes the argv-golden-v1 record shape" {
+    let ok: GoldenRecord = GoldenRecord { spec: "greet-v1", argv: ["-n", "2"], expect_ok: true, err_kind: "", origin: "seed" }
+    assert encode_golden(ok) == "{\"schema\": \"argv-golden-v1\", \"spec\": \"greet-v1\", \"argv\": [\"-n\", \"2\"], \"expect\": {\"ok\": {}, \"err\": null}, \"origin\": \"seed\"}"
+    let bad: GoldenRecord = GoldenRecord { spec: "greet-v1", argv: [], expect_ok: false, err_kind: "UnknownFlag", origin: "" }
+    assert encode_golden(bad) == "{\"schema\": \"argv-golden-v1\", \"spec\": \"greet-v1\", \"argv\": [], \"expect\": {\"ok\": null, \"err\": {\"kind\": \"UnknownFlag\"}}, \"origin\": \"\"}"
+}
+
+test "a record without origin or err kind takes the defaults" {
+    let text = "{\"spec\": \"s\", \"argv\": [], \"expect\": {\"ok\": null, \"err\": {}}}\n"
+    let recs = parse_golden(text)
+    assert recs.len() == 1
+    assert recs[0].origin == ""
+    assert recs[0].err_kind == "Error"
+}
+
+test "a null spec is malformed, not a record" {
+    let text = "{\"spec\": null, \"argv\": [], \"expect\": {\"ok\": {}, \"err\": null}}\n"
+    let report = parse_golden_counted(text)
+    assert report.records.len() == 0
+    assert report.malformed == 1
+}

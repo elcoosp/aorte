@@ -53,3 +53,66 @@ test "provenance note shows opt-in field env but not implicit env" {
     assert port_line.contains("(env port)")
     assert tls_line.contains("(env unset)")
 }
+
+test "explain_text sanitizes the header, the usage and the argv" {
+    let ext = Ext.new("ser\u{1b}ve")
+    let doc = parse_help("Usage: ser\u{1b}ve <X>\n\nOptions:\n  -p, --port <PORT>  Listen port\n", "serve")
+    let text = explain_text(ext, doc, ["\u{1b}"])
+    let lines = text.lines()
+    assert lines[0] == "aorte explain — serve"
+    assert lines[1] == "usage: serve <X>"
+    assert lines[2] == "argv[0] = "
+}
+
+test "an option line carries the provenance note inline with its help" {
+    let ext = Ext.new("serve").bind("port", "serve.port")
+    let text = explain_text(ext, explain_doc(), [])
+    let port_line = line_with(text, "--port")
+    let tls_line = line_with(text, "--tls")
+    assert port_line == "  --port  Listen port  ← config serve.port (env unset)"
+    assert tls_line == "  --tls  Enable TLS"
+}
+
+test "the first binding for a field wins the note" {
+    let ext = Ext.new("serve").bind("port", "first.port").bind("port", "second.port")
+    let text = explain_text(ext, explain_doc(), [])
+    let port_line = line_with(text, "--port")
+    assert port_line.contains("first.port")
+    assert !port_line.contains("second.port")
+}
+
+fn quiet_doc() -> CommandDoc {
+    CommandDoc {
+        name: "quiet",
+        about: "Quiet tool",
+        usage: "quiet [OPTIONS]",
+        arguments: [ArgumentDoc { value: "<FILE>", help: "The file" }],
+        options: [
+            OptionDoc { short: "-s", long: "", value: "", help: "Short only", env: "", default: "" },
+            OptionDoc { short: "-p", long: "--port", value: "<PORT>", help: "Listen port", env: "", default: "" },
+        ],
+        commands: [ArgumentDoc { value: "add", help: "Add one" }],
+    }
+}
+
+test "diagram_text renders options, arguments and commands" {
+    let text = diagram_text(quiet_doc())
+    let lines = text.lines()
+    assert lines.len() == 5
+    assert lines[0] == "quiet — Quiet tool"
+    assert lines[1] == "  option -s  Short only"
+    assert lines[2] == "  option --port → <PORT>  Listen port"
+    assert lines[3] == "  arg <FILE>  The file"
+    assert lines[4] == "  cmd add  Add one"
+}
+
+test "diagram_mermaid renders the root, options and commands" {
+    let text = diagram_mermaid(quiet_doc())
+    let lines = text.lines()
+    assert lines.len() == 5
+    assert lines[0] == "graph TD"
+    assert lines[1] == "  root[quiet]"
+    assert lines[2] == "  root --> opt0[-s]"
+    assert lines[3] == "  root --> opt1[--port]"
+    assert lines[4] == "  root --> cmd0[add]"
+}

@@ -4,7 +4,7 @@
 updated: 2027-01-01
 toolchain: blood 0.0.29
 phase: R1–R6
-tests: 397 passing
+tests: 403 passing
 lint: clean (0 warnings, 7 advice)
 ```
 
@@ -993,4 +993,30 @@ lint: clean (0 warnings, 7 advice)
   `directive` is repeated inside `explain_directive`, and the `parse_bytes` ext
   touch is a deliberate link-keeping no-op.
 - README/STATUS counts 391 -> 397; `blood check`, `blood lint` (0 warnings,
+  7 advice), `blood test` and `blood test aorte/inv_tests.blood` pass.
+
+## Mutation sweep over aorte/draw.blood and aorte/scanner.blood (2027-01-01, blood 0.0.29)
+
+- `aorte/draw.blood` (the argv generator): 17 hand-picked mutations over
+  `near_miss` (cut offset, continuation-byte skip, zero guard), `long_or_short`,
+  `with_value`, `with_empty_value`, `negated` and every roll branch of
+  `argv_for` (value, near miss, `--`, subcommand, empty value, negation, the
+  arity pair, the token cap), run against `draw_tests`: 1 killed, 16 survived —
+  the module had three tests, none of which pinned a generated argv.
+- `aorte/scanner.blood` (the phase model): 14 mutations over `result_is`,
+  `step_law`'s four clauses, every `next_phase` branch, `init` and the three
+  `actions` pushes, run against `scanner_tests`, `adversarial_tests` and
+  `fast_tests`: 10 killed by the verified model, 4 survived (a rejected
+  transition satisfying the law, the model starting in the wrong phase, and two
+  token classes missing from the action list).
+- All 20 survivors were real and now have a test each: three in
+  `aorte/draw_tests.blood` (a multibyte `near_miss`, the option helpers, and a
+  deterministic tape per roll pinning every generated argv — the generator's
+  branches were unreachable for the suite before) and two in
+  `aorte/scanner_tests.blood` (a rejected transition satisfies no law; the
+  model starts in Options and offers all five token classes). Neither test
+  file is registered under an INV-id, matching their existing pattern.
+- `aorte/package.blood` is the manifest and has no executable code to mutate;
+  it is recorded as unswept-by-design in `docs/internal/release-readiness.md`.
+- README/STATUS counts 397 -> 403; `blood check`, `blood lint` (0 warnings,
   7 advice), `blood test` and `blood test aorte/inv_tests.blood` pass.

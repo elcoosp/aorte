@@ -58,9 +58,8 @@ before aorte can ship, blockers first.
   `blood test` 397/397, `blood test aorte/inv_tests.blood` 12/12.
 - CI green on d9a6152: `ci` (check, lint, test), `sanitizers` (asan, ubsan,
   release), `halyard` (plan artifact).
-- 16 of the 19 library modules have a mutation sweep on main (fast, model,
+- 18 of the 19 library modules have a mutation sweep on main (fast, model,
   golden, explain, multicall, source, transcript, markdown, man, diag, ext,
-  shells, prepared, from_found, differential, parse), with the real survivors
-  pinned as tests. Unswept: `draw.blood` (the argv generator, exercised by the
-  fuzz lane), `scanner.blood` (the model proof) and `package.blood` (the
-  manifest).
+  shells, prepared, from_found, differential, parse, draw, scanner), with the
+  real survivors pinned as tests. `package.blood` is the manifest and has no
+  executable code to mutate.

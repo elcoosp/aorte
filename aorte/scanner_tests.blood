@@ -53,3 +53,48 @@ test "trailing_var_arg capture never re-enters Options" {
     let t = verify.Model.step(m, s, Tok.Long) ?? Phase.Options
     assert t == Phase.Trailing
 }
+
+test "a rejected transition satisfies no law" {
+    let phases = [Phase.Options, Phase.Trailing, Phase.AfterDoubleDash]
+    let toks = [Tok.Long, Tok.ShortCluster, Tok.DDash, Tok.Operand, Tok.NonLetterHyphen]
+    for p in phases {
+        for t in toks {
+            assert !step_law(Scanner { trailing: true }, p, t, .None)
+            assert !step_law(Scanner { trailing: false }, p, t, .None)
+        }
+    }
+}
+
+test "the model starts in Options and offers every token class" {
+    let m = Scanner { trailing: false }
+    let states: Vec<Phase> = []
+    verify.Model.init(m, mut states)
+    assert states.len() == 1
+    assert states[0] == Phase.Options
+    let toks: Vec<Tok> = []
+    verify.Model.actions(m, Phase.Options, mut toks)
+    assert toks.len() == 5
+    let long = false
+    let cluster = false
+    let ddash = false
+    let operand = false
+    let hyphen = false
+    for t in toks {
+        if t == Tok.Long {
+            long = true
+        }
+        if t == Tok.ShortCluster {
+            cluster = true
+        }
+        if t == Tok.DDash {
+            ddash = true
+        }
+        if t == Tok.Operand {
+            operand = true
+        }
+        if t == Tok.NonLetterHyphen {
+            hyphen = true
+        }
+    }
+    assert long && cluster && ddash && operand && hyphen
+}

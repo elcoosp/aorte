@@ -31,3 +31,68 @@ test "near_miss drops one byte" {
     assert near_miss("--port") == "--por"
     assert near_miss("x") == "x"
 }
+
+test "near_miss drops a whole trailing character" {
+    assert near_miss("café") == "caf"
+    assert near_miss("é") == "é"
+}
+
+test "option helpers shape spellings for the generator" {
+    let value_opt = OptionDoc { short: "-p", long: "--port", value: "<PORT>", help: "", env: "", default: "" }
+    let plain = OptionDoc { short: "-v", long: "--verbose", value: "", help: "", env: "", default: "" }
+    let short_only = OptionDoc { short: "-s", long: "", value: "", help: "", env: "", default: "" }
+    assert long_or_short(value_opt) == "--port"
+    assert long_or_short(short_only) == "-s"
+    assert with_value("--port", value_opt) == "--port=7"
+    assert with_value("--verbose", plain) == "--verbose"
+    assert with_empty_value("--port") == "--port="
+    assert negated("--port") == "--no-port"
+    assert negated("x") == "--no-x"
+}
+
+test "the argv generator follows the tape deterministically" {
+    let spec = cli.describe<DrawServe>("serve")
+    let doc = parse_help(cli.help(spec, cli.ROOT_CMD, cli.HelpLevel.All), "serve")
+    let t1 = std.Tape.replaying([1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1])
+    assert std.text.join(argv_for(doc, mut t1, 4), "|") == "--tl"
+    let t2 = std.Tape.replaying([2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2])
+    assert std.text.join(argv_for(doc, mut t2, 4), "|") == "--|--"
+    let t3 = std.Tape.replaying([4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4])
+    assert std.text.join(argv_for(doc, mut t3, 4), "|") == "eeee|eeee||GY!<'T{"
+    let t4 = std.Tape.replaying([5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5])
+    assert std.text.join(argv_for(doc, mut t4, 4), "|") == ""
+    let t5 = std.Tape.replaying([9, 8, 7, 6, 5, 4, 3, 2, 1, 0, 1, 2, 3, 4, 5, 6])
+    assert std.text.join(argv_for(doc, mut t5, 5), "|") == ""
+}
+
+fn draw_full_doc() -> CommandDoc {
+    CommandDoc {
+        name: "tool",
+        about: "",
+        usage: "tool",
+        arguments: [],
+        options: [
+            OptionDoc { short: "-p", long: "--port", value: "<PORT>", help: "", env: "", default: "8080" },
+            OptionDoc { short: "", long: "--name", value: "<N>", help: "", env: "", default: "" },
+        ],
+        commands: [ArgumentDoc { value: "add", help: "Add one" }],
+    }
+}
+
+test "every roll of the argv generator is reachable and deterministic" {
+    let doc = draw_full_doc()
+    let t0 = std.Tape.replaying([4, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0])
+    assert std.text.join(argv_for(doc, mut t0, 4), "|") == "--port=7|--port=7|--port=7|--port=7"
+    let t1 = std.Tape.replaying([4, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1])
+    assert std.text.join(argv_for(doc, mut t1, 4), "|") == "--nam|--nam|--nam|--nam"
+    let t2 = std.Tape.replaying([4, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2])
+    assert std.text.join(argv_for(doc, mut t2, 4), "|") == "--|--|--|--"
+    let t3 = std.Tape.replaying([4, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3])
+    assert std.text.join(argv_for(doc, mut t3, 4), "|") == "add|add|add|add"
+    let t4 = std.Tape.replaying([4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4])
+    assert std.text.join(argv_for(doc, mut t4, 4), "|") == "eeee|eeee|--name=|--name=7"
+    let t5 = std.Tape.replaying([4, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5])
+    assert std.text.join(argv_for(doc, mut t5, 4), "|") == "--no-port|--no-port|--no-port|--no-port"
+    let t6 = std.Tape.replaying([4, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6])
+    assert std.text.join(argv_for(doc, mut t6, 4), "|") == "--port|7|gggggg|--port"
+}

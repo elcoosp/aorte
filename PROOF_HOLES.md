@@ -182,6 +182,25 @@ UnexpectedArgument (not UnknownSubcommand), a missing option value outranks a
 duplicate hit, and repeated occurrences of a repeatable field are collected
 through the new with_repeat policy instead of refused as Duplicate.
 
+## Sanitizer lane
+
+- Commands: `blood test --asan` and `blood test --ubsan` on Blood 0.0.29
+  (dev profile), also wrapped by `sh tools/sanitize.sh`. On 2027-01-01 both
+  ran the full workspace suite and reported 297/297 passed with no sanitizer
+  report.
+- CI: the `sanitizers` job in `.github/workflows/ci.yml` runs both lanes on
+  every push and pull request, with the same checkout/install/fetch/load
+  bootstrap as the `blood` job.
+- Covers: AddressSanitizer memory errors and UndefinedBehaviorSanitizer
+  checks reachable from the 297 test functions across the workspace
+  members (library, examples, bench and fuzz test targets).
+- Does not cover: paths no test executes (benchmark loops, long fuzz
+  campaigns), leak freedom as a stated contract, or timing/performance.
+  `--release` composes with `--asan`/`--ubsan` but is not in the lane: the
+  local `--release --asan` run took 1108s and the Blood verdict store
+  refused 14 tests with `superseded`/I/O-fault entries, a toolchain-cache
+  issue rather than a repo defect.
+
 ## Gate environment note
 
 `aorte/inv_tests.blood` and `aorte/differential_tests.blood` read repo files

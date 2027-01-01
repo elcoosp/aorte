@@ -25,3 +25,22 @@ jobs:
         run: blood lint
       - name: Test
         run: blood test
+
+  sanitizers:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Blood 0.0.29
+        run: |
+          curl -fsSLO https://raw.githubusercontent.com/anomalyco/blood/HEAD/tools/install/install.sh
+          sh install.sh
+          echo "$HOME/.blood/bin" >> "$GITHUB_PATH"
+      - run: blood --version
+      - name: Fetch dependencies
+        run: blood pkg fetch
+      - name: Load the workspace
+        run: blood load .
+      - name: AddressSanitizer
+        run: blood test --asan
+      - name: UndefinedBehaviorSanitizer
+        run: blood test --ubsan

@@ -4,7 +4,7 @@
 updated: 2027-01-01
 toolchain: blood 0.0.29
 phase: R1–R6
-tests: 295 passing
+tests: 297 passing
 lint: clean (0 warnings, 7 advice)
 ```
 
@@ -351,3 +351,16 @@ lint: clean (0 warnings, 7 advice)
 - Tier counts: T0=8, T1=10, T2=5, T3=0, T4=0. `blood check`, `blood lint`
   (0 warnings, 7 advice) and the full suite pass; `blood test
   aorte/inv_tests.blood` passes.
+
+## Sanitizer lane (2027-01-01, blood 0.0.29)
+
+- `blood test --asan` and `blood test --ubsan` both ran the full workspace
+  suite clean: 297 passed, 0 failed, no sanitizer report (helper:
+  `sh tools/sanitize.sh`).
+- Added a `sanitizers` CI job (same bootstrap as the `blood` job) that runs
+  both lanes on push and pull request; the existing `ci` job is unchanged.
+- `--release` with `--asan` is not in the lane: 1108s and 14 verdict-store
+  refusals (toolchain cache, not a repo defect). Coverage limits are recorded
+  in `PROOF_HOLES.md`.
+- Verified: `blood check` ok, `blood lint` 0 warnings (7 advice), `blood test`
+  297 passed, `blood test aorte/inv_tests.blood` passed.

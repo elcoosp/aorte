@@ -213,3 +213,24 @@ test "dispatch selection over the bounded argv0 and argument space" {
         p += 1
     }
 }
+
+test "resolve_call contract selects only a declared call" {
+    let calls: Vec<str> = ["add", "rm"]
+    let a: Vec<str> = ["nope"]
+    assert resolve_call(calls, "/tmp/other", a).is_none()
+    let b: Vec<str> = ["--aorte-as", "rm", "x"]
+    let hit = resolve_call(calls, "/tmp/tool", b)
+    assert hit.is_some()
+    if resolve_call_args(calls, "/tmp/tool", b) is .Some(call) {
+        assert call.name == "rm"
+        assert call.args.len() == 1
+    }
+    let c: Vec<str> = ["rm"]
+    assert resolve_call(calls, "/tmp/tool", c).is_some()
+    assert resolve_call(calls, "/tmp/farm/add", c).is_some()
+    let empty: Vec<str> = []
+    let d: Vec<str> = ["add"]
+    assert resolve_call(empty, "/tmp/add", d).is_none()
+    let e: Vec<str> = ["--aorte-as", ""]
+    assert resolve_call(calls, "\\", e).is_none()
+}

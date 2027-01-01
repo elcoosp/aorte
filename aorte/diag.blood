@@ -240,8 +240,13 @@ fn blanks(n: u64) -> str {
     out
 }
 
+/// Whether `code` is one of the registered usage-refusal AOR codes.
+fn usage_code_registered(code: str) -> bool {
+    code == "AOR-0003" || code == "AOR-0008"
+}
+
 /// The AOR code registered for a usage refusal.
-pub fn error_code(err: cli.ParseError) -> str {
+pub fn error_code(err: cli.ParseError) -> str ensures { r => usage_code_registered(r) } {
     match err {
         cli.ParseError.InvalidValue { .. } => "AOR-0003",
         cli.ParseError.UnknownFlag { .. } => "AOR-0008",
@@ -264,8 +269,35 @@ pub fn rich_render(err: cli.ParseError, spec: cli.Spec, argv: Vec<str>) -> str {
     rich_render_color(err, spec, argv, false)
 }
 
+/// Whether `lit` occurs in `r` starting at byte `at`.
+fn lit_at(r: str, at: u64, lit: str) -> bool {
+    if at + lit.len() > r.len() {
+        return false
+    }
+    for i in 0..lit.len() {
+        if r.byte(at + i) != lit.byte(i) {
+            return false
+        }
+    }
+    true
+}
+
+/// Whether the render carries the error envelope for the error's AOR code.
+fn carries_code_envelope(r: str, err: cli.ParseError) -> bool {
+    let code = error_code(err)
+    if code.len() == 0 {
+        return true
+    }
+    for i in 0..r.len() {
+        if lit_at(r, i, "error[") && lit_at(r, i + 6, code) && lit_at(r, i + 6 + code.len(), "]:") {
+            return true
+        }
+    }
+    false
+}
+
 /// A rustc-style render with optional ANSI color on the prompt and caret.
-pub fn rich_render_color(err: cli.ParseError, spec: cli.Spec, argv: Vec<str>, color: bool) -> str {
+pub fn rich_render_color(err: cli.ParseError, spec: cli.Spec, argv: Vec<str>, color: bool) -> str ensures { r => carries_code_envelope(r, err) } {
     let token = sanitize(offending_token(err))
     let shown: Vec<str> = []
     let i: u64 = 0

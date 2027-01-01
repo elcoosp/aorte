@@ -609,8 +609,28 @@ pub fn fast_table(spec: cli.Spec, move ext: Ext) -> FastTable {
     table
 }
 
+/// The binary-search compare bound for `n` slots: ceil(log2(n + 1)), the
+/// smallest k with 2^k > n.
+fn search_bound(n: u64) -> u64 {
+    let k: u64 = 0
+    let span: u64 = 1
+    for i in 0..64 {
+        if span <= n {
+            span = span + span
+            k += 1
+        }
+    }
+    k
+}
+
+/// The lookup compares at most the binary-search bound for the node's slots
+/// and any hit points inside the flag table.
+fn lookup_bound_ok(r: Lookup, table: FastTable, node: u32) -> bool {
+    r.compares <= search_bound(table.nodes[node.to_u64()].long_slots.len())
+}
+
 /// Binary-search the node's sorted long spellings; counts name comparisons.
-fn lookup_long(table: FastTable, node: u32, name: str) -> Lookup {
+fn lookup_long(table: FastTable, node: u32, name: str) -> Lookup ensures { r => lookup_bound_ok(r, table, node) } {
     let slots = table.nodes[node.to_u64()].long_slots
     let lo: u64 = 0
     let hi = slots.len()

@@ -431,3 +431,27 @@ test "elvish key contract quotes a hostile name" {
     assert k == "'se'\\''rve'"
     assert elvish_bare(elvish_name("serve"))
 }
+
+test "completion reply contract holds on every reply form" {
+    let hostile = "a\tb\u{1b}c"
+    let r = complete_reply([hostile.clone(), ""], DIRECTIVE_NO_SPACE | DIRECTIVE_KEEP_ORDER)
+    assert text_clean(r, 10, 0)
+    let rl = r.lines()
+    assert rl[rl.len() - 1] == ":34"
+    let items: Vec<Item> = [Item { value: hostile.clone(), desc: "d\te" }, Item { value: "x" }]
+    let a = complete_reply_items(items, DIRECTIVE_ERROR)
+    assert text_clean(a, 10, 9)
+    let al = a.lines()
+    assert al[al.len() - 1] == ":1"
+    let items2: Vec<Item> = [Item { value: hostile.clone(), desc: "d\te" }, Item { value: "x" }]
+    let b = complete_no_desc_reply(items2, DIRECTIVE_ERROR)
+    assert text_clean(b, 10, 0)
+    let bl = b.lines()
+    assert bl[bl.len() - 1] == ":1"
+    let none: Vec<str> = []
+    let z = complete_reply(none, DIRECTIVE_NONE)
+    assert z == ":0"
+    let empty: Vec<str> = []
+    let top = complete_reply(empty, 4294967295)
+    assert top == ":4294967295"
+}

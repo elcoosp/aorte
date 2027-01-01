@@ -69,6 +69,56 @@ fn env_lookup(b: Bind, env_values: Vec<(str, str)>) -> (Option<str>, str) {
     (Option<str>.None, b.field.clone())
 }
 
+/// Precedence rank of an origin: cli 0, env 1, file 2, default 3.
+fn origin_rank(o: Origin) -> u64 {
+    match o {
+        Origin.Cli { .. } => 0,
+        Origin.Env { .. } => 1,
+        Origin.File { .. } => 2,
+        Origin.Default => 3,
+    }
+}
+
+/// Whether a layer produced a value.
+fn layer_present(o: Option<str>) -> bool {
+    match o {
+        Option.Some(_) => true,
+        Option.None => false,
+    }
+}
+
+/// The row's origin is the present layer of lowest rank (default when none),
+/// and its shadowed list is exactly the present layers strictly below it, in
+/// precedence order.
+fn precedence_ok(r: Resolved, cli_hit: Option<str>, env_hit: Option<str>, file_hit: Option<str>) -> bool {
+    let cli_on = layer_present(cli_hit)
+    let env_on = layer_present(env_hit)
+    let file_on = layer_present(file_hit)
+    let want = if cli_on { 0u64 } else if env_on { 1u64 } else if file_on { 2u64 } else { 3u64 }
+    let got = origin_rank(r.from)
+    if got != want {
+        return false
+    }
+    let below = (if env_on && got < 1u64 { 1u64 } else { 0u64 }) + (if file_on && got < 2u64 { 1u64 } else { 0u64 })
+    if r.shadowed.len() != below {
+        return false
+    }
+    let last: u64 = 0
+    let first = true
+    for o in r.shadowed {
+        let rank = origin_rank(o)
+        if rank <= got || rank >= 3u64 {
+            return false
+        }
+        if !first && last >= rank {
+            return false
+        }
+        last = rank
+        first = false
+    }
+    true
+}
+
 fn build_row(
     b: Bind,
     cli_hit: Option<str>,
@@ -76,7 +126,7 @@ fn build_row(
     env_name: str,
     file_hit: Option<str>,
     file_origin: Origin,
-) -> Resolved {
+) -> Resolved ensures { r => precedence_ok(r, cli_hit, env_hit, file_hit) } {
     let shadowed: Vec<Origin> = []
     let value: str = ""
     let origin: Option<Origin> = .None

@@ -215,3 +215,32 @@ test "precedence and shadow order over every layer combination" {
         mask += 1
     }
 }
+
+test "precedence contract holds for every layer combination" {
+    let mask: u64 = 0
+    while mask < 8 {
+        let has_cli = mask % 2 == 1
+        let has_env = (mask / 2) % 2 == 1
+        let has_file = (mask / 4) % 2 == 1
+        let cli: Vec<(str, str)> = []
+        let env: Vec<(str, str)> = []
+        let file: Vec<(str, str)> = []
+        if has_cli {
+            cli.push(("port", "9000"))
+        }
+        if has_env {
+            env.push(("PORT", "8000"))
+        }
+        if has_file {
+            file.push(("serve.port", "7000"))
+        }
+        let ext = Ext.new("serve").bind_env("port", "serve.port", "PORT")
+        let rows = resolve(ext.binds, cli, env, file)
+        let row = rows[0]
+        let want_rank: u64 = if has_cli { 0u64 } else if has_env { 1u64 } else if has_file { 2u64 } else { 3u64 }
+        assert origin_rank(row.from) == want_rank
+        let below: u64 = (if has_env && want_rank < 1u64 { 1u64 } else { 0u64 }) + (if has_file && want_rank < 2u64 { 1u64 } else { 0u64 })
+        assert row.shadowed.len() == below
+        mask += 1
+    }
+}

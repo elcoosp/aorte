@@ -6,8 +6,8 @@ detail of those properties; tests are the justified residue. The ladder:
 | Tier | Mechanism in Blood | Example in aorte |
 |---|---|---|
 | T0 | construction/compiler theorem: `linear`, smart constructor, `needs`/`fails`, `@budget`, pure `needs`-free function | `@budget(max_heap_allocs: 0)` scan tests; `Resolved` private `std.Redacted<str>` |
-| T1 | contracts: `ensures` / requires | `sanitize`, `roff_escape`, `cell`, `fence`, the completion reply builders and the shell quote helpers carry `ensures` postconditions (INV-10, INV-11, INV-12, INV-13, INV-18) |
-| T2 | bounded/exhaustive: model-check, SMT, small-domain | scanner FSM `verify.spec` proofs; S2 lookup bound |
+| T1 | contracts: `ensures` / requires | `sanitize`, `roff_escape`, `cell`, `fence`, the completion reply builders and the shell quote helpers (INV-10, INV-11, INV-12, INV-13, INV-18); `lookup_long` compare bound, `build_row` precedence, `error_code` / `rich_render_color` code envelope, `resolve_call` / `resolve_call_args` declared-name selection and the completion reply shapes (INV-04, INV-09, INV-15, INV-19, INV-20) |
+| T2 | bounded/exhaustive: model-check, SMT, small-domain | scanner FSM `verify.spec` proofs; parity grids; the bounded exhaustive tests kept as belt-and-braces behind the T1 contracts |
 | T3 | unbounded/kernel proof | (none yet) |
 | T4 | residue: fuzz, conformance corpus, external oracle | (none today: no T4 residue remains; see `PROOF_HOLES.md`) |
 

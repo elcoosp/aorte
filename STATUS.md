@@ -4,7 +4,7 @@
 updated: 2027-01-01
 toolchain: blood 0.0.29
 phase: R1–R6
-tests: 290 passing
+tests: 295 passing
 lint: clean (0 warnings, 7 advice)
 ```
 
@@ -336,3 +336,18 @@ lint: clean (0 warnings, 7 advice)
 - Tier counts: T0=8, T1=5, T2=10, T3=0, T4=0.
 - Verified: `blood check` ok, `blood lint` 0 warnings (7 advice), `blood test`
   290 passed, `blood test aorte/inv_tests.blood` passed.
+
+## Tier ratchet wave 6 (T2 -> T1 contracts)
+
+- Lowered INV-04, INV-09, INV-15, INV-19 and INV-20 to T1 by adding `ensures`
+  contracts: `lookup_long` compare bound, completion reply shape and directive
+  tail, `build_row` provenance precedence and shadow order, `error_code` closed
+  usage-code set and `rich_render_color` code envelope, and `resolve_call` /
+  `resolve_call_args` declared-name selection. Each contract was proven to fire
+  by mutation (trap `ensures_violation`), and the bounded T2 tests stay in the
+  mechanism lists as belt-and-braces. What the contracts cannot state (live
+  registry read, full multicall precedence) remains recorded in
+  `PROOF_HOLES.md`.
+- Tier counts: T0=8, T1=10, T2=5, T3=0, T4=0. `blood check`, `blood lint`
+  (0 warnings, 7 advice) and the full suite pass; `blood test
+  aorte/inv_tests.blood` passes.

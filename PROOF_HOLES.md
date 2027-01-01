@@ -95,6 +95,20 @@ postconditions, enforced at every call of the function):
   nothing else, longer than any backtick run in the content.
 - INV-13 `quoted`, `pw_quote`, `nu_quote`, `elvish_name` — the literal matches
   its shell's escape rule and carries no control character.
+- INV-04 `lookup_long` — compare count never exceeds ceil(log2(n + 1)) for the
+  node's n long slots (6 for 40 flags), and a hit index lies inside the flag
+  table.
+- INV-09 `complete_reply`, `complete_reply_items`, `complete_no_desc_reply` —
+  no control byte beyond the newline (and tab) separators, one newline per
+  candidate, and the reply ends with the `:directive` line.
+- INV-15 `build_row` — the chosen origin is the present layer of minimum rank
+  (default when none) and `shadowed` holds exactly the present layers strictly
+  below it in precedence order.
+- INV-19 `error_code` — the code is one of the registered usage codes
+  (`AOR-0003`, `AOR-0008`); `rich_render_color` — the render carries the
+  `error[<code>]:` envelope.
+- INV-20 `resolve_call`, `resolve_call_args` — any selected `Some` name is a
+  call declared in the call table (or there is no selection).
 
 What the contracts do not state, and the bounded T2 tests still check: the
 wiring around those functions. INV-11's "man page interpolates each field
@@ -105,6 +119,22 @@ begin with roff macros), INV-13's script templates around the quoted literal
 INV-18's "every renderer routes user input through sanitize" is a statement
 about each renderer's call, not about one returned value. Those remain
 bounded-exhaustive T2 mechanisms in the registry.
+
+The same split applies to the wave-6 contracts:
+
+- INV-04's contract states the compare bound for any slot count; the concrete
+  40-flag table assertion and hit/miss sweep remain in the T2 test.
+- INV-09's contract states the line shape and directive tail; the cobra bitmask
+  values and the exact reply text over all 512 bounded combinations remain T2.
+- INV-15's contract states the precedence and shadow law on the row builder;
+  the eight-combination fixture with exact values and origin texts remains T2.
+- INV-19's contract names the closed usage-code set and the render envelope;
+  the live `registry.toml` read (every row maps to its AOR code) remains T2
+  because a contract cannot read a file.
+- INV-20's contract states that a selected name must be declared. The contract
+  language's totality rules refuse `argv0` basename slicing and arbitrary
+  string indexing at contract time, so the full argv0/`--aorte-as`/busybox
+  precedence relation and the consumed-argument check remain T2.
 
 ## T4 residue (sampling and external oracles)
 

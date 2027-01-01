@@ -172,3 +172,32 @@ test "every diagnostic kind maps to a registered AOR code and rich renders carry
         }
     }
 }
+
+test "error_code and rich render contracts hold on every kind" {
+    let s = cli.root("probe", "probe")
+    let arg = cli.arg(mut s, cli.ROOT_CMD, "port", cli.Kind.One, cli.Attrs {})
+    let errors: Vec<cli.ParseError> = []
+    errors.push(cli.ParseError.UnknownFlag { cmd: cli.ROOT_CMD, flag: "--nope", suggestion: .None })
+    errors.push(cli.ParseError.UnknownSubcommand { cmd: cli.ROOT_CMD, name: "nope" })
+    errors.push(cli.ParseError.UnexpectedArgument { cmd: cli.ROOT_CMD, token: "x" })
+    errors.push(cli.ParseError.UnexpectedValue { cmd: cli.ROOT_CMD, flag: "--port", value: "x" })
+    errors.push(cli.ParseError.MissingValue { cmd: cli.ROOT_CMD, flag: "--port" })
+    errors.push(cli.ParseError.InvalidValue { cmd: cli.ROOT_CMD, arg: arg, flag: "--port", raw: "x", expected: "u16" })
+    errors.push(cli.ParseError.Duplicate { cmd: cli.ROOT_CMD, arg: arg, flag: "--port" })
+    errors.push(cli.ParseError.MissingRequired { cmd: cli.ROOT_CMD, args: [] })
+    errors.push(cli.ParseError.MissingSubcommand { cmd: cli.ROOT_CMD })
+    errors.push(cli.ParseError.Conflict { cmd: cli.ROOT_CMD, first: arg, first_flag: "--port", second: arg, second_flag: "--all" })
+    errors.push(cli.ParseError.MissingDependency { cmd: cli.ROOT_CMD, arg: arg, flag: "--port", required: arg })
+    errors.push(cli.ParseError.Custom { cmd: cli.ROOT_CMD, message: "bad" })
+    assert errors.len() == 12
+    let spec = cli.describe<DiagServe>("serve")
+    let argv: Vec<str> = ["serve", "--nope"]
+    let i: u64 = 0
+    while i < errors.len() {
+        let code = error_code(errors[i].clone())
+        assert code == "AOR-0003" || code == "AOR-0008"
+        let text = rich_render(errors[i].clone(), spec, argv)
+        assert text.contains("error[${code}]:")
+        i += 1
+    }
+}

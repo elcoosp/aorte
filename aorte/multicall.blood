@@ -24,8 +24,47 @@ pub struct Call {
     pub args: Vec<str>,
 }
 
+/// Whether two strings hold the same bytes.
+fn same_text(a: str, b: str) -> bool {
+    if a.len() != b.len() {
+        return false
+    }
+    for i in 0..a.len() {
+        if a.byte(i) != b.byte(i) {
+            return false
+        }
+    }
+    true
+}
+
+/// Whether `name` appears in `calls`.
+fn listed(calls: Vec<str>, name: str) -> bool {
+    for c in calls {
+        if same_text(c, name) {
+            return true
+        }
+    }
+    false
+}
+
+/// Whether a selected name is a declared call (or there is no selection).
+fn call_declared(r: Option<str>, calls: Vec<str>) -> bool {
+    match r {
+        Option.Some(name) => listed(calls, name),
+        Option.None => true,
+    }
+}
+
+/// Whether a resolved call's name is a declared call (or there is no selection).
+fn call_declared_args(r: Option<Call>, calls: Vec<str>) -> bool {
+    match r {
+        Option.Some(call) => listed(calls, call.name),
+        Option.None => true,
+    }
+}
+
 /// Resolve which call to run and strip the dispatch tokens it consumed.
-pub fn resolve_call_args(calls: Vec<str>, argv0: str, args: Vec<str>) -> Option<Call> {
+pub fn resolve_call_args(calls: Vec<str>, argv0: str, args: Vec<str>) -> Option<Call> ensures { r => call_declared_args(r, calls) } {
     let b = base_name(argv0)
     if calls.contains(b) {
         return .Some(Call { name: b, args: args.clone() })
@@ -44,7 +83,7 @@ pub fn resolve_call_args(calls: Vec<str>, argv0: str, args: Vec<str>) -> Option<
 
 /// Resolve which call to run: argv0 basename, then `--aorte-as <name>`, then a
 /// busybox-style first argument. `None` when nothing matches.
-pub fn resolve_call(calls: Vec<str>, argv0: str, args: Vec<str>) -> Option<str> {
+pub fn resolve_call(calls: Vec<str>, argv0: str, args: Vec<str>) -> Option<str> ensures { r => call_declared(r, calls) } {
     match resolve_call_args(calls, argv0, args) {
         .Some(call) => .Some(call.name.clone()),
         .None => .None,

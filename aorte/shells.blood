@@ -217,11 +217,46 @@ fn desc_items(items: Vec<Item>) -> u64 {
     c
 }
 
+/// Whether `r` ends with the cobra directive line `:directive`.
+fn ends_with_directive(r: str, directive: u32) -> bool {
+    let n = r.len()
+    let line_start: u64 = 0
+    for i in 0..n {
+        if r.byte(i) == 10u8 {
+            line_start = i + 1
+        }
+    }
+    if line_start >= n {
+        return false
+    }
+    let v: u64 = 0
+    let digits: u64 = 0
+    for i in 0..n {
+        if i == line_start {
+            if r.byte(i) != 58u8 {
+                return false
+            }
+        } else if i > line_start {
+            let b = r.byte(i).to_u64()
+            if b < 48u64 || b > 57u64 {
+                return false
+            }
+            if digits >= 10 {
+                return false
+            }
+            v = v * 10 + (b - 48u64)
+            digits += 1
+        }
+    }
+    digits > 0 && v == directive.to_u64()
+}
+
 /// The `__complete` reply: one sanitized `candidate` or `candidate<TAB>desc`
 /// per line, then `:directive`. The only control bytes in the reply are the
 /// newline that splits its lines and the tab between value and description,
-/// and there is exactly one newline per item and one tab per described item.
-pub fn complete_reply_items(items: Vec<Item>, directive: u32) -> str ensures { r => text_clean(r, 10, 9) && byte_count(r, 10) == items.len() && byte_count(r, 9) == desc_items(items) } {
+/// and there is exactly one newline per item and one tab per described item,
+/// and the reply ends with the directive line.
+pub fn complete_reply_items(items: Vec<Item>, directive: u32) -> str ensures { r => text_clean(r, 10, 9) && byte_count(r, 10) == items.len() && byte_count(r, 9) == desc_items(items) && ends_with_directive(r, directive) } {
     let out: Vec<str> = []
     let i: u64 = 0
     while i < items.len() {
@@ -238,8 +273,9 @@ pub fn complete_reply_items(items: Vec<Item>, directive: u32) -> str ensures { r
 }
 
 /// The `__completeNoDesc` reply: candidate lines without descriptions. The only
-/// control byte in the reply is the newline that splits its lines, one per item.
-pub fn complete_no_desc_reply(items: Vec<Item>, directive: u32) -> str ensures { r => text_clean(r, 10, 0) && byte_count(r, 10) == items.len() } {
+/// control byte in the reply is the newline that splits its lines, one per item,
+/// and the reply ends with the directive line.
+pub fn complete_no_desc_reply(items: Vec<Item>, directive: u32) -> str ensures { r => text_clean(r, 10, 0) && byte_count(r, 10) == items.len() && ends_with_directive(r, directive) } {
     let out: Vec<str> = []
     let i: u64 = 0
     while i < items.len() {
@@ -263,7 +299,7 @@ pub fn complete_text_no_desc(spec: cli.Spec, ext: Ext, args: Vec<str>) -> str {
 }
 
 /// The `__complete` reply: one sanitized candidate per line, then `:directive`.
-pub fn complete_reply(candidates: Vec<str>, directive: u32) -> str {
+pub fn complete_reply(candidates: Vec<str>, directive: u32) -> str ensures { r => text_clean(r, 10, 0) && byte_count(r, 10) == candidates.len() && ends_with_directive(r, directive) } {
     let items: Vec<Item> = []
     let i: u64 = 0
     while i < candidates.len() {

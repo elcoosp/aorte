@@ -1002,3 +1002,18 @@ test "INV-07 grid: the fast scanner matches std.cli over every bounded argv" {
         i += 1
     }
 }
+
+test "lookup_long compares stay within the search bound" {
+    let t = fast_forty()
+    let n = t.nodes[0].long_slots.len()
+    assert n == 40
+    let bound = search_bound(n)
+    assert bound == 6
+    let names: Vec<str> = ["--f00", "--f19", "--f39", "--zzz", ""]
+    let i: u64 = 0
+    while i < names.len() {
+        let r = lookup_long(t, 0u32, names[i])
+        assert r.compares <= bound
+        i += 1
+    }
+}

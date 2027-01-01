@@ -4,7 +4,7 @@
 updated: 2027-01-01
 toolchain: blood 0.0.29
 phase: R1–R6
-tests: 379 passing
+tests: 382 passing
 lint: clean (0 warnings, 7 advice)
 ```
 
@@ -905,4 +905,25 @@ lint: clean (0 warnings, 7 advice)
   first distance-1 candidates), where the suite never ran a typo with more
   than two matches and never shuffled the candidate order.
 - README/STATUS counts 378 -> 379; `blood check`, `blood lint` (0 warnings,
+  7 advice), `blood test` and `blood test aorte/inv_tests.blood` pass.
+
+## Mutation sweep over aorte/ext.blood (2027-01-01, blood 0.0.29)
+
+- 18 hand-picked mutations over the `Ext` builder (about, version,
+  man_section, the example push and its swap, example_with's output,
+  bind/bind_env/bind_field_env/bind_secret, provider_for's field match,
+  deprecate's swap, require/conflict kinds, negate, delimiter and alias
+  swaps, with_explain's hook, no_complete), each applied alone and run
+  against `ext_tests`, `parse_tests`, `docs_tests`, `explain_tests`,
+  `diag_tests`, `shell_tests`, `layered_tests`, `fast_tests`,
+  `parity_tests`, `prepared_tests`, `multicall_tests` and `source_tests`:
+  15 killed by the existing suite, 3 survived.
+- 3 survivors were real API gaps and now have a test each in
+  `aorte/ext_tests.blood` (ext_tests are not registered under an INV-id,
+  matching the existing ext_tests pattern): `Ext.man_section(5)` puts `5`
+  in the `.TH` line where the default is `1`, `Ext.no_complete()` makes
+  `complete_directive` answer `None` where the default answers `Some`, and
+  `Ext.deprecate(field, note)` keeps the two apart (the `deprecated` vector
+  is public metadata no renderer consumes yet).
+- README/STATUS counts 379 -> 382; `blood check`, `blood lint` (0 warnings,
   7 advice), `blood test` and `blood test aorte/inv_tests.blood` pass.

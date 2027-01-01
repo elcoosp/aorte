@@ -32,3 +32,29 @@ test "with_explain installs the explain hook" {
     assert Ext.new("app").explain_hook.is_none()
     assert Ext.new("app").with_explain().explain_hook.is_some()
 }
+
+@derive(cli.Command, Copy)
+pub struct ExtGreet {
+    @cli.Command(short: "n", help: "Repeat count")
+    count: u64 = 1,
+}
+
+test "man_section sets the manual section" {
+    let page = man_from_doc(parse_help("Usage: app\n", "app"), Ext.new("app").man_section(5))
+    assert page.contains(".TH \"app\" \"5\"")
+    let default_page = man_from_doc(parse_help("Usage: app\n", "app"), Ext.new("app"))
+    assert default_page.contains(".TH \"app\" \"1\"")
+}
+
+test "no_complete disables the completion directives" {
+    let args: Vec<str> = ["__complete", ""]
+    assert complete_directive<ExtGreet>(Ext.new("app"), args.clone()).is_some()
+    assert complete_directive<ExtGreet>(Ext.new("app").no_complete(), args).is_none()
+}
+
+test "deprecate keeps the field and the note apart" {
+    let ext = Ext.new("app").deprecate("port", "use --listen")
+    assert ext.deprecated.len() == 1
+    assert ext.deprecated[0].field == "port"
+    assert ext.deprecated[0].note == "use --listen"
+}

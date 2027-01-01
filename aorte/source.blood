@@ -103,19 +103,30 @@ fn precedence_ok(r: Resolved, cli_hit: Option<str>, env_hit: Option<str>, file_h
     if r.shadowed.len() != below {
         return false
     }
+    let need_env = env_on && got < 1u64
+    let need_file = file_on && got < 2u64
     let last: u64 = 0
-    let first = true
+    let count: u64 = 0
     for o in r.shadowed {
         let rank = origin_rank(o)
         if rank <= got || rank >= 3u64 {
             return false
         }
-        if !first && last >= rank {
-            return false
+        if count == 0u64 {
+            let first_want = if need_env { 1u64 } else { 2u64 }
+            if rank != first_want {
+                return false
+            }
+        } else {
+            let second_want = 2u64
+            if rank != second_want || !need_env || !need_file {
+                return false
+            }
         }
         last = rank
-        first = false
+        count += 1u64
     }
+    let _ = last
     true
 }
 

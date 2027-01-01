@@ -626,7 +626,9 @@ fn search_bound(n: u64) -> u64 {
 /// The lookup compares at most the binary-search bound for the node's slots
 /// and any hit points inside the flag table.
 fn lookup_bound_ok(r: Lookup, table: FastTable, node: u32) -> bool {
-    r.compares <= search_bound(table.nodes[node.to_u64()].long_slots.len())
+    let n = table.nodes[node.to_u64()]
+    let in_range = r.idx < 0i64 || (r.idx >= n.flag_start.to_i64() && r.idx < n.flag_end.to_i64())
+    in_range && r.compares <= search_bound(n.long_slots.len())
 }
 
 /// Binary-search the node's sorted long spellings; counts name comparisons.

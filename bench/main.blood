@@ -143,16 +143,16 @@ pub fn main() -> u8 needs { std.sys.Stdio } {
     out.push("matches_ns=${per_call(x1 - x0, iterations)}")
 
     let b0 = std.perf.now_ns()
-    let ft = aorte.fast_table(spec, ping_ext())
+    let ft = aorte.fast_table(spec.clone(), ping_ext())
     let b1 = std.perf.now_ns()
     out.push("fast_table_build_ns=${b1 - b0}")
     // Cold single call above (once per process); steady-state per-build average
     // below, on the same footing as clap's build loop.
-    let _ = aorte.fast_table(spec, ping_ext())
+    let _ = aorte.fast_table(spec.clone(), ping_ext())
     let ba0 = std.perf.now_ns()
     let bai: u64 = 0
     while bai < 200 {
-        let t = aorte.fast_table(spec, ping_ext())
+        let t = aorte.fast_table(spec.clone(), ping_ext())
         if t.flags.len() == 999 {
             return 1
         }
@@ -179,6 +179,7 @@ pub fn main() -> u8 needs { std.sys.Stdio } {
             aorte.ScanError.MissingDependency { .. } => 0u32,
             aorte.ScanError.Conflict { .. } => 0u32,
             aorte.ScanError.UnexpectedValue { flag } => 0u32,
+            aorte.ScanError.InvalidValue { flag } => 0u32,
         }
         fsum += hits.to_u64()
         y += 1
@@ -203,6 +204,7 @@ pub fn main() -> u8 needs { std.sys.Stdio } {
             aorte.ScanError.MissingDependency { .. } => 0u32,
             aorte.ScanError.Conflict { .. } => 0u32,
             aorte.ScanError.UnexpectedValue { flag } => 0u32,
+            aorte.ScanError.InvalidValue { flag } => 0u32,
         }
         fcsum += hits.to_u64()
         fci += 1
@@ -226,6 +228,7 @@ pub fn main() -> u8 needs { std.sys.Stdio } {
         aorte.ScanError.MissingDependency { .. } => 0u32,
         aorte.ScanError.Conflict { .. } => 0u32,
         aorte.ScanError.UnexpectedValue { flag } => 0u32,
+        aorte.ScanError.InvalidValue { flag } => 0u32,
     }
     let a0 = std.perf.now_ns()
     let ai: u64 = 0
@@ -277,6 +280,7 @@ pub fn main() -> u8 needs { std.sys.Stdio } {
             aorte.ScanError.MissingDependency { .. } => 0u32,
             aorte.ScanError.Conflict { .. } => 0u32,
             aorte.ScanError.UnexpectedValue { flag } => 0u32,
+            aorte.ScanError.InvalidValue { flag } => 0u32,
         }
         spill_total += spill_scratch.rest_len.to_u64()
         spi += 1

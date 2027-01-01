@@ -48,6 +48,7 @@ pub struct FlagSpec {
     pub field: str,
     pub long: str,
     pub short: str,
+    pub aliases: Vec<str>,
     pub takes_value: bool,
     pub negate: bool,
     pub delim: str,
@@ -60,6 +61,7 @@ pub struct FlagSpec {
 /// One command node: a flag range into the table, its child nodes and aliases.
 pub struct Node {
     pub name: str,
+    pub parent: u32,
     pub flag_start: u32,
     pub flag_end: u32,
     pub long_slots: Vec<LongSlot>,
@@ -75,6 +77,7 @@ pub struct Node {
 
 /// The whole command tree, flattened.
 pub struct FastTable {
+    pub spec: cli.Spec,
     pub nodes: Vec<Node>,
     pub flags: Vec<FlagSpec>,
     pub fields: Vec<FieldSlot>,
@@ -115,6 +118,7 @@ pub enum ScanError {
     MissingDependency { field: str, other: str },
     Conflict { field: str, other: str },
     UnexpectedValue { flag: str },
+    InvalidValue { flag: str },
 }
 
 /// An empty scratch.
@@ -316,11 +320,14 @@ fn value_arity_range(text: str, a: u64, b: u64) -> u8 {
 }
 
 /// Add one help row of `Options:` to the table's flag list.
-fn push_option_row(mut table: FastTable, text: str, a: u64, b: u64, usage_a: u64, usage_b: u64, spec: cli.Spec, ext: Ext, cmd: cli.CmdId) {
+fn push_option_row(mut flags: Vec<FlagSpec>, text: str, a: u64, b: u64, usage_a: u64, usage_b: u64, spec: cli.Spec, ext: Ext, cmd: cli.CmdId) {
     let cut = two_spaces_at(text, a, b)
     let head_end = a + cut
     let long: str = ""
+    let row_long: str = ""
     let short: str = ""
+    let aliases: Vec<str> = []
+    let negatable_row = false
     let val_a: u64 = 0
     let val_b: u64 = 0
     let part_start: u64 = a
@@ -356,7 +363,18 @@ fn push_option_row(mut table: FastTable, text: str, a: u64, b: u64, usage_a: u64
                     vb -= 1
                 }
                 if he - qa >= 2 && text.byte(qa) == 45 && text.byte(qa + 1) == 45 {
-                    long = text[qa..he].clone()
+                    let raw = text[qa..he].clone()
+                    let neg = is_negatable_spelling(raw)
+                    let name = if neg { positive_long(raw) } else { raw.clone() }
+                    if long.len() == 0 {
+                        long = name
+                        row_long = raw.clone()
+                    } else {
+                        aliases.push(name)
+                    }
+                    if neg {
+                        negatable_row = true
+                    }
                     if vb > va {
                         val_a = va
                         val_b = vb
@@ -375,11 +393,6 @@ fn push_option_row(mut table: FastTable, text: str, a: u64, b: u64, usage_a: u64
     }
     let has_long = long.len() > 0
     let has_short = short.len() > 0
-    let row_long = long.clone()
-    let negatable_row = has_long && is_negatable_spelling(long)
-    if negatable_row {
-        long = positive_long(long)
-    }
     let is_help = if has_long { long == "--help" } else { short == "-h" }
     if (has_long || has_short) && !is_help {
         let field: str = ""
@@ -387,14 +400,23 @@ fn push_option_row(mut table: FastTable, text: str, a: u64, b: u64, usage_a: u64
         if oid is .Some(id) {
             field = spec.field(id).to_owned()
         }
-        table.flags.push(FlagSpec {
+        let required = usage_has(text, usage_a, usage_b, long) || usage_has(text, usage_a, usage_b, row_long) || usage_has(text, usage_a, usage_b, short)
+        let ai: u64 = 0
+        while ai < aliases.len() {
+            if usage_has(text, usage_a, usage_b, aliases[ai]) {
+                required = true
+            }
+            ai += 1
+        }
+        flags.push(FlagSpec {
             field: field,
             long: long,
             short: short,
+            aliases: aliases,
             takes_value: val_b > val_a,
             negate: negatable_row || negated_by(ext, field),
             delim: delimiter_of(ext, field),
-            required: usage_has(text, usage_a, usage_b, long) || usage_has(text, usage_a, usage_b, row_long) || usage_has(text, usage_a, usage_b, short),
+            required: required,
             arity: value_arity_range(text, val_a, val_b),
             last_wins: false,
             repeat: false,
@@ -452,6 +474,29 @@ fn build_long_slots(flags: Vec<FlagSpec>, start: u32, end: u32) -> Vec<LongSlot>
                 j -= 1
             }
         }
+        let ai: u64 = 0
+        while ai < flags[i].aliases.len() {
+            let alias = flags[i].aliases[ai]
+            if alias.len() > 0 {
+                let mut_lo: u64 = 0
+                let mut_hi = out.len()
+                while mut_lo < mut_hi {
+                    let mid = mut_lo + (mut_hi - mut_lo) / 2
+                    if name_order(out[mid].name, alias) <= 0 {
+                        mut_lo = mid + 1
+                    } else {
+                        mut_hi = mid
+                    }
+                }
+                out.push(LongSlot { name: alias.clone(), index: i.to_u32() })
+                let j = out.len() - 1
+                while j > mut_lo {
+                    out.swap(j - 1, j)
+                    j -= 1
+                }
+            }
+            ai += 1
+        }
         i += 1
     }
     out
@@ -474,9 +519,9 @@ fn build_short_slots(flags: Vec<FlagSpec>, start: u32, end: u32) -> [u32; 256] {
 }
 
 /// Add one command node (and its children) to the table; returns its index.
-fn add_node(mut table: FastTable, spec: cli.Spec, ext: Ext, cmd: cli.CmdId, move name: str) -> u32 {
-    let id = table.nodes.len().to_u32()
-    let start = table.flags.len().to_u32()
+fn add_node(mut nodes: Vec<Node>, mut flags: Vec<FlagSpec>, spec: cli.Spec, ext: Ext, cmd: cli.CmdId, move name: str, parent: u32) -> u32 {
+    let id = nodes.len().to_u32()
+    let start = flags.len().to_u32()
     let text = cli.help(spec, cmd, cli.HelpLevel.All)
     let sub_names: Vec<str> = []
     let usage_a: u64 = 0
@@ -539,7 +584,7 @@ fn add_node(mut table: FastTable, spec: cli.Spec, ext: Ext, cmd: cli.CmdId, move
                     has_rest = true
                 }
             } else if section == 3 {
-                push_option_row(mut table, text, a2, b2, usage_a, usage_b, spec, ext, cmd)
+                push_option_row(mut flags, text, a2, b2, usage_a, usage_b, spec, ext, cmd)
             } else if section == 4 {
                 let cut = two_spaces_at(text, a2, b2)
                 sub_names.push(text[a2..a2 + cut].clone())
@@ -547,16 +592,17 @@ fn add_node(mut table: FastTable, spec: cli.Spec, ext: Ext, cmd: cli.CmdId, move
         }
         line_start = mut_e + 1
     }
-    let end = table.flags.len().to_u32()
-    let long_slots = build_long_slots(table.flags, start, end)
-    let short_slots = build_short_slots(table.flags, start, end)
+    let end = flags.len().to_u32()
+    let long_slots = build_long_slots(flags, start, end)
+    let short_slots = build_short_slots(flags, start, end)
     let alias = alias_of(ext, name)
     let aliases: Vec<str> = []
     if alias.len() > 0 {
         aliases.push(alias)
     }
-    table.nodes.push(Node {
+    nodes.push(Node {
         name: name,
+        parent: parent,
         flag_start: start,
         flag_end: end,
         long_slots: long_slots,
@@ -572,8 +618,8 @@ fn add_node(mut table: FastTable, spec: cli.Spec, ext: Ext, cmd: cli.CmdId, move
     let j: u64 = 0
     while j < sub_names.len() {
         if spec.find_child(cmd, sub_names[j]) is .Some(child) {
-            let child_id = add_node(mut table, spec, ext, child, sub_names[j].clone())
-            table.nodes[id.to_u64()].subs.push(child_id)
+            let child_id = add_node(mut nodes, mut flags, spec, ext, child, sub_names[j].clone(), id)
+            nodes[id.to_u64()].subs.push(child_id)
         }
         j += 1
     }
@@ -611,18 +657,19 @@ fn build_fields(flags: Vec<FlagSpec>) -> Vec<FieldSlot> {
 }
 
 /// Build the fast table for `T`'s whole command tree.
-pub fn fast_table(spec: cli.Spec, move ext: Ext) -> FastTable {
-    let table = FastTable {
-        nodes: Vec.with_capacity<Node>(spec.cmds.len()),
-        flags: Vec.with_capacity<FlagSpec>(spec.args.len()),
-        fields: [],
+pub fn fast_table(move spec: cli.Spec, move ext: Ext) -> FastTable {
+    let nodes: Vec<Node> = Vec.with_capacity<Node>(spec.cmds.len())
+    let flags: Vec<FlagSpec> = Vec.with_capacity<FlagSpec>(spec.args.len())
+    let root = add_node(mut nodes, mut flags, spec, ext, cli.ROOT_CMD, ext.name.clone(), 0u32)
+    let _ = root
+    let fields = build_fields(flags)
+    FastTable {
+        spec: spec,
+        nodes: nodes,
+        flags: flags,
+        fields: fields,
         relations: ext.relations.clone(),
     }
-    let root = add_node(mut table, spec, ext, cli.ROOT_CMD, ext.name.clone())
-    let _ = root
-    let fields = build_fields(table.flags)
-    table.fields = fields
-    table
 }
 
 /// The binary-search compare bound for `n` slots: ceil(log2(n + 1)), the
@@ -806,6 +853,39 @@ fn eq_at(tok: str) -> u64 {
     }
 }
 
+/// Whether the value-less long flag `spelling` at `node` is a toggle-typed
+/// `cli.Kind.Toggle`: std refuses a non-boolean attached value with
+/// InvalidValue while a plain flag refuses any attached value with
+/// UnexpectedValue. The help row renders both alike, so this asks std once on
+/// the attached-value path.
+fn attached_is_toggle(table: FastTable, node: u32, spelling: str) -> bool {
+    let argv: Vec<str> = []
+    let chain: Vec<str> = []
+    let at: u32 = node
+    while at != 0u32 {
+        chain.push(table.nodes[at.to_u64()].name.clone())
+        at = table.nodes[at.to_u64()].parent
+    }
+    let i: u64 = chain.len()
+    while i > 0 {
+        argv.push(chain[i - 1].clone())
+        i -= 1
+    }
+    argv.push("${spelling}=__aorte_probe__")
+    try {
+        let _ = cli.matches(table.spec.clone(), argv)?
+        true
+    } catch {
+        u => match u.kind {
+            cli.UsageKind.Error { err } => match err {
+                cli.ParseError.InvalidValue { .. } => true,
+                _ => false,
+            },
+            _ => false,
+        },
+    }
+}
+
 /// Scan `argv` into `s`: long options, `--name=value`, `--no-<flag>`, short
 /// clusters, subcommand descent and the positional rest. No allocation.
 pub fn scan(table: FastTable, argv: Vec<str>, mut s: Scratch) -> u32 fails { ScanError } {
@@ -875,7 +955,18 @@ pub fn scan(table: FastTable, argv: Vec<str>, mut s: Scratch) -> u32 fails { Sca
                     i += arity
                 }
             } else if eq < tok.len() {
-                fail ScanError.UnexpectedValue { flag: name.clone() }
+                if attached_is_toggle(table, s.node, name) {
+                    let val = tok[eq + 1..tok.len()]
+                    if val == "false" {
+                        push_hit(mut s, table, idx, FALSE_ARG, 0u32)?
+                    } else if val == "true" {
+                        push_hit(mut s, table, idx, NO_ARG, 0u32)?
+                    } else {
+                        fail ScanError.InvalidValue { flag: name.clone() }
+                    }
+                } else {
+                    fail ScanError.UnexpectedValue { flag: name.clone() }
+                }
             } else {
                 push_hit(mut s, table, idx, NO_ARG, 0u32)?
             }

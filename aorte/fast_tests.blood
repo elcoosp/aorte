@@ -49,6 +49,7 @@ fn scan_either(t: FastTable, argv: Vec<str>, mut s: Scratch) -> u32 {
         ScanError.MissingDependency { .. } => 0u32,
         ScanError.Conflict { .. } => 0u32,
         ScanError.UnexpectedValue { flag } => 0u32,
+        ScanError.InvalidValue { flag } => 0u32,
     }
 }
 
@@ -125,6 +126,7 @@ test "unknown flags and missing values are refused" {
         ScanError.MissingDependency { field, other } => "dependency:${field}",
         ScanError.Conflict { field, other } => "conflict:${field}",
         ScanError.UnexpectedValue { flag } => "unexpected-value:${flag}",
+        ScanError.InvalidValue { flag } => "invalid-value:${flag}",
     }
     assert bad == "unknown:--nope"
     let argv2: Vec<str> = ["--port"]
@@ -144,6 +146,7 @@ test "unknown flags and missing values are refused" {
         ScanError.MissingDependency { .. } => "dependency",
         ScanError.Conflict { .. } => "conflict",
         ScanError.UnexpectedValue { flag } => "unexpected-value",
+        ScanError.InvalidValue { flag } => "invalid-value",
     }
     assert bad2 == "missing:--port"
 }
@@ -241,6 +244,7 @@ test "the fast scan agrees with std on accept vs reject" {
             ScanError.MissingDependency { .. } => "err",
             ScanError.Conflict { .. } => "err",
             ScanError.UnexpectedValue { flag } => "err",
+            ScanError.InvalidValue { flag } => "err",
         }
         let std_ok = run_case<FastServe>(ext, argv)
         let std_class = if std_ok == "ok" { "ok" } else { "err" }
@@ -289,6 +293,7 @@ fn negatable_fast_value(t: FastTable, argv: Vec<str>) -> str {
         ScanError.MissingDependency { .. } => "err|MissingDependency",
         ScanError.Conflict { .. } => "err|Conflict",
         ScanError.UnexpectedValue { flag } => "err|UnexpectedValue",
+        ScanError.InvalidValue { flag } => "err|InvalidValue",
     }
 }
 
@@ -338,6 +343,107 @@ test "INV-07 negatable spelling: hand-written negatable flags match std.cli" {
     }
 }
 
+fn toggle_spec() -> cli.Spec {
+    let s = cli.root("tog", "tog")
+    let _ = cli.arg(mut s, cli.ROOT_CMD, "tls", cli.Kind.Toggle, cli.Attrs { role: cli.ArgRole.Option { long: "tls" }, help: "Enable TLS" })
+    s
+}
+
+fn toggle_negatable_spec() -> cli.Spec {
+    let s = cli.root("tog", "tog")
+    let _ = cli.arg(mut s, cli.ROOT_CMD, "tls", cli.Kind.Toggle, cli.Attrs { role: cli.ArgRole.Flag { long: "tls", negatable: true }, help: "Enable TLS" })
+    s
+}
+
+fn flag_spec() -> cli.Spec {
+    let s = cli.root("tog", "tog")
+    let _ = cli.arg(mut s, cli.ROOT_CMD, "tls", cli.Kind.Flag, cli.Attrs { role: cli.ArgRole.Flag { long: "tls" }, help: "Enable TLS" })
+    s
+}
+
+fn alias_negatable_spec() -> cli.Spec {
+    let s = cli.root("tog", "tog")
+    let _ = cli.arg(mut s, cli.ROOT_CMD, "tls", cli.Kind.Flag, cli.Attrs { role: cli.ArgRole.Flag { long: "tls", aliases: ["secure", "crypt"], negatable: true }, help: "Enable TLS" })
+    s
+}
+
+fn toggle_vectors() -> Vec<Vec<str>> {
+    let out: Vec<Vec<str>> = [
+        [],
+        ["--tls"],
+        ["--tls=x"],
+        ["--tls=true"],
+        ["--tls=false"],
+        ["--tls", "x"],
+        ["--tls", "--tls=false"],
+        ["--no-tls"],
+        ["--no-tls=x"],
+    ]
+    out
+}
+
+fn alias_negatable_vectors() -> Vec<Vec<str>> {
+    let out: Vec<Vec<str>> = [
+        [],
+        ["--tls"],
+        ["--no-tls"],
+        ["--secure"],
+        ["--no-secure"],
+        ["--crypt"],
+        ["--no-crypt"],
+        ["--tls=x"],
+        ["--no-tls=x"],
+        ["--secure=x"],
+        ["--no-secure=x"],
+        ["--secure", "--no-tls"],
+    ]
+    out
+}
+
+test "INV-07 toggle spelling: Kind.Toggle attached values match std.cli" {
+    let vectors = toggle_vectors()
+    assert vectors.len() == 9
+    let plain = fast_table(toggle_spec(), Ext.new("tog"))
+    let negated = fast_table(toggle_negatable_spec(), Ext.new("tog"))
+    let flag = fast_table(flag_spec(), Ext.new("tog"))
+    let i: u64 = 0
+    while i < vectors.len() {
+        let argv = vectors[i].clone()
+        let got = negatable_fast_value(plain, argv)
+        let want = negatable_std_value(toggle_spec(), argv)
+        if got != want {
+            assert "TOGGLE MISMATCH [${std.text.join(argv, " ")}] fast=${got} std=${want}" == ""
+        }
+        let got_n = negatable_fast_value(negated, argv)
+        let want_n = negatable_std_value(toggle_negatable_spec(), argv)
+        if got_n != want_n {
+            assert "TOGGLE NEGATABLE MISMATCH [${std.text.join(argv, " ")}] fast=${got_n} std=${want_n}" == ""
+        }
+        let got_f = negatable_fast_value(flag, argv)
+        let want_f = negatable_std_value(flag_spec(), argv)
+        if got_f != want_f {
+            assert "FLAG MISMATCH [${std.text.join(argv, " ")}] fast=${got_f} std=${want_f}" == ""
+        }
+        i += 1
+    }
+}
+
+test "INV-07 negatable aliases: every aliased --[no-] spelling matches std.cli" {
+    let vectors = alias_negatable_vectors()
+    assert vectors.len() == 12
+    let t = fast_table(alias_negatable_spec(), Ext.new("tog"))
+    let i: u64 = 0
+    while i < vectors.len() {
+        let argv = vectors[i].clone()
+        let got = negatable_fast_value(t, argv)
+        let want = negatable_std_value(alias_negatable_spec(), argv)
+        if got != want {
+            assert "ALIAS MISMATCH [${std.text.join(argv, " ")}] fast=${got} std=${want}" == ""
+        }
+        i += 1
+    }
+}
+
 @budget(max_heap_allocs: 0)
 fn scan_budget(t: FastTable, argv: Vec<str>) -> u64 {
     let s = Scratch.new()
@@ -353,6 +459,7 @@ fn scan_budget(t: FastTable, argv: Vec<str>) -> u64 {
         ScanError.MissingDependency { .. } => 0u32,
         ScanError.Conflict { .. } => 0u32,
         ScanError.UnexpectedValue { flag } => 0u32,
+        ScanError.InvalidValue { flag } => 0u32,
     }
     s.count(t, "port") + s.count(t, "tls") + s.uint(t, argv, "port", 0)
 }
@@ -389,6 +496,7 @@ test "the fast path agrees with std across the generated fuzz corpus" {
             ScanError.MissingDependency { .. } => "err",
             ScanError.Conflict { .. } => "err",
             ScanError.UnexpectedValue { flag } => "err",
+            ScanError.InvalidValue { flag } => "err",
         }
         let std_outcome = run_case<FastServe>(ext, argv.clone())
         let std_class = if std_outcome == "ok" { "ok" } else { "err" }
@@ -693,6 +801,7 @@ test "hit mask deduplicates flags in every word without copying the scratch" {
         ScanError.MissingDependency { .. } => "other",
         ScanError.Conflict { .. } => "other",
         ScanError.UnexpectedValue { flag } => "other",
+        ScanError.InvalidValue { flag } => "other",
     }
     assert low == "duplicate:--f00"
     let dup64_argv: Vec<str> = ["--f64", "1", "--f64", "2"]
@@ -712,6 +821,7 @@ test "hit mask deduplicates flags in every word without copying the scratch" {
         ScanError.MissingDependency { .. } => "other",
         ScanError.Conflict { .. } => "other",
         ScanError.UnexpectedValue { flag } => "other",
+        ScanError.InvalidValue { flag } => "other",
     }
     assert high == "duplicate:--f64"
 }
@@ -788,6 +898,7 @@ test "200 positionals spill into a caller-owned vec" {
         ScanError.MissingDependency { .. } => "other",
         ScanError.Conflict { .. } => "other",
         ScanError.UnexpectedValue { flag } => "other",
+        ScanError.InvalidValue { flag } => "other",
     }
     assert without == "overflow:rest"
 }
@@ -976,14 +1087,14 @@ test "per-accessor allocation budgets hold" {
 }
 
 @budget(max_heap_allocs: 37)
-fn fast_table_build_budget(spec: cli.Spec, move ext: Ext) -> u64 {
-    let t = fast_table(spec, move ext)
+fn fast_table_build_budget(move spec: cli.Spec, move ext: Ext) -> u64 {
+    let t = fast_table(move spec, move ext)
     t.flags.len()
 }
 
 test "fast-table build allocation budget holds" {
     let spec = cli.describe<FastServe>("serve")
-    assert fast_table_build_budget(spec, move Ext.new("serve")) == 2
+    assert fast_table_build_budget(move spec, move Ext.new("serve")) == 2
 }
 
 @budget(max_heap_allocs: 1)
@@ -1036,9 +1147,9 @@ test "owning text_at keeps its measured allocation for a long value" {
 
 test "duplicate long spellings keep their insertion order" {
     let flags: Vec<FlagSpec> = [
-        FlagSpec { field: "a", long: "--dup", short: "", takes_value: false, negate: false, delim: "", required: false, arity: 1u8, last_wins: false, repeat: false },
-        FlagSpec { field: "b", long: "--dup", short: "", takes_value: false, negate: false, delim: "", required: false, arity: 1u8, last_wins: false, repeat: false },
-        FlagSpec { field: "c", long: "--aaa", short: "", takes_value: false, negate: false, delim: "", required: false, arity: 1u8, last_wins: false, repeat: false },
+        FlagSpec { field: "a", long: "--dup", short: "", aliases: [], takes_value: false, negate: false, delim: "", required: false, arity: 1u8, last_wins: false, repeat: false },
+        FlagSpec { field: "b", long: "--dup", short: "", aliases: [], takes_value: false, negate: false, delim: "", required: false, arity: 1u8, last_wins: false, repeat: false },
+        FlagSpec { field: "c", long: "--aaa", short: "", aliases: [], takes_value: false, negate: false, delim: "", required: false, arity: 1u8, last_wins: false, repeat: false },
     ]
     let slots = build_long_slots(flags, 0u32, 3u32)
     assert slots.len() == 3
@@ -1083,6 +1194,7 @@ fn grid_fast_value(t: FastTable, argv: Vec<str>) -> str {
         ScanError.MissingDependency { .. } => "err|MissingDependency",
         ScanError.Conflict { .. } => "err|Conflict",
         ScanError.UnexpectedValue { flag } => "err|UnexpectedValue",
+        ScanError.InvalidValue { flag } => "err|InvalidValue",
     }
 }
 
@@ -1138,6 +1250,7 @@ fn grid2_fast_value(t: FastTable, argv: Vec<str>) -> str {
         ScanError.MissingDependency { .. } => "err|MissingDependency",
         ScanError.Conflict { .. } => "err|Conflict",
         ScanError.UnexpectedValue { flag } => "err|UnexpectedValue",
+        ScanError.InvalidValue { flag } => "err|InvalidValue",
     }
 }
 
@@ -1177,6 +1290,7 @@ fn grid2nest_fast_value(t: FastTable, argv: Vec<str>) -> str {
         ScanError.MissingDependency { .. } => "err|MissingDependency",
         ScanError.Conflict { .. } => "err|Conflict",
         ScanError.UnexpectedValue { flag } => "err|UnexpectedValue",
+        ScanError.InvalidValue { flag } => "err|InvalidValue",
     }
 }
 
@@ -1235,6 +1349,7 @@ fn grid3_fast_value(t: FastTable, argv: Vec<str>) -> str {
         ScanError.MissingDependency { .. } => "err|MissingDependency",
         ScanError.Conflict { .. } => "err|Conflict",
         ScanError.UnexpectedValue { flag } => "err|UnexpectedValue",
+        ScanError.InvalidValue { flag } => "err|InvalidValue",
     }
 }
 
@@ -1326,6 +1441,7 @@ fn shared_fast_value(t: FastTable, argv: Vec<str>) -> str {
         ScanError.MissingDependency { .. } => "err|MissingDependency",
         ScanError.Conflict { .. } => "err|Conflict",
         ScanError.UnexpectedValue { flag } => "err|UnexpectedValue",
+        ScanError.InvalidValue { flag } => "err|InvalidValue",
     }
 }
 
@@ -1422,6 +1538,7 @@ fn shared_policy_fast(t: FastTable, argv: Vec<str>) -> str {
         ScanError.MissingDependency { .. } => "err|MissingDependency",
         ScanError.Conflict { .. } => "err|Conflict",
         ScanError.UnexpectedValue { flag } => "err|UnexpectedValue",
+        ScanError.InvalidValue { flag } => "err|InvalidValue",
     }
 }
 

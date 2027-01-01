@@ -49,6 +49,7 @@ test "parse_fast rejects an unknown flag" {
         ScanError.MissingDependency { field, other } => "dependency:${field}",
         ScanError.Conflict { field, other } => "conflict:${field}",
         ScanError.UnexpectedValue { flag } => "unexpected-value:${flag}",
+        ScanError.InvalidValue { flag } => "invalid-value:${flag}",
     }
     assert out == "unknown:--nope"
 }

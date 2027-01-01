@@ -4,7 +4,7 @@
 updated: 2027-01-01
 toolchain: blood 0.0.29
 phase: R1–R6
-tests: 307 passing
+tests: 309 passing
 lint: clean (0 warnings, 7 advice)
 ```
 
@@ -446,3 +446,27 @@ lint: clean (0 warnings, 7 advice)
   updated to 307.
 - Verified: `blood check` ok, `blood lint` 0 warnings (7 advice), `blood test`
   307 passed, `blood test aorte/inv_tests.blood` passed.
+
+## Toggle value kind and negatable aliases (2027-01-01, blood 0.0.29)
+
+- Gap 1 (blind review, pre-existing): a `cli.Kind.Toggle` option renders the
+  same help row as a plain flag; the fast scanner reported
+  `ScanError.UnexpectedValue` for `--tls=x` where std.cli reports
+  `ParseError.InvalidValue`, and rejected `--tls=true` / `--tls=false` that
+  std accepts. `FastTable` now carries the built `cli.Spec` (taken by move) and
+  on the attached-value path asks std once whether the option is a toggle:
+  valid booleans record the hit, other values fail `ScanError.InvalidValue`,
+  and a genuine value-less flag still fails `ScanError.UnexpectedValue`.
+  Negated spellings (`--no-tls=x`) keep `ScanError.UnexpectedValue` like std.
+- Gap 2 (blind review, pre-existing): a negatable flag with aliases renders
+  `--[no-]tls, --[no-]secure`; the row parser registered only the last part,
+  so `--tls`/`--no-tls` were UnknownFlag. `push_option_row` now collects every
+  comma-separated long spelling (normalizing each `--[no-]name`) and
+  `build_long_slots` registers all of them as aliases of the same flag index
+  and field.
+- Regression tests attached to INV-07 (toggle vectors with and without
+  negation and a plain flag control; aliased negatable vectors including
+  invalid attached values); tier and `inv.baseline.toml` unchanged;
+  README/STATUS test count updated to 309.
+- Verified: `blood check` ok, `blood lint` 0 warnings (7 advice), `blood test`
+  309 passed, `blood test aorte/inv_tests.blood` passed.

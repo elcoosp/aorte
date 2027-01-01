@@ -23,7 +23,7 @@ Derive-first commands stay exactly as `std.cli` wrote them. aorte adds the layer
 ```sh
 export PATH="$HOME/.blood/bin:$PATH"     # blood 0.0.29, Clang 16+
 git clone https://github.com/elcoosp/aorte && cd aorte
-blood check && blood test                  # 310 tests
+blood check && blood test                  # 311 tests
 blood build bench.main -o /tmp/aorte_bench && /tmp/aorte_bench
 ```
 

@@ -347,7 +347,7 @@ written. Run `bench/quiet-bench.sh` on a quiet host to record it.
 The 0.0514 record above was taken before fifteen waves of scanner changes
 (parity grids, aliases, built-in `-h/--help` and `-V/--version`, node-local
 field resolution, the attached-toggle probe, the hit-mask clamp). This section
-re-measures `fast_scan_ns` / `parse_ns` on head `217a6f7`, host
+re-measures `fast_scan_ns` / `parse_ns` on the fixed scanner (the `long_bound` fix), host
 `Mac-mini-2.local` (arm64), Blood 0.0.29. The 1-minute load stayed in the
 50s-70s for the whole session, so again only interleaved A,B,B,A ratios
 (`bench/abba.sh`, same `bench` binary built from the tree) are recorded; the
@@ -362,7 +362,7 @@ nine new `kind=ratio` records are appended to `bench/ledger.jsonl` with
 | noise floor before the fix | `parse_ns` / `parse_ns` | 0.7901 | 0.3750..1.8772 | 71.19 → 69.54 | parse side noise floor |
 | base `634fd8a` vs head, 7 pairs | `fast_scan_ns` / `fast_scan_ns` | 0.5357 | 0.0786..1.6369 | 72.47 → 62.76 | inside the 4.3x scan noise floor; ABBA cannot resolve it |
 | head after the fix, 5 pairs | `fast_scan_ns` / `parse_ns` | 0.1530 | 0.0440..1.0297 | 55.21 → 52.88 | one pair hit 1.03, inside the scan-side noise floor |
-| **head after the fix, 9 pairs** | `fast_scan_ns` / `parse_ns` | **0.0436** | 0.0150..0.1114 | 53.39 → 47.09 | **scan well under parse (about 23x median, at least 9.0x on the worst pair); every pair ratio < 0.12** |
+| **head after the fix, 9 pairs** | `fast_scan_ns` / `parse_ns` | **0.0436** | 0.0150..0.1114 | 53.39 → 47.09 | **scan well under parse (about 23x median, at least 9x on the worst pair); every pair ratio < 0.12** |
 | noise floor after the fix | `fast_scan_ns` / `fast_scan_ns` | 0.2075 | 0.1107..1.7674 | 50.56 → 51.73 | scan side noise floor (spread includes 1) |
 | noise floor after the fix | `parse_ns` / `parse_ns` | 1.0355 | 0.7247..1.9425 | 53.03 → 53.60 | parse side noise floor |
 
@@ -382,7 +382,7 @@ change. After the fix the same probe gives 21 ns minimum.
 
 **Reading.** With the fix, the fresh 9-pair record is 0.0436 (spread
 0.0150..0.1114, load 53→47): `aorte.scan` is still well under `aorte.parse`
-(about 23x at the median, at least 9.0x on the worst pair), consistent with the
+(about 23x at the median, at least 9x on the worst pair), consistent with the
 0.0514 record of 2026-12-31 (spread 0.0027..0.2089, load 126→118) that it
 replaces as the headline. The 5-pair 0.153 median is not evidence of a
 regression: the scan-side self-comparison spread in this session includes 1 and
@@ -400,7 +400,7 @@ the std.cli Ping binary (`binary_delta_bytes`, both 0.0.26 and the 0.0.29
 re-measurement), down from 66 274 B; clap was 115 435 B smaller than aorte in
 the historical 0.0.26 measurement (`startup_clap_bytes` vs
 `startup_aorte_bytes`, clap not rebuilt on 0.0.29). On 0.0.29 the scan/parse
-ABBA ratio re-measured at head `217a6f7` (2027-01-01) is 0.0436 (spread
+ABBA ratio re-measured on the fixed scanner (2027-01-01) is 0.0436 (spread
 0.0150..0.1114, load 53→47), after fixing the contract regression on the
 lookup bound; the earlier 0.0514 (spread 0.0027..0.2089, load 126→118) stays in
 the ledger as history. The process-startup ratio is unmeasured (0.8383, spread

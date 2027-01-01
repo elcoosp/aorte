@@ -947,9 +947,9 @@ test "owning text_at keeps its measured allocation for a long value" {
 
 test "duplicate long spellings keep their insertion order" {
     let flags: Vec<FlagSpec> = [
-        FlagSpec { field: "a", long: "--dup", short: "", takes_value: false, negate: false, delim: "", required: false, arity: 1u8, last_wins: false, repeat: false, default_only: false },
-        FlagSpec { field: "b", long: "--dup", short: "", takes_value: false, negate: false, delim: "", required: false, arity: 1u8, last_wins: false, repeat: false, default_only: false },
-        FlagSpec { field: "c", long: "--aaa", short: "", takes_value: false, negate: false, delim: "", required: false, arity: 1u8, last_wins: false, repeat: false, default_only: false },
+        FlagSpec { field: "a", long: "--dup", short: "", takes_value: false, negate: false, delim: "", required: false, arity: 1u8, last_wins: false, repeat: false },
+        FlagSpec { field: "b", long: "--dup", short: "", takes_value: false, negate: false, delim: "", required: false, arity: 1u8, last_wins: false, repeat: false },
+        FlagSpec { field: "c", long: "--aaa", short: "", takes_value: false, negate: false, delim: "", required: false, arity: 1u8, last_wins: false, repeat: false },
     ]
     let slots = build_long_slots(flags, 0u32, 3u32)
     assert slots.len() == 3
@@ -1366,102 +1366,6 @@ test "INV-07 shared policy names: policy setters cover every node" {
     assert words[0] == "a"
     assert words[1] == "b"
     assert (s.text(t, argv, "opt") ?? "") == "b"
-}
-
-@derive(Copy)
-pub struct RootVariantCli {
-    force: bool = false,
-}
-
-impl cli.Command for RootVariantCli {
-    fn header() -> cli.Header {
-        cli.Header { name: "rv", about: "Root variant" }
-    }
-    fn spec(mut s: cli.Spec, cmd: cli.CmdId) {
-        let def = cli.default_sub(mut s, cmd, "Default action")
-        let _ = cli.arg(mut s, def, "force", cli.Kind.Flag, cli.Attrs {
-            role: cli.ArgRole.Flag { short: "f", long: "force" },
-            help: "Force",
-        })
-        let add = cli.sub(mut s, cmd, "add", "Add")
-        let _ = cli.arg(mut s, add, "name", cli.Kind.One, cli.Attrs {
-            role: cli.ArgRole.Option { long: "name" },
-            help: "Name",
-        })
-    }
-    fn decode(m: cli.Matches, cmd: cli.CmdId) -> Self fails { cli.Usage } {
-        let f = cli.count_hits(m, cli.chosen(m, cmd), "force") > 0
-        RootVariantCli { force: f }
-    }
-}
-
-fn root_variant_table() -> FastTable {
-    fast_table(cli.describe<RootVariantCli>("rv"), Ext.new("rv"))
-}
-
-fn root_variant_std(argv: Vec<str>) -> str {
-    try {
-        let v = cli.parse_spec<RootVariantCli>(cli.describe<RootVariantCli>("rv"), argv)?
-        let f = if v.force { "1" } else { "0" }
-        "ok|${f}"
-    } catch {
-        u => "err|${usage_outcome(u)}",
-    }
-}
-
-fn root_variant_fast(t: FastTable, argv: Vec<str>) -> str {
-    try {
-        let s = Scratch.new()
-        let _ = scan(t, argv, mut s)?
-        let f = if s.flag(t, "force") { "1" } else { "0" }
-        "ok|${f}"
-    } catch {
-        ScanError.UnknownFlag { .. } => "err|UnknownFlag",
-        ScanError.MissingValue { .. } => "err|MissingValue",
-        ScanError.Duplicate { .. } => "err|Duplicate",
-        ScanError.Overflow { .. } => "err|Overflow",
-        ScanError.UnexpectedArgument { .. } => "err|UnexpectedArgument",
-        ScanError.UnknownSubcommand { .. } => "err|UnknownSubcommand",
-        ScanError.MissingRequired { .. } => "err|MissingRequired",
-        ScanError.MissingSubcommand { .. } => "err|MissingSubcommand",
-        ScanError.MissingDependency { .. } => "err|MissingDependency",
-        ScanError.Conflict { .. } => "err|Conflict",
-        ScanError.UnexpectedValue { flag } => "err|UnexpectedValue",
-    }
-}
-
-test "INV-07 root variant flags: fast matches std and keeps the field name" {
-    let t = root_variant_table()
-    let vectors: Vec<Vec<str>> = [
-        [],
-        ["--force"],
-        ["-f"],
-        ["add"],
-        ["add", "--name", "x"],
-        ["--force", "add"],
-        ["add", "--force"],
-        ["--nope"],
-        ["--force", "--force"],
-        ["x"],
-    ]
-    let i: u64 = 0
-    while i < vectors.len() {
-        let argv = vectors[i].clone()
-        let got = root_variant_fast(t, argv)
-        let want = root_variant_std(argv)
-        if got != want {
-            assert "ROOT VARIANT MISMATCH [${std.text.join(vectors[i], " ")}] fast=${got} std=${want}" == ""
-        }
-        i += 1
-    }
-    assert field_index(t, "force") >= 0
-    assert t.nodes[0].has_default
-    assert !t.nodes[0].requires_subcommand
-    let argv: Vec<str> = ["--force"]
-    let s = Scratch.new()
-    let _ = scan(t, argv, mut s)?
-    assert s.flag(t, "force")
-    assert s.count(t, "force") == 1
 }
 
 test "lookup_long compares stay within the search bound" {

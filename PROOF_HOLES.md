@@ -82,6 +82,20 @@ on nodes deeper than the alphabets exercise together, and byte-level hostile
 tokens — is covered by the conformance corpus, the fuzz lane and the
 adversarial tests.
 
+- **Root-variant / default-action commands are unsupported on the fast path.**
+  A spec whose command carries a default action (`cli.default_sub`, an enum
+  root variant) renders its default-action options in the parent's help under
+  a collapsed `Usage: <name> [OPTIONS] [COMMAND]` line, so the help-text
+  requiredness signal is lost. `cli.Arg` exposes only `field`; there is no
+  public std.cli accessor for an argument's requiredness (checked against
+  `cli.help` at every level and `cli.usage` on blood 0.0.29). The fast table
+  therefore does not resolve default-action options and the scanner keeps the
+  pre-existing false reject (`MissingSubcommand`) for a default-action spec; a
+  fast accept was tried and reverted because it falsely accepted an empty argv
+  where std.cli rejected `MissingRequired`. Root-variant specs must use
+  `aorte.parse` (std.cli) until std exposes argument requiredness or a default
+  action accessor.
+
 ## Bounded model check and model/code correspondence
 
 - `aorte/scanner_tests.blood` checks the scanner phase model with

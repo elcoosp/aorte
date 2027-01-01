@@ -55,7 +55,6 @@ pub struct FlagSpec {
     pub arity: u8,
     pub last_wins: bool,
     pub repeat: bool,
-    pub default_only: bool,
 }
 
 /// One command node: a flag range into the table, its child nodes and aliases.
@@ -72,7 +71,6 @@ pub struct Node {
     pub required_positionals: u32,
     pub requires_subcommand: bool,
     pub allow_hyphen_values: bool,
-    pub has_default: bool,
 }
 
 /// The whole command tree, flattened.
@@ -370,16 +368,9 @@ fn push_option_row(mut table: FastTable, text: str, a: u64, b: u64, usage_a: u64
     let is_help = if has_long { long == "--help" } else { short == "-h" }
     if (has_long || has_short) && !is_help {
         let field: str = ""
-        let from_default = false
         let oid: Option<cli.ArgId> = if has_long { spec.find_option(cmd, long) } else { spec.find_option(cmd, short) }
         if oid is .Some(id) {
             field = spec.field(id).to_owned()
-        } else if default_action(spec, cmd) is .Some(def) {
-            let did: Option<cli.ArgId> = if has_long { spec.find_option(def, long) } else { spec.find_option(def, short) }
-            if did is .Some(id) {
-                field = spec.field(id).to_owned()
-                from_default = true
-            }
         }
         table.flags.push(FlagSpec {
             field: field,
@@ -392,7 +383,6 @@ fn push_option_row(mut table: FastTable, text: str, a: u64, b: u64, usage_a: u64
             arity: value_arity_range(text, val_a, val_b),
             last_wins: false,
             repeat: false,
-            default_only: from_default,
         })
     }
 }
@@ -466,17 +456,6 @@ fn build_short_slots(flags: Vec<FlagSpec>, start: u32, end: u32) -> [u32; 256] {
         i += 1
     }
     slots
-}
-
-/// The default action of `cmd`, when the spec carries one (its unnamed child).
-fn default_action(spec: cli.Spec, cmd: cli.CmdId) -> Option<cli.CmdId> {
-    let probe = spec.clone()
-    let before = probe.cmds.len()
-    let id = cli.default_sub(mut probe, cmd, "")
-    if probe.cmds.len() == before {
-        return .Some(id)
-    }
-    .None
 }
 
 /// Add one command node (and its children) to the table; returns its index.
@@ -554,11 +533,6 @@ fn add_node(mut table: FastTable, spec: cli.Spec, ext: Ext, cmd: cli.CmdId, move
         line_start = mut_e + 1
     }
     let end = table.flags.len().to_u32()
-    let has_default = if sub_names.len() > 0 {
-        if default_action(spec, cmd) is .Some(_) { true } else { false }
-    } else {
-        false
-    }
     let long_slots = build_long_slots(table.flags, start, end)
     let short_slots = build_short_slots(table.flags, start, end)
     let alias = alias_of(ext, name)
@@ -577,9 +551,8 @@ fn add_node(mut table: FastTable, spec: cli.Spec, ext: Ext, cmd: cli.CmdId, move
         has_rest: has_rest,
         positional_count: positional_count,
         required_positionals: required_positionals,
-        requires_subcommand: sub_names.len() > 0 && !has_default,
+        requires_subcommand: sub_names.len() > 0,
         allow_hyphen_values: false,
-        has_default: has_default,
     })
     let j: u64 = 0
     while j < sub_names.len() {
@@ -957,17 +930,9 @@ pub fn scan(table: FastTable, argv: Vec<str>, mut s: Scratch) -> u32 fails { Sca
         } else {
             let sub = sub_index(table, s.node, tok)
             if sub >= 0 {
-                let j: u64 = 0
-                while j < s.hit_len.to_u64() {
-                    let fidx = s.hits[j].to_u64()
-                    if table.flags[fidx].default_only {
-                        fail ScanError.UnknownFlag { token: table.flags[fidx].long.clone() }
-                    }
-                    j += 1
-                }
                 s.node = sub.to_u32()
                 clear_hits(mut s, table)
-            } else if table.nodes[s.node.to_u64()].subs.len() > 0 && table.nodes[s.node.to_u64()].positional_count == 0u32 && !table.nodes[s.node.to_u64()].has_default {
+            } else if table.nodes[s.node.to_u64()].subs.len() > 0 && table.nodes[s.node.to_u64()].positional_count == 0u32 {
                 fail ScanError.UnknownSubcommand { token: tok.clone() }
             } else {
                 push_rest(mut s, table, argv, i.to_u32())?

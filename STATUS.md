@@ -4,7 +4,7 @@
 updated: 2027-01-01
 toolchain: blood 0.0.29
 phase: R1–R6
-tests: 307 passing
+tests: 306 passing
 lint: clean (0 warnings, 7 advice)
 ```
 
@@ -407,22 +407,23 @@ lint: clean (0 warnings, 7 advice)
 - Verified: `blood check` ok, `blood lint` 0 warnings (7 advice), `blood test`
   304 passed, `blood test aorte/inv_tests.blood` passed.
 
+
 ## Accessor edge cases (2027-01-01, blood 0.0.29)
 
-- Two gaps from the blind review of node-local field resolution closed.
-- Gap 1 (shared policy names): `with_repeat` and `with_last_wins` resolved a
-  field name through the table-wide first match, so on a spec reusing a field
-  name across nodes (SharedPolicyCli `tag`/`opt` on `add` and `rm`)
-  `rm --tag=a --tag=b` errored Duplicate where std.cli appends. The setters
-  now apply to every flag carrying that field name; single-name behaviour is
-  unchanged.
-- Gap 2 (root-variant flags): a hand-written `cli.Command` with a default
-  action stored its flag with an empty field in the fast table and the scanner
-  reported MissingSubcommand on `--force` where std.cli returned ok. The table
-  now resolves default-action flags through their field name, marks them
-  default-only (rejected as UnknownFlag once a subcommand is chosen), and the
-  node tracks the default action so operands and MissingSubcommand match std.
-- Regression tests attached to INV-07; tier and `inv.baseline.toml` unchanged;
-  README/STATUS test count updated to 307.
+- Gap 1 (shared policy names) from the blind review of node-local field
+  resolution closed: `with_repeat` and `with_last_wins` resolved a field name
+  through the table-wide first match, so on a spec reusing a field name across
+  nodes (SharedPolicyCli `tag`/`opt` on `add` and `rm`) `rm --tag=a --tag=b`
+  errored Duplicate where std.cli appends. The setters now apply to every flag
+  carrying that field name; single-name behaviour is unchanged.
+- Gap 2 (root-variant / default-action flags) was reverted after the second
+  blind review: aorte cannot read cli.Arg requiredness through the public
+  std.cli surface (the root help Usage line collapses a default action's
+  required option to `[OPTIONS]`), so supporting default actions made the fast
+  scanner accept an empty argv where std.cli rejects MissingRequired. The
+  existing false reject (MissingSubcommand) is kept and the escape is recorded
+  in PROOF_HOLES.md; INV-07 makes no root-variant parity claim.
+- Regression test attached to INV-07; tier and `inv.baseline.toml` unchanged;
+  README/STATUS test count updated to 306.
 - Verified: `blood check` ok, `blood lint` 0 warnings (7 advice), `blood test`
-  307 passed, `blood test aorte/inv_tests.blood` passed.
+  306 passed, `blood test aorte/inv_tests.blood` passed.

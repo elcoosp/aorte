@@ -2180,5 +2180,5 @@ test "INV-07 mixed node with a positional and subcommands matches std on an unkn
     let spec = mixed_node_spec()
     let t = fast_table(spec.clone(), Ext.new("mixed"))
     let argv: Vec<str> = ["bogus"]
-    assert mixed_fast_kind(t, argv.clone()) == mixed_std_kind(spec.clone(), argv.clone())
+    assert mixed_fast_kind(t, argv) == mixed_std_kind(spec.clone(), argv.clone())
 }

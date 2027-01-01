@@ -69,6 +69,7 @@ fn valid_status(s: str) -> bool {
     s == "stated" || s == "modeled" || s == "enforced" || s == "proven"
 }
 
+/// Parse the `[[inv]]` tables of inv.toml text into registry entries.
 pub fn parse_inv(text: str) -> Vec<InvEntry> {
     let out: Vec<InvEntry> = []
     let cur = InvEntry {}
@@ -342,4 +343,67 @@ test "the ratchet rejects an empty baseline and an unknown baseline id" {
     let stale = baseline_problems(registry, "INV-01 = \"T0\"\nINV-99 = \"T0\"\n")
     assert stale.len() == 1
     assert stale[0].contains("not in inv.toml")
+}
+
+/// One message per public function in `source` that has no `///` doc block
+/// directly above it; `label` names the file in each message.
+fn doc_problems(source: str, label: str) -> Vec<str> {
+    let problems: Vec<str> = []
+    let lines = source.lines()
+    let i: u64 = 0
+    while i < lines.len() {
+        let t = lines[i].trim()
+        if t.starts_with("pub fn ") {
+            let j: i64 = i.to_i64() - 1
+            let found = false
+            let stop = false
+            while j >= 0 && !stop {
+                let prev = lines[j.to_u64()].trim()
+                if prev.starts_with("///") {
+                    found = true
+                    stop = true
+                } else if prev.starts_with("@") {
+                    j -= 1
+                } else {
+                    stop = true
+                }
+            }
+            if !found {
+                problems.push("${label}: pub fn at line ${i + 1u64} has no /// doc comment")
+            }
+        }
+        i += 1u64
+    }
+    problems
+}
+
+test "the doc gate rejects an undocumented pub fn and accepts a documented one" {
+    let bad = "pub fn undoc() -> u8 {\n    0\n}\n"
+    assert doc_problems(bad, "x").len() == 1
+    let good = "/// Does a thing.\npub fn doc() -> u8 {\n    0\n}\n"
+    assert doc_problems(good, "x").len() == 0
+}
+
+test "every public library function carries a /// doc comment" {
+    provide { std.sys.Host } {
+        let entries = std.sys.Fs.list("aorte")?
+        let problems: Vec<str> = []
+        let i: u64 = 0
+        while i < entries.len() {
+            let name = entries[i].name.clone()
+            if name.ends_with(".blood") && !name.ends_with("_tests.blood") {
+                let path = "aorte/${name}"
+                let source = std.sys.Fs.read_text(path)?
+                let found = doc_problems(source, path)
+                let j: u64 = 0
+                while j < found.len() {
+                    problems.push(found[j].clone())
+                    j += 1u64
+                }
+            }
+            i += 1u64
+        }
+        let _ = dbg("doc problems=${problems.len()}")
+        assert problems.len() == 0u64
+    }
 }

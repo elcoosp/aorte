@@ -165,6 +165,9 @@ pub fn CommandDoc.names(d: CommandDoc) -> Vec<str> {
     out
 }
 
+/// Parse `cli.help(spec, cmd, .All)` text into a structured command document.
+/// The first non-empty line before any section header becomes `about`; the
+/// `Usage:`, `Arguments:`, `Options:` and `Commands:` blocks fill the rest.
 pub fn parse_help(text: str, move name: str) -> CommandDoc {
     let lines = text.lines()
     let about: str = ""

@@ -180,13 +180,13 @@ pub fn run<T: cli.Command>(ext: Ext, body: T -> u8) -> u8 needs { std.sys.Env, s
     }
 }
 
-// Parse argv with Rich error rendering, run `body`, and report the envelope.
+/// Parse argv with Rich error rendering, run `body`, and report the envelope.
 pub fn run_rich<T: cli.Command>(ext: Ext, body: T -> u8) -> u8 needs { std.sys.Env, std.sys.Stdio } {
     run_args_style<T>(ext, ErrorStyle.Rich, std.os.args(), body)
 }
 
-// Parse explicit argv, run `body`, and report with the chosen error style.
-// `args` excludes the program name, like `std.os.args()`.
+/// Parse explicit argv, run `body`, and report errors with the Plain style.
+/// `args` excludes the program name, like `std.os.args()`.
 pub fn run_args<T: cli.Command>(
     ext: Ext,
     args: Vec<str>,
@@ -195,7 +195,7 @@ pub fn run_args<T: cli.Command>(
     run_args_style<T>(ext, ErrorStyle.Plain, args, body)
 }
 
-// Parse explicit argv, run `body`, and report with the chosen error style.
+/// Parse explicit argv, run `body`, and report with the chosen error style.
 pub fn run_args_style<T: cli.Command>(
     ext: Ext,
     style: ErrorStyle,
@@ -232,8 +232,8 @@ pub struct ColorCaps {
     pub term_dumb: bool,
 }
 
-// Whether Rich may emit ANSI color: only on a tty with NO_COLOR unset and
-// TERM not dumb.
+/// Whether Rich may emit ANSI color: only on a tty with NO_COLOR unset and
+/// TERM not dumb.
 pub fn rich_color(caps: ColorCaps) -> bool {
     !caps.no_color && caps.tty && !caps.term_dumb
 }
@@ -525,7 +525,7 @@ pub fn run_layered<T: cli.Command>(
     run_layered_style<T>(ext, ErrorStyle.Plain, sources, body)
 }
 
-// Parse argv across sampled config layers and report Rich errors.
+/// Parse argv across sampled config layers and report Rich errors.
 pub fn run_layered_rich<T: cli.Command>(
     ext: Ext,
     sources: Sources,
@@ -534,7 +534,7 @@ pub fn run_layered_rich<T: cli.Command>(
     run_layered_style<T>(ext, ErrorStyle.Rich, sources, body)
 }
 
-// Parse argv across sampled config layers with the chosen error style.
+/// Parse argv across sampled config layers with the chosen error style.
 pub fn run_layered_style<T: cli.Command>(
     ext: Ext,
     style: ErrorStyle,

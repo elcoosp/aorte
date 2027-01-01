@@ -176,18 +176,23 @@ pub enum GridCli {
     },
 }
 
+/// The `aorte.Ext` configuring the grid corpus: a comma delimiter for `tags`
+/// and a `--no-tls` negated flag for `tls`.
 pub fn grid_ext() -> Ext {
     Ext.new("grid").delimiter("tags", ",").negate("tls")
 }
 
+/// The `cli.Spec` of `GridCli`, the std.cli side of the parity comparison.
 pub fn grid_spec() -> cli.Spec {
     cli.describe<GridCli>("grid")
 }
 
+/// The argv token pool the grid spans, mixing valid flags, operands and junk.
 pub fn grid_tokens() -> Vec<str> {
     ["-n", "--name=ana", "--tag=a,b", "--no-tls", "add", "--", "x", "--nope"]
 }
 
+/// Every ordered tuple of length 0 to 3 drawn from `tokens`, with repetition.
 pub fn grid_vectors(tokens: Vec<str>) -> Vec<Vec<str>> {
     let out: Vec<Vec<str>> = []
     let empty: Vec<str> = []
@@ -213,6 +218,7 @@ pub fn grid_vectors(tokens: Vec<str>) -> Vec<Vec<str>> {
     out
 }
 
+/// `GridCli` flattened to one `|`-separated string so both lanes compare equal.
 pub fn grid_fields(v: GridCli) -> str {
     match v {
         GridCli.Add { name, tags, tls, operands } => {
@@ -226,6 +232,7 @@ pub fn grid_fields(v: GridCli) -> str {
     }
 }
 
+/// `argv` parsed by std.cli and flattened, or `err|<outcome>` on rejection.
 pub fn grid_std_value(argv: Vec<str>) -> str {
     try {
         let v = cli.parse_spec<GridCli>(grid_spec(), argv)?

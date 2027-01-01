@@ -55,7 +55,8 @@ None open.
 
 - `PROOF_HOLES.md`: root-variant/default-action specs are unsupported on the
   fast path (std exposes no requiredness accessor); `SLOTS = 32` fixed capacity
-  for hits and extras (rest has `Scratch.with_spill`); pinned budgets
+  for hits and extras unless the caller opts into `Scratch.with_full_spill`
+  (rest has `Scratch.with_spill`); pinned budgets
   `ping_count` 10, `describe_ping` 2, `toggle_attached_budget` 19,
   `fast_table_build` 37; parity grids bounded to argv length <= 4 for the fast
   scanner and for parse on `GridCli` (<= 3 for parse on the other four); the bounded

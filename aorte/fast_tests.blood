@@ -2038,6 +2038,29 @@ test "INV-07 capacity: the rest spill lifts the rest limit only" {
     assert out[32] == "x"
 }
 
+test "INV-07 capacity: the full spill lifts the hit limit" {
+    let t = with_repeat(fast_table(cli.describe<CapHitsCli>("cap"), Ext.new("cap")), "tag")
+    let over = cap_hits_argv(SLOTS + 1)
+    let s = Scratch.with_full_spill(Scratch.new())
+    let _ = scan(t, over, mut s)?
+    assert s.hit_len == 33
+    assert s.count_at(t.field("tag")) == 33
+    assert (s.text(t, over, "tag") ?? "") == "x"
+    assert cap_hits_std(over) == "ok:33"
+}
+
+test "INV-07 capacity: the full spill lifts the extra limit" {
+    let t = with_repeat(fast_table(cli.describe<CapExtrasCli>("cap"), Ext.new("cap")), "item")
+    let over = cap_extras_argv(3)
+    let s = Scratch.with_full_spill(Scratch.new())
+    let _ = scan(t, over, mut s)?
+    assert s.extra_len == 48
+    let out = s.extras_at(over, t.field("item"))
+    assert out.len() == 48
+    assert out[47] == "x"
+    assert cap_extras_std(over) == "ok:51"
+}
+
 fn nested_flag_spec() -> cli.Spec {
     let s = cli.root("nest", "nest")
     let _ = cli.arg(mut s, cli.ROOT_CMD, "verbose", cli.Kind.Flag, cli.Attrs { role: cli.ArgRole.Flag { short: "v", long: "verbose" }, help: "Verbose" })

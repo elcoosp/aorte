@@ -41,19 +41,26 @@ inline size.
 
 `aorte.Scratch` stores hits, arity-extra values and positional rest indices in
 fixed `[u32; 32]` arrays (`SLOTS = 32`); `ScanError.Overflow { slot }` is the
-typed refusal when one more would be needed. Pinned at the boundary in
-`aorte/fast_tests.blood` (`INV-07 capacity:` tests): at 32 the fast scanner and
-`std.cli` both accept, at 33 the fast scanner fails with
+typed refusal when one more would be needed and no spill is attached. Pinned at
+the boundary in `aorte/fast_tests.blood` (`INV-07 capacity:` tests): at 32 the
+fast scanner and `std.cli` both accept, at 33 the bare scanner fails with
 `Overflow { slot: "hits" | "extras" | "rest" }` while `std.cli` still accepts.
-This is a divergence from `std.cli` beyond 32 occurrences / extra values /
-rest tokens on the non-spill path; the bounded parity grids never reach it
-(their argvs have length <= 3). `Scratch.with_spill` attaches a caller-owned
-`Vec<u32>` and lifts only the rest capacity (pinned at 33 and at 200); hits and
-extras have no spill. What closes it: caller-owned hit and extra buffers like
-the rest spill, or a documented capacity that `std.cli` also enforces (a
-larger fixed array would only move the boundary). Until then callers with
-more than `SLOTS` occurrences use `aorte.parse` (std.cli) instead of the fast
-path.
+
+The divergence is opt-in rather than fixed. `Scratch.with_spill` attaches a
+caller-owned `Vec<u32>` for positional rest indices (pinned at 33 and at 200)
+and `Scratch.with_full_spill` attaches the buffers for hits and arity extras
+(pinned at 33 hits and 48 extra values, where the scan now succeeds and the
+accessors return the spilled values). Those buffers are pre-allocated at
+`SLOTS + 1` entries when the scratch is prepared, so the first 33 spills cost
+no allocation; beyond that the vectors grow on demand and the growth does
+allocate inside the scan. The zero-allocation promise therefore covers the
+no-spill path in full and the spill path only up to the pre-allocated
+capacity; a caller with a hard zero-allocation bound keeps `Scratch` without a
+spill and stays inside 32. A caller that attaches neither keeps the fixed
+capacity and the typed refusal, which is what makes the escape opt-in: the
+capacities stay 32 for the default `Scratch.new()` and the memory cost is paid
+only by callers who need more. The bounded parity grids never reach the
+boundary (their argvs have length <= 4).
 
 ## Subcommand alias resolution order
 

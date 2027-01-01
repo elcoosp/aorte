@@ -4,7 +4,7 @@
 updated: 2027-01-01
 toolchain: blood 0.0.29
 phase: R1–R6
-tests: 403 passing
+tests: 405 passing
 lint: clean (0 warnings, 7 advice)
 ```
 
@@ -1051,3 +1051,18 @@ lint: clean (0 warnings, 7 advice)
   PROOF_HOLES parity-scope paragraph carry the new counts and state exactly
   which lane reaches which length. No test was added or renamed, so the count
   stays 403.
+
+- 2027-01-01 — Fast scanner spill for hits and extras: `Scratch.with_full_spill`
+  attaches buffers that lift the hit and arity-extra capacities beyond
+  `SLOTS` (32), so a scan that used to return `ScanError.Overflow` now agrees
+  with `std.cli`. The buffers are pre-allocated at `SLOTS + 1` entries when the
+  scratch is prepared, so the first 33 spills allocate nothing; past that the
+  vectors grow on demand and the growth does allocate inside the scan (a
+  zero-budget probe holds at 70 repeated hits and fails at 100 — recorded in
+  PROOF_HOLES). Callers who attach nothing keep the fixed capacity, which keeps
+  the escape opt-in.
+  Two tests pin it (`INV-07 capacity: the full spill lifts the hit limit` at 33
+  hits, `... the extra limit` at 48 extra values), the read sites go through
+  `hit_slot`/`text_slot`/`off_slot`/`start_slot`/`count_slot`/`extra_slot`,
+  and PROOF_HOLES, the INV-07 statement and the readiness page describe the
+  escape as opt-in instead of permanent. Counts 403 -> 405.

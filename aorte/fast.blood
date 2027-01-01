@@ -112,6 +112,13 @@ pub struct Scratch {
     pub after_dd: bool,
     pub spill: Vec<u32>,
     pub has_spill: bool,
+    pub hit_spill: Vec<u32>,
+    pub text_spill: Vec<u32>,
+    pub off_spill: Vec<u32>,
+    pub start_spill: Vec<u32>,
+    pub count_spill: Vec<u32>,
+    pub extra_spill: Vec<u32>,
+    pub has_full_spill: bool,
 }
 
 /// A fast-path refusal. The built-in spellings `-h`/`--help` and, on a
@@ -160,6 +167,13 @@ pub fn Scratch.new() -> Scratch {
         after_dd: false,
         spill: [],
         has_spill: false,
+        hit_spill: [],
+        text_spill: [],
+        off_spill: [],
+        start_spill: [],
+        count_spill: [],
+        extra_spill: [],
+        has_full_spill: false,
     }
 }
 
@@ -169,6 +183,78 @@ pub fn Scratch.with_spill(move s: Scratch, move out: Vec<u32>) -> Scratch {
     s.spill = out
     s.has_spill = true
     s
+}
+
+/// Lift the hit and arity-extra capacities beyond the 32 inline slots by
+/// attaching spill buffers pre-sized for `SLOTS + 1` entries, so a scan that
+/// would have failed with `ScanError.Overflow { slot: "hits" }` or
+/// `{ slot: "extras" }` succeeds where `std.cli` accepts. The buffers are
+/// allocated here, so the first spills cost nothing inside the scan; a scan
+/// that spills more than the pre-allocated capacity grows the vectors and that
+/// growth does allocate. The rest capacity keeps its own `Scratch.with_spill`.
+pub fn Scratch.with_full_spill(move s: Scratch) -> Scratch {
+    s.hit_spill = Vec.with_capacity<u32>(SLOTS + 1)
+    s.text_spill = Vec.with_capacity<u32>(SLOTS + 1)
+    s.off_spill = Vec.with_capacity<u32>(SLOTS + 1)
+    s.start_spill = Vec.with_capacity<u32>(SLOTS + 1)
+    s.count_spill = Vec.with_capacity<u32>(SLOTS + 1)
+    s.extra_spill = Vec.with_capacity<u32>(SLOTS + 1)
+    s.has_full_spill = true
+    s
+}
+
+/// The flag index of hit `at`, inline or spilled.
+fn hit_slot(s: Scratch, at: u64) -> u32 {
+    if at < SLOTS {
+        s.hits[at]
+    } else {
+        s.hit_spill[at - SLOTS]
+    }
+}
+
+/// The argv slot stored for hit `at`, inline or spilled.
+fn text_slot(s: Scratch, at: u64) -> u32 {
+    if at < SLOTS {
+        s.texts[at]
+    } else {
+        s.text_spill[at - SLOTS]
+    }
+}
+
+/// The byte offset stored for hit `at`, inline or spilled.
+fn off_slot(s: Scratch, at: u64) -> u32 {
+    if at < SLOTS {
+        s.offs[at]
+    } else {
+        s.off_spill[at - SLOTS]
+    }
+}
+
+/// The first arity-extra index of hit `at`, inline or spilled.
+fn start_slot(s: Scratch, at: u64) -> u32 {
+    if at < SLOTS {
+        s.extra_start[at]
+    } else {
+        s.start_spill[at - SLOTS]
+    }
+}
+
+/// How many arity extras hit `at` holds, inline or spilled.
+fn count_slot(s: Scratch, at: u64) -> u32 {
+    if at < SLOTS {
+        s.extra_count[at]
+    } else {
+        s.count_spill[at - SLOTS]
+    }
+}
+
+/// The argv index stored for arity extra `at`, inline or spilled.
+fn extra_slot(s: Scratch, at: u64) -> u32 {
+    if at < SLOTS {
+        s.extras[at]
+    } else {
+        s.extra_spill[at - SLOTS]
+    }
 }
 
 fn negated_by(ext: Ext, field: str) -> bool {
@@ -820,7 +906,7 @@ fn hit_of(s: Scratch, table: FastTable, idx: i64) -> bool {
     }
     let i: u64 = 0
     while i < s.hit_len.to_u64() {
-        if s.hits[i].to_i64() == idx {
+        if hit_slot(s, i).to_i64() == idx {
             return true
         }
         i += 1
@@ -888,27 +974,46 @@ fn rest_slot(s: Scratch, at: u64) -> u32 {
 
 /// Push one hit into the scratch; returns its hit index.
 fn push_hit(mut s: Scratch, table: FastTable, flag: i64, text: u32, off: u32) -> u32 fails { ScanError } {
-    if s.hit_len.to_u64() >= SLOTS {
-        fail ScanError.Overflow { slot: "hits" }
+    let at = s.hit_len.to_u64()
+    if at >= SLOTS {
+        if !s.has_full_spill {
+            fail ScanError.Overflow { slot: "hits" }
+        }
+        mark_hit(mut s, table, flag)
+        s.hit_spill.push(flag.to_u32())
+        s.text_spill.push(text)
+        s.off_spill.push(off)
+        s.start_spill.push(s.extra_len)
+        s.count_spill.push(0u32)
+        s.hit_len += 1u32
+        return at.to_u32()
     }
     mark_hit(mut s, table, flag)
-    let at = s.hit_len
-    s.hits[at.to_u64()] = flag.to_u32()
-    s.texts[at.to_u64()] = text
-    s.offs[at.to_u64()] = off
-    s.extra_start[at.to_u64()] = s.extra_len
-    s.extra_count[at.to_u64()] = 0u32
+    s.hits[at] = flag.to_u32()
+    s.texts[at] = text
+    s.offs[at] = off
+    s.extra_start[at] = s.extra_len
+    s.extra_count[at] = 0u32
     s.hit_len += 1u32
-    at
+    at.to_u32()
 }
 
 fn add_extra(mut s: Scratch, hit: u32, token_index: u32) -> () fails { ScanError } {
-    if s.extra_len.to_u64() >= SLOTS {
+    let len = s.extra_len.to_u64()
+    if len < SLOTS {
+        s.extras[len] = token_index
+    } else if s.has_full_spill {
+        s.extra_spill.push(token_index)
+    } else {
         fail ScanError.Overflow { slot: "extras" }
     }
-    s.extras[s.extra_len.to_u64()] = token_index
     s.extra_len += 1u32
-    s.extra_count[hit.to_u64()] += 1u32
+    let h = hit.to_u64()
+    if h < SLOTS {
+        s.extra_count[h] += 1u32
+    } else {
+        s.count_spill[h - SLOTS] += 1u32
+    }
 }
 
 fn push_rest(mut s: Scratch, table: FastTable, argv: Vec<str>, at: u32) -> () fails { ScanError } {
@@ -973,9 +1078,10 @@ fn attached_is_toggle(table: FastTable, node: u32, spelling: str) -> bool {
 /// `std.cli` once whether the option is a toggle, which allocates.
 /// The fixed capacities are `SLOTS` (32) each for hits, arity-extra values and
 /// positional rest indices: a scan needing one more fails with
-/// `ScanError.Overflow { slot }` where `std.cli` accepts. `Scratch.with_spill`
-/// attaches a caller-owned rest spill and lifts only the rest capacity; hits
-/// and extras have no spill (PROOF_HOLES.md, INV-07).
+/// `ScanError.Overflow { slot }` where `std.cli` accepts unless the caller
+/// opted into a spill. `Scratch.with_spill` attaches a caller-owned rest spill
+/// and lifts the rest capacity; `Scratch.with_full_spill` attaches buffers
+/// that lift the hit and arity-extra capacities too (PROOF_HOLES.md, INV-07).
 pub fn scan(table: FastTable, argv: Vec<str>, mut s: Scratch) -> u32 fails { ScanError } {
     s.node = 0u32
     clear_hits(mut s, table)
@@ -986,6 +1092,12 @@ pub fn scan(table: FastTable, argv: Vec<str>, mut s: Scratch) -> u32 fails { Sca
     s.ancestor_field = ""
     s.extra_len = 0u32
     s.spill.clear()
+    s.hit_spill.clear()
+    s.text_spill.clear()
+    s.off_spill.clear()
+    s.start_spill.clear()
+    s.count_spill.clear()
+    s.extra_spill.clear()
     s.after_dd = false
     let i: u64 = 0
     while i < argv.len() {
@@ -1256,7 +1368,7 @@ pub fn FastTable.field(t: FastTable, name: str) -> Field {
 /// The text of a hit: the argv slice, `"true"` for a bare flag, `"false"` for a
 /// negated one.
 fn hit_text(s: Scratch, argv: Vec<str>, at: u64) -> str {
-    let slot = s.texts[at]
+    let slot = text_slot(s, at)
     if slot == NO_ARG {
         return "true"
     }
@@ -1264,11 +1376,11 @@ fn hit_text(s: Scratch, argv: Vec<str>, at: u64) -> str {
         return "false"
     }
     let tok = argv[slot.to_u64()]
-    tok[s.offs[at].to_u64()..tok.len()].clone()
+    tok[off_slot(s, at).to_u64()..tok.len()].clone()
 }
 
 fn hit_text_view(s: Scratch, argv: Vec<str>, at: u64) -> view str {
-    let slot = s.texts[at]
+    let slot = text_slot(s, at)
     if slot == NO_ARG {
         return "true"
     }
@@ -1276,7 +1388,7 @@ fn hit_text_view(s: Scratch, argv: Vec<str>, at: u64) -> view str {
         return "false"
     }
     let tok = argv[slot.to_u64()]
-    tok[s.offs[at].to_u64()..tok.len()]
+    tok[off_slot(s, at).to_u64()..tok.len()]
 }
 
 /// How many times a resolved field was given.
@@ -1285,7 +1397,7 @@ pub fn Scratch.count_at(s: Scratch, f: Field) -> u64 {
     let n: u64 = 0
     let i: u64 = 0
     while i < s.hit_len.to_u64() {
-        if s.hits[i].to_i64() == idx {
+        if hit_slot(s, i).to_i64() == idx {
             n += 1
         }
         i += 1
@@ -1304,8 +1416,8 @@ pub fn Scratch.flag_at(s: Scratch, f: Field) -> bool {
     let on = false
     let i: u64 = 0
     while i < s.hit_len.to_u64() {
-        if s.hits[i].to_i64() == idx {
-            on = s.texts[i] != FALSE_ARG
+        if hit_slot(s, i).to_i64() == idx {
+            on = text_slot(s, i) != FALSE_ARG
         }
         i += 1
     }
@@ -1323,7 +1435,7 @@ pub fn Scratch.text_at(s: Scratch, argv: Vec<str>, f: Field) -> Option<str> {
     let out: Option<str> = .None
     let i: u64 = 0
     while i < s.hit_len.to_u64() {
-        if s.hits[i].to_i64() == idx {
+        if hit_slot(s, i).to_i64() == idx {
             out = .Some(hit_text(s, argv, i))
         }
         i += 1
@@ -1337,7 +1449,7 @@ pub fn Scratch.text_view_at(s: Scratch, argv: Vec<str>, f: Field) -> Option<view
     let out: Option<view str> = .None
     let i: u64 = 0
     while i < s.hit_len.to_u64() {
-        if s.hits[i].to_i64() == idx {
+        if hit_slot(s, i).to_i64() == idx {
             out = .Some(hit_text_view(s, argv, i))
         }
         i += 1
@@ -1373,12 +1485,12 @@ pub fn Scratch.fill_extras_at(s: Scratch, argv: Vec<str>, f: Field, mut out: Vec
     out.clear()
     let i: u64 = 0
     while i < s.hit_len.to_u64() {
-        if s.hits[i].to_i64() == idx {
-            let start = s.extra_start[i].to_u64()
-            let n = s.extra_count[i].to_u64()
+        if hit_slot(s, i).to_i64() == idx {
+            let start = start_slot(s, i).to_u64()
+            let n = count_slot(s, i).to_u64()
             let k: u64 = 0
             while k < n {
-                out.push(argv[s.extras[start + k].to_u64()].clone())
+                out.push(argv[extra_slot(s, start + k).to_u64()].clone())
                 k += 1
             }
         }
@@ -1411,7 +1523,7 @@ pub fn Scratch.fill_words_at(s: Scratch, table: FastTable, argv: Vec<str>, f: Fi
     out.clear()
     let i: u64 = 0
     while i < s.hit_len.to_u64() {
-        if s.hits[i].to_i64() == idx {
+        if hit_slot(s, i).to_i64() == idx {
             let text = hit_text(s, argv, i)
             if sep.len() > 0 && text.contains(sep) {
                 let pos: u64 = 0

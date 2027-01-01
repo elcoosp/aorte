@@ -1042,3 +1042,12 @@ lint: clean (0 warnings, 7 advice)
   open (`heap_allocs_parse_total`, `parse_ns_per_call`,
   `parse_prepared_ns_per_call`). The readiness page has no open blocker,
   records the caveat as accepted, and lists the milestone fix.
+
+- 2027-01-01 — Parity grids one level deeper: the fast scanner now runs all five
+  bounded grids to argv length <= 4 (GridCli 4681, Grid2Cli 11111, Grid2NestCli
+  4681, Grid3Cli 16105, AliasCli 7381 — about 44 000 argvs) and the parse lane
+  runs GridCli to length <= 4 (4681). No divergence found in either lane. The
+  grids stay T2 bounded proofs; INV-06 and INV-07 statements and the
+  PROOF_HOLES parity-scope paragraph carry the new counts and state exactly
+  which lane reaches which length. No test was added or renamed, so the count
+  stays 403.

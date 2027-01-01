@@ -218,6 +218,39 @@ pub fn grid_vectors(tokens: Vec<str>) -> Vec<Vec<str>> {
     out
 }
 
+/// Every ordered tuple of length 0 to 4 drawn from `tokens`, with repetition:
+/// the `GridCli` grid one level deeper than `grid_vectors`.
+pub fn grid_vectors4(tokens: Vec<str>) -> Vec<Vec<str>> {
+    let out: Vec<Vec<str>> = []
+    let empty: Vec<str> = []
+    out.push(empty)
+    let i: u64 = 0
+    while i < tokens.len() {
+        let one: Vec<str> = [tokens[i].clone()]
+        out.push(one)
+        let j: u64 = 0
+        while j < tokens.len() {
+            let two: Vec<str> = [tokens[i].clone(), tokens[j].clone()]
+            out.push(two)
+            let k: u64 = 0
+            while k < tokens.len() {
+                let three: Vec<str> = [tokens[i].clone(), tokens[j].clone(), tokens[k].clone()]
+                out.push(three)
+                let l: u64 = 0
+                while l < tokens.len() {
+                    let four: Vec<str> = [tokens[i].clone(), tokens[j].clone(), tokens[k].clone(), tokens[l].clone()]
+                    out.push(four)
+                    l += 1
+                }
+                k += 1
+            }
+            j += 1
+        }
+        i += 1
+    }
+    out
+}
+
 /// `GridCli` flattened to one `|`-separated string so both lanes compare equal.
 pub fn grid_fields(v: GridCli) -> str {
     match v {
@@ -252,8 +285,8 @@ fn grid_parse_value(argv: Vec<str>) -> str {
 }
 
 test "INV-06 grid: aorte.parse matches std.cli over every bounded argv" {
-    let vectors = grid_vectors(grid_tokens())
-    assert vectors.len() == 585
+    let vectors = grid_vectors4(grid_tokens())
+    assert vectors.len() == 4681
     let i: u64 = 0
     while i < vectors.len() {
         let argv = vectors[i].clone()

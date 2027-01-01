@@ -1222,8 +1222,8 @@ fn grid_fast_value(t: FastTable, argv: Vec<str>) -> str {
 
 test "INV-07 grid: the fast scanner matches std.cli over every bounded argv" {
     let t = grid_table()
-    let vectors = grid_vectors(grid_tokens())
-    assert vectors.len() == 585
+    let vectors = grid_vectors4(grid_tokens())
+    assert vectors.len() == 4681
     let i: u64 = 0
     while i < vectors.len() {
         let argv = vectors[i].clone()
@@ -1322,8 +1322,8 @@ fn grid2nest_fast_value(t: FastTable, argv: Vec<str>) -> str {
 
 test "INV-07 grid2: the fast scanner matches std.cli over every bounded argv" {
     let t = grid2_table()
-    let vectors = grid_vectors(grid2_tokens())
-    assert vectors.len() == 1111
+    let vectors = grid_vectors4(grid2_tokens())
+    assert vectors.len() == 11111
     let i: u64 = 0
     while i < vectors.len() {
         let argv = vectors[i].clone()
@@ -1338,8 +1338,8 @@ test "INV-07 grid2: the fast scanner matches std.cli over every bounded argv" {
 
 test "INV-07 grid2: nested subcommands match std.cli over every bounded argv" {
     let t = grid2nest_table()
-    let vectors = grid_vectors(grid2nest_tokens())
-    assert vectors.len() == 585
+    let vectors = grid_vectors4(grid2nest_tokens())
+    assert vectors.len() == 4681
     let i: u64 = 0
     while i < vectors.len() {
         let argv = vectors[i].clone()
@@ -1383,8 +1383,8 @@ fn grid3_fast_value(t: FastTable, argv: Vec<str>) -> str {
 
 test "INV-07 grid3: the fast scanner matches std.cli over every bounded argv" {
     let t = grid3_table()
-    let vectors = grid_vectors(grid3_tokens())
-    assert vectors.len() == 1464
+    let vectors = grid_vectors4(grid3_tokens())
+    assert vectors.len() == 16105
     let i: u64 = 0
     while i < vectors.len() {
         let argv = vectors[i].clone()
@@ -1815,8 +1815,8 @@ fn alias_fast_value(t: FastTable, argv: Vec<str>) -> str {
 
 test "INV-07 aliases: the fast scanner matches std.cli over every bounded argv" {
     let t = alias_table()
-    let vectors = grid_vectors(alias_tokens())
-    assert vectors.len() == 820
+    let vectors = grid_vectors4(alias_tokens())
+    assert vectors.len() == 7381
     let i: u64 = 0
     while i < vectors.len() {
         let argv = vectors[i].clone()

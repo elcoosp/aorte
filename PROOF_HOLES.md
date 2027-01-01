@@ -87,29 +87,32 @@ The grids are T2 bounded proofs, not language-equivalence proofs. INV-06
 compares `aorte.parse` with `cli.parse_spec`, which it wraps, so the grids
 exercise the wrapper and `Ext` plumbing rather than an independent evaluator;
 INV-07 compares the fast scanner, which is independent, against the same
-reference. Four bounded grids run over length <= 3 argvs: the 585-argv
-`GridCli` grid over `-n`, `--name=ana`, `--tag=a,b`, `--no-tls`, `add`, `--`,
-`x` and `--nope`; the 1111-argv `Grid2Cli` grid over `--pair`, `--pair=x`, `x`,
-`--opt=a`, `--opt=b`, `--item=a`, `--no-tls`, `--no-tls=1`, `-1` and `--nope`
-(arity-2 pair, last-wins option, repeated non-delimited Vec, negated flag with
-an attached value, allow_hyphen_values positionals); the 585-argv
-`Grid2NestCli` grid over `add`, `rm`, `-f`, `db`, `vacuum`, `--full`, `x` and
-`--nope` (`rm -f`, operand list, nested `db`/`vacuum`/`purge` subcommands);
-and the 1464-argv `Grid3Cli` grid over `-v`, `-p`, `-vp`, `-pv`, `-vv`,
-`-p=80`, `80`, `--port=80`, `--`, `-z` and `x` (short clusters over one
+reference. The fast scanner runs all five bounded grids to length <= 4 (the
+parse lane runs `GridCli` to length <= 4 and the other four to length <= 3,
+where the wrapper adds nothing the scanner does not already bound): the
+4681-argv `GridCli` grid over `-n`, `--name=ana`, `--tag=a,b`, `--no-tls`,
+`add`, `--`, `x` and `--nope`; the 11111-argv `Grid2Cli` grid over `--pair`,
+`--pair=x`, `x`, `--opt=a`, `--opt=b`, `--item=a`, `--no-tls`, `--no-tls=1`,
+`-1` and `--nope` (arity-2 pair, last-wins option, repeated non-delimited Vec,
+negated flag with an attached value, allow_hyphen_values positionals); the
+4681-argv `Grid2NestCli` grid over `add`, `rm`, `-f`, `db`, `vacuum`, `--full`,
+`x` and `--nope` (`rm -f`, operand list, nested `db`/`vacuum`/`purge`
+subcommands); the 16105-argv `Grid3Cli` grid over `-v`, `-p`, `-vp`, `-pv`,
+`-vv`, `-p=80`, `80`, `--port=80`, `--`, `-z` and `x` (short clusters over one
 boolean and one value-taking short, with a separated and an attached value,
 a repeated boolean short, the attached-equals short spelling, `--`, an
-unknown short and an operand list).
+unknown short and an operand list); and the 7381-argv `AliasCli` grid over
+`rm`, `delete`, `dele`, `-f`, `--force`, `--strong`, `-n`, `x` and `--nope`.
 The `with_repeat`, `with_last_wins` and `with_allow_hyphen_values` policy bits
 are opt-in on the fast table because the help text carries no such bit, so the
 second grid mirrors the derived spec's declared attributes explicitly; the
 third grid table needs no opt-in because `Grid3Cli` declares no such argument.
-What the bounded grids still do not reach — argvs longer than 3 tokens, flags
-on nodes deeper than the alphabets exercise together, and byte-level hostile
-tokens — is covered by the conformance corpus, the fuzz lane and the
-adversarial tests.
+What the bounded grids still do not reach — argvs longer than 4 tokens for the
+fast scanner and longer than 3 for parse outside `GridCli`, flags on nodes
+deeper than the alphabets exercise together, and byte-level hostile tokens —
+is covered by the conformance corpus, the fuzz lane and the adversarial tests.
 
-The `-h`/`--help`/`-V`/`--version` built-ins are outside the four grid
+The `-h`/`--help`/`-V`/`--version` built-ins are outside the five grid
 alphabets and covered by their own bounded comparison (the INV-06/INV-07
 builtin tests): 1131 argvs of length <= 3 over the 10-token alphabet
 {-h, --help, -V, --version, -vh, --nope, x, --, -n, add} plus 20 hand-written

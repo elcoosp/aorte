@@ -4,7 +4,7 @@
 updated: 2027-01-01
 toolchain: blood 0.0.29
 phase: R1–R6
-tests: 310 passing
+tests: 311 passing
 lint: clean (0 warnings, 7 advice)
 ```
 
@@ -31,7 +31,7 @@ lint: clean (0 warnings, 7 advice)
 | 4.3 | `aorte/man.blood`, `aorte/markdown.blood` | 6 |
 | 5.1 | `aorte/diag.blood` — `distance`, `suggest`, `sanitize`, `rich_render`, `parse_registry`, `code_for` | 5 + 2 |
 | 6.1 | `aorte/draw.blood` — Spec-shaped random argv from `std.Tape` | 3 |
-| 6.2 | `aorte/scanner.blood` — `verify.Model` over Phase × Tok, proved | 4 |
+| 6.2 | `aorte/scanner.blood` — `verify.Model` over Phase × Tok, proved, transition law on `ensures` | 5 |
 | 6.3 | `aorte/golden.blood`, `aorte/transcript.blood`, `aorte/differential.blood` (lane reads `specs/golden/greet-v1.jsonl`) | 3 + 2 + 4 |
 | 7.1 | `examples/greet`, `examples/multicall`, `examples/config-layered`, `examples/todo`, `examples/orm` | 17 |
 
@@ -470,6 +470,26 @@ lint: clean (0 warnings, 7 advice)
   README/STATUS test count updated to 309.
 - Verified: `blood check` ok, `blood lint` 0 warnings (7 advice), `blood test`
   309 passed, `blood test aorte/inv_tests.blood` passed.
+
+## Tier ratchet wave 7: scanner FSM contract (INV-08 T2 -> T1)
+
+- The scanner token-class FSM laws are now an `ensures` contract on
+  `Scanner.next_phase` (the transition `verify.Model.step` delegates to):
+  from `AfterDoubleDash` every token yields `AfterDoubleDash`, a `DDash`
+  token yields `AfterDoubleDash`, `Trailing` yields `Trailing` for a
+  non-`DDash` token, and with `trailing` on an `Operand` in `Options`
+  yields `Trailing`. `ensures` cannot sit on a trait impl method in blood
+  0.0.29 (`not_built_yet`), so the transition body moved to the contracted
+  method and `step` delegates in one line.
+- Mutation-checked: making `AfterDoubleDash` return `Options`, making a
+  `DDash` token return `Options`, or making trailing capture return
+  `Options` each trap `ensures_violation` in `Scanner.next_phase`.
+- The two bounded `verify.spec` checks stay in the mechanism list as
+  belt-and-braces; the new test "scanner step contract holds for every phase
+  and token" drives all 3 x 5 x 2 transitions through the contract.
+- Tier counts: T0=8, T1=11, T2=4, T3=0, T4=0. `blood check`, `blood lint`
+  (0 warnings, 7 advice) and the full suite pass; `blood test
+  aorte/inv_tests.blood` passes.
 
 ## Toggle allocation pinned (2027-01-01, blood 0.0.29)
 

@@ -12,6 +12,53 @@ pub enum Tok { Long, ShortCluster, DDash, Operand, NonLetterHyphen }
 @derive(Copy)
 pub struct Scanner { pub trailing: bool }
 
+/// Whether an optional transition result lands in `want`. A `None` result
+/// rejects the token and so satisfies no transition expectation.
+fn result_is(r: Option<Phase>, want: Phase) -> bool {
+    match r {
+        Option.Some(p) => p == want,
+        Option.None => false,
+    }
+}
+
+/// The scanner FSM laws on one transition: after `--` no token returns to
+/// Options (every token stays AfterDoubleDash), a `--` token always yields
+/// AfterDoubleDash, and trailing_var_arg capture never re-enters Options (with
+/// trailing on, an Operand in Options yields Trailing, and Trailing stays
+/// Trailing for any token other than `--`).
+fn step_law(m: Scanner, s: Phase, a: Tok, r: Option<Phase>) -> bool {
+    if s == Phase.AfterDoubleDash {
+        return result_is(r, Phase.AfterDoubleDash)
+    }
+    if a == Tok.DDash {
+        return result_is(r, Phase.AfterDoubleDash)
+    }
+    if s == Phase.Trailing {
+        return result_is(r, Phase.Trailing)
+    }
+    if a == Tok.Operand && m.trailing {
+        return result_is(r, Phase.Trailing)
+    }
+    result_is(r, Phase.Options)
+}
+
+/// The scanner phase transition, with the FSM laws as a postcondition.
+pub fn Scanner.next_phase(m: Scanner, s: Phase, a: Tok) -> Option<Phase> ensures { r => step_law(m, s, a, r) } {
+    if s == Phase.AfterDoubleDash {
+        return .Some(Phase.AfterDoubleDash)
+    }
+    if a == Tok.DDash {
+        return .Some(Phase.AfterDoubleDash)
+    }
+    if s == Phase.Trailing {
+        return .Some(Phase.Trailing)
+    }
+    if a == Tok.Operand && m.trailing {
+        return .Some(Phase.Trailing)
+    }
+    .Some(Phase.Options)
+}
+
 impl verify.Model<Phase, Tok> for Scanner {
     fn init(m: Scanner, mut out: Vec<Phase>) {
         let _ = m
@@ -29,19 +76,7 @@ impl verify.Model<Phase, Tok> for Scanner {
     }
 
     fn step(m: Scanner, s: Phase, a: Tok) -> Option<Phase> {
-        if s == Phase.AfterDoubleDash {
-            return .Some(Phase.AfterDoubleDash)
-        }
-        if a == Tok.DDash {
-            return .Some(Phase.AfterDoubleDash)
-        }
-        if s == Phase.Trailing {
-            return .Some(Phase.Trailing)
-        }
-        if a == Tok.Operand && m.trailing {
-            return .Some(Phase.Trailing)
-        }
-        .Some(Phase.Options)
+        Scanner.next_phase(m, s, a)
     }
 
     fn check(m: Scanner, s: Phase, mut broken: Vec<verify.FailureId>) {

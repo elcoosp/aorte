@@ -76,11 +76,11 @@ justification = ""
 
 [[inv]]
 id = "INV-08"
-statement = "Scanner token-class FSM laws hold: after -- no token returns to Options, and trailing_var_arg capture never re-enters Options."
-tier = "T2"
-target = "T2"
+statement = "Scanner token-class FSM laws hold as an `ensures` contract on the modelled transition `Scanner.next_phase` (which verify.Model.step delegates to): after -- no token returns to Options (every token from AfterDoubleDash stays AfterDoubleDash), a DDash token always yields AfterDoubleDash, and trailing_var_arg capture never re-enters Options (with trailing on, an Operand in Options yields Trailing and Trailing stays Trailing for a non-DDash token); the bounded verify.spec check stays as belt-and-braces."
+tier = "T1"
+target = "T1"
 status = "enforced"
-mechanism = "aorte/scanner_tests.blood::scanner phase model is proved for every token class | aorte/scanner_tests.blood::scanner model without trailing_var_arg is proved"
+mechanism = "aorte/scanner_tests.blood::scanner step contract holds for every phase and token | aorte/scanner_tests.blood::scanner phase model is proved for every token class | aorte/scanner_tests.blood::scanner model without trailing_var_arg is proved"
 gate = "G7"
 justification = ""
 

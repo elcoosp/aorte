@@ -103,8 +103,10 @@ adversarial tests.
   `verify.spec` under `max_states: 16` and `max_depth: 8` (bounded
   exploration), not an unbounded proof. The model has 3 phases and 5 token
   classes, so the bound covers the reachable space today, but the bound is an
-  escape. Close it by asserting the reachable closure or raising the limits to
-  the full reachable state count.
+  escape. Since INV-08's transition law is now a T1 `ensures` contract on
+  `Scanner.next_phase`, the model check is belt-and-braces; close the bound by
+  asserting the reachable closure or raising the limits to the full reachable
+  state count.
 - `aorte/scanner.blood` is a hand-written model of the lexer in
   `aorte/fast.blood`; the correspondence between the model's transitions and
   the implementation's scanner is not machine-checked. Close it by sharing one
@@ -141,6 +143,14 @@ postconditions, enforced at every call of the function):
   `error[<code>]:` envelope.
 - INV-20 `resolve_call`, `resolve_call_args` — any selected `Some` name is a
   call declared in the call table (or there is no selection).
+- INV-08 `Scanner.next_phase` (the transition `verify.Model.step` delegates to)
+  — the scanner token-class FSM laws: from `AfterDoubleDash` every token yields
+  `AfterDoubleDash` (never `Options`), a `DDash` token yields
+  `AfterDoubleDash`, `Trailing` yields `Trailing` for a non-`DDash` token, and
+  with `trailing` on an `Operand` in `Options` yields `Trailing`. A `None`
+  result fails the contract because no rejecting transition exists in the model.
+  What stays at T2: the bounded `verify.spec` exploration (`max_states: 16`,
+  `max_depth: 8`) and the model/code correspondence to `aorte/fast.blood`.
 
 What the contracts do not state, and the bounded T2 tests still check: the
 wiring around those functions. INV-11's "man page interpolates each field

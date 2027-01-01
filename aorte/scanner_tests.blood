@@ -20,6 +20,21 @@ test "scanner model without trailing_var_arg is proved" {
     verify.Proof.assert_proved(explored.verdict)
 }
 
+test "scanner step contract holds for every phase and token" {
+    let phases = [Phase.Options, Phase.Trailing, Phase.AfterDoubleDash]
+    let toks = [Tok.Long, Tok.ShortCluster, Tok.DDash, Tok.Operand, Tok.NonLetterHyphen]
+    let on = Scanner { trailing: true }
+    let off = Scanner { trailing: false }
+    for p in phases {
+        for t in toks {
+            let r_on = Scanner.next_phase(on, p, t)
+            assert r_on is .Some(_)
+            let r_off = Scanner.next_phase(off, p, t)
+            assert r_off is .Some(_)
+        }
+    }
+}
+
 test "after -- no token returns to Options" {
     let m = Scanner { trailing: true }
     let s = verify.Model.step(m, Phase.Options, Tok.DDash)

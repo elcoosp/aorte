@@ -677,6 +677,9 @@ lint: clean (0 warnings, 7 advice)
   `MissingRequired`, `[x, add, y]` `MissingSubcommand`, `[x, add, leaf]`
   `MissingRequired`). The grid fails 42 of 156 cases on the pre-fix scanner.
 - The PROOF_HOLES escape for the mixed-node positional requiredness is closed
-  and removed; the mutation-sweep test for the unknown-token path stays.
+  and removed; the mutation-sweep test for the unknown-token path stays. One
+  pre-existing escape is recorded: an optional positional declared before a
+  required one makes the count model answer `MissingSubcommand` where std.cli
+  answers `MissingRequired`.
 - README/STATUS counts 331 -> 333; `blood check`, `blood lint` (0 warnings,
   7 advice), `blood test` and `blood test aorte/inv_tests.blood` pass.

@@ -138,6 +138,18 @@ refused as `UnknownFlag` on an unversioned spec.
   `aorte.parse` (std.cli) until std exposes argument requiredness or a default
   action accessor.
 
+- **An optional positional declared before a required one is counted, not
+  placed.** The fast table reads positional requiredness from the `Arguments:`
+  rows (`<NAME>` required, `[NAME]` optional) as a count, so a node whose help
+  lists an optional positional before a required one diverges from std.cli:
+  with an optional `Kind.Many` positional declared first, a required `Kind.One`
+  positional second and a subcommand on the same node, `[x]` and `[x, y]` are
+  `MissingSubcommand` on the fast path where std.cli answers `MissingRequired`
+  (std knows which slot each token fills; the count model only knows how many
+  `<NAME>` rows exist). Pre-existing, not introduced by the per-level rest
+  wave; the mixed-node and ancestor-required-option grids cover the shapes with
+  the required positional first.
+
 ## Bounded model check and model/code correspondence
 
 - `aorte/scanner_tests.blood` checks the scanner phase model with

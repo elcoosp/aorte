@@ -37,6 +37,14 @@ paths are the caller-owned
 `text_view_at`/`text_view` accessor for values longer than the 23-byte SSO
 inline size.
 
+## Subcommand alias resolution order
+
+`sub_index` matches canonical child names across all children first, then
+aliases, so an `Ext.alias` on one subcommand can no longer shadow another
+subcommand's canonical name (this was order-dependent before, a pre-existing
+divergence from `std.cli` found by the alias grid). An alias colliding with a
+canonical name is now deterministic: the canonical name wins.
+
 ## Advice diagnostics and suppressions
 
 No advice suppression exists: `blood-lint.json` has an empty `allow` list,

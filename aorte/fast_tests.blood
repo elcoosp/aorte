@@ -1828,3 +1828,18 @@ test "INV-07 aliases: the fast scanner matches std.cli over every bounded argv" 
         i += 1
     }
 }
+
+@derive(cli.Command, Copy)
+pub enum AliasCollisionCli {
+    Rm,
+    Delete,
+}
+
+test "INV-07 canonical subcommand names win over another node's Ext alias" {
+    let ext = Ext.new("collide").alias("rm", "delete")
+    let t = fast_table(cli.describe<AliasCollisionCli>("collide"), ext)
+    let argv: Vec<str> = ["delete"]
+    let s = Scratch.new()
+    let _ = scan(t, argv, mut s)?
+    assert s.sub(t) == "delete"
+}

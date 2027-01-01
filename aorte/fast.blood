@@ -836,10 +836,15 @@ fn sub_index(table: FastTable, node: u32, name: str) -> i64 {
     let i: u64 = 0
     while i < n.subs.len() {
         let child = n.subs[i]
-        let c = table.nodes[child.to_u64()]
-        if c.name == name {
+        if table.nodes[child.to_u64()].name == name {
             return child.to_i64()
         }
+        i += 1
+    }
+    let k: u64 = 0
+    while k < n.subs.len() {
+        let child = n.subs[k]
+        let c = table.nodes[child.to_u64()]
         let j: u64 = 0
         while j < c.aliases.len() {
             if c.aliases[j] == name {
@@ -847,7 +852,7 @@ fn sub_index(table: FastTable, node: u32, name: str) -> i64 {
             }
             j += 1
         }
-        i += 1
+        k += 1
     }
     -1i64
 }

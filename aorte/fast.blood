@@ -6,7 +6,9 @@ pub const NO_ARG: u32 = 4_294_967_295
 /// "the literal false" in a scratch text slot (a negated flag).
 pub const FALSE_ARG: u32 = 4_294_967_294
 
-/// The hit capacity of one `Scratch`. Overflow is a typed error, never truncation.
+/// The fixed capacity of one `Scratch` for hits, arity extras and positional
+/// rest indices. Beyond it the scan fails with `ScanError.Overflow` where
+/// `std.cli` accepts; only the rest capacity has a spill (`Scratch.with_spill`).
 pub const SLOTS: u64 = 32
 
 /// An empty short-option entry in a node's direct byte map.
@@ -952,6 +954,11 @@ fn attached_is_toggle(table: FastTable, node: u32, spelling: str) -> bool {
 /// clusters, subcommand descent and the positional rest. No allocation on the
 /// normal path; an attached value on a toggle-typed flag (`--toggle=true`) asks
 /// `std.cli` once whether the option is a toggle, which allocates.
+/// The fixed capacities are `SLOTS` (32) each for hits, arity-extra values and
+/// positional rest indices: a scan needing one more fails with
+/// `ScanError.Overflow { slot }` where `std.cli` accepts. `Scratch.with_spill`
+/// attaches a caller-owned rest spill and lifts only the rest capacity; hits
+/// and extras have no spill (PROOF_HOLES.md, INV-07).
 pub fn scan(table: FastTable, argv: Vec<str>, mut s: Scratch) -> u32 fails { ScanError } {
     s.node = 0u32
     clear_hits(mut s, table)

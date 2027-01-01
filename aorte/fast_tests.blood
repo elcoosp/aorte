@@ -1843,3 +1843,197 @@ test "INV-07 canonical subcommand names win over another node's Ext alias" {
     let _ = scan(t, argv, mut s)?
     assert s.sub(t) == "delete"
 }
+
+@derive(cli.Command)
+pub struct CapHitsCli {
+    @cli.Command(long: "tag", help: "Tags")
+    tag: Vec<str> = [],
+}
+
+@derive(cli.Command)
+pub struct CapExtrasCli {
+    @cli.Command(long: "item", arity: 17, help: "Items")
+    item: Vec<str> = [],
+}
+
+@derive(cli.Command)
+pub struct CapRestCli {
+    @cli.Command(positional: true, help: "Files")
+    files: Vec<str>,
+}
+
+fn cap_fast_outcome(t: FastTable, argv: Vec<str>) -> str {
+    try {
+        let s = Scratch.new()
+        let _ = scan(t, argv, mut s)?
+        "ok"
+    } catch {
+        ScanError.Overflow { slot } => "overflow:${slot}",
+        ScanError.UnknownFlag { .. } => "err:UnknownFlag",
+        ScanError.MissingValue { .. } => "err:MissingValue",
+        ScanError.Duplicate { .. } => "err:Duplicate",
+        ScanError.UnexpectedArgument { .. } => "err:UnexpectedArgument",
+        ScanError.UnknownSubcommand { .. } => "err:UnknownSubcommand",
+        ScanError.MissingRequired { .. } => "err:MissingRequired",
+        ScanError.MissingSubcommand { .. } => "err:MissingSubcommand",
+        ScanError.MissingDependency { .. } => "err:MissingDependency",
+        ScanError.Conflict { .. } => "err:Conflict",
+        ScanError.UnexpectedValue { flag } => "err:UnexpectedValue",
+        ScanError.InvalidValue { flag } => "err:InvalidValue",
+        ScanError.Help { .. } => "err:Help",
+        ScanError.Version { } => "err:Version",
+    }
+}
+
+fn cap_hits_argv(n: u64) -> Vec<str> {
+    let argv: Vec<str> = []
+    let i: u64 = 0
+    while i < n {
+        argv.push("--tag")
+        argv.push("x")
+        i += 1
+    }
+    argv
+}
+
+fn cap_hits_std(argv: Vec<str>) -> str {
+    try {
+        let v = cli.parse_spec<CapHitsCli>(cli.describe<CapHitsCli>("cap"), argv)?
+        "ok:${v.tag.len()}"
+    } catch {
+        u => "err:${usage_outcome(u)}",
+    }
+}
+
+fn cap_extras_argv(repeats: u64) -> Vec<str> {
+    let argv: Vec<str> = []
+    let r: u64 = 0
+    while r < repeats {
+        argv.push("--item")
+        let i: u64 = 0
+        while i < 17 {
+            argv.push("x")
+            i += 1
+        }
+        r += 1
+    }
+    argv
+}
+
+fn cap_extras_std(argv: Vec<str>) -> str {
+    try {
+        let v = cli.parse_spec<CapExtrasCli>(cli.describe<CapExtrasCli>("cap"), argv)?
+        "ok:${v.item.len()}"
+    } catch {
+        u => "err:${usage_outcome(u)}",
+    }
+}
+
+fn cap_rest_argv(n: u64) -> Vec<str> {
+    let argv: Vec<str> = []
+    let i: u64 = 0
+    while i < n {
+        argv.push("x")
+        i += 1
+    }
+    argv
+}
+
+fn cap_rest_std(argv: Vec<str>) -> str {
+    try {
+        let v = cli.parse_spec<CapRestCli>(cli.describe<CapRestCli>("cap"), argv)?
+        "ok:${v.files.len()}"
+    } catch {
+        u => "err:${usage_outcome(u)}",
+    }
+}
+
+test "INV-07 capacity: hits accept at SLOTS and overflow at SLOTS+1" {
+    let t = with_repeat(fast_table(cli.describe<CapHitsCli>("cap"), Ext.new("cap")), "tag")
+    let at_cap = cap_hits_argv(SLOTS)
+    let over = cap_hits_argv(SLOTS + 1)
+    assert cap_fast_outcome(t, at_cap) == "ok"
+    assert cap_hits_std(at_cap) == "ok:32"
+    assert cap_fast_outcome(t, over) == "overflow:hits"
+    assert cap_hits_std(over) == "ok:33"
+    let spill = Vec.with_capacity<u32>(64)
+    let s = Scratch.with_spill(Scratch.new(), move spill)
+    let still = try {
+        let _ = scan(t, over, mut s)?
+        "ok"
+    } catch {
+        ScanError.Overflow { slot } => "overflow:${slot}",
+        ScanError.UnknownFlag { .. } => "err",
+        ScanError.MissingValue { .. } => "err",
+        ScanError.Duplicate { .. } => "err",
+        ScanError.UnexpectedArgument { .. } => "err",
+        ScanError.UnknownSubcommand { .. } => "err",
+        ScanError.MissingRequired { .. } => "err",
+        ScanError.MissingSubcommand { .. } => "err",
+        ScanError.MissingDependency { .. } => "err",
+        ScanError.Conflict { .. } => "err",
+        ScanError.UnexpectedValue { flag } => "err",
+        ScanError.InvalidValue { flag } => "err",
+        ScanError.Help { .. } => "err",
+        ScanError.Version { } => "err",
+    }
+    assert still == "overflow:hits"
+}
+
+test "INV-07 capacity: extras accept at SLOTS and overflow at SLOTS+1" {
+    let t = with_repeat(fast_table(cli.describe<CapExtrasCli>("cap"), Ext.new("cap")), "item")
+    let at_cap = cap_extras_argv(2)
+    let over = cap_extras_argv(3)
+    assert cap_fast_outcome(t, at_cap) == "ok"
+    assert cap_extras_std(at_cap) == "ok:34"
+    assert cap_fast_outcome(t, over) == "overflow:extras"
+    assert cap_extras_std(over) == "ok:51"
+    let spill = Vec.with_capacity<u32>(64)
+    let s = Scratch.with_spill(Scratch.new(), move spill)
+    let still = try {
+        let _ = scan(t, over, mut s)?
+        "ok"
+    } catch {
+        ScanError.Overflow { slot } => "overflow:${slot}",
+        ScanError.UnknownFlag { .. } => "err",
+        ScanError.MissingValue { .. } => "err",
+        ScanError.Duplicate { .. } => "err",
+        ScanError.UnexpectedArgument { .. } => "err",
+        ScanError.UnknownSubcommand { .. } => "err",
+        ScanError.MissingRequired { .. } => "err",
+        ScanError.MissingSubcommand { .. } => "err",
+        ScanError.MissingDependency { .. } => "err",
+        ScanError.Conflict { .. } => "err",
+        ScanError.UnexpectedValue { flag } => "err",
+        ScanError.InvalidValue { flag } => "err",
+        ScanError.Help { .. } => "err",
+        ScanError.Version { } => "err",
+    }
+    assert still == "overflow:extras"
+}
+
+test "INV-07 capacity: rest accepts at SLOTS and overflows at SLOTS+1" {
+    let t = fast_table(cli.describe<CapRestCli>("cap"), Ext.new("cap"))
+    let at_cap = cap_rest_argv(SLOTS)
+    let over = cap_rest_argv(SLOTS + 1)
+    let s = Scratch.new()
+    let _ = scan(t, at_cap, mut s)?
+    assert s.rest_len == 32
+    assert cap_rest_std(at_cap) == "ok:32"
+    assert cap_fast_outcome(t, over) == "overflow:rest"
+    assert cap_rest_std(over) == "ok:33"
+}
+
+test "INV-07 capacity: the rest spill lifts the rest limit only" {
+    let t = fast_table(cli.describe<CapRestCli>("cap"), Ext.new("cap"))
+    let over = cap_rest_argv(SLOTS + 1)
+    let spill = Vec.with_capacity<u32>(SLOTS + 1)
+    let s = Scratch.with_spill(Scratch.new(), move spill)
+    let n = scan(t, over, mut s)?
+    assert n == 0
+    assert s.rest_len == 33
+    let out = Vec.with_capacity<str>(33)
+    s.fill_rest(over, mut out)
+    assert out.len() == 33
+    assert out[32] == "x"
+}

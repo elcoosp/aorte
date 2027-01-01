@@ -37,6 +37,24 @@ paths are the caller-owned
 `text_view_at`/`text_view` accessor for values longer than the 23-byte SSO
 inline size.
 
+## Fast scanner fixed capacities (INV-07)
+
+`aorte.Scratch` stores hits, arity-extra values and positional rest indices in
+fixed `[u32; 32]` arrays (`SLOTS = 32`); `ScanError.Overflow { slot }` is the
+typed refusal when one more would be needed. Pinned at the boundary in
+`aorte/fast_tests.blood` (`INV-07 capacity:` tests): at 32 the fast scanner and
+`std.cli` both accept, at 33 the fast scanner fails with
+`Overflow { slot: "hits" | "extras" | "rest" }` while `std.cli` still accepts.
+This is a divergence from `std.cli` beyond 32 occurrences / extra values /
+rest tokens on the non-spill path; the bounded parity grids never reach it
+(their argvs have length <= 3). `Scratch.with_spill` attaches a caller-owned
+`Vec<u32>` and lifts only the rest capacity (pinned at 33 and at 200); hits and
+extras have no spill. What closes it: caller-owned hit and extra buffers like
+the rest spill, or a documented capacity that `std.cli` also enforces (a
+larger fixed array would only move the boundary). Until then callers with
+more than `SLOTS` occurrences use `aorte.parse` (std.cli) instead of the fast
+path.
+
 ## Subcommand alias resolution order
 
 `sub_index` matches canonical child names across all children first, then

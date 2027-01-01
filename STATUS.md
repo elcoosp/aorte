@@ -4,7 +4,7 @@
 updated: 2027-01-01
 toolchain: blood 0.0.29
 phase: R1–R6
-tests: 319 passing
+tests: 323 passing
 lint: clean (0 warnings, 7 advice)
 ```
 
@@ -583,3 +583,12 @@ lint: clean (0 warnings, 7 advice)
   profile, counts and the `dbg` caveat. README/STATUS counts unchanged at 319;
   `blood check`, `blood lint` (0 warnings, 7 advice), `blood test` and
   `blood test aorte/inv_tests.blood` pass.
+- 2027-01-01 — Pinned the fast scanner capacity boundary (`SLOTS` = 32): at 32
+  hits / arity extras / rest tokens fast and std.cli both accept; at 33 the fast
+  scanner returns `ScanError.Overflow` (hits, extras, rest) while std.cli
+  accepts, documented as an escape in `PROOF_HOLES.md` and in the `scan` doc
+  comment, ARCHITECTURE §6.2c and the README fast-path table. Four `INV-07
+  capacity:` tests pin the boundary and that `Scratch.with_spill` lifts only the
+  rest capacity. README/STATUS test count updated to 323; tiers and
+  inv.baseline.toml unchanged. Gate: `blood check` ok, `blood lint` 0 warnings
+  (7 advice), 323 passed, `blood test aorte/inv_tests.blood` passed.

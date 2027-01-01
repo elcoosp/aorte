@@ -317,7 +317,12 @@ using `Matches` at all.
 - `aorte.scan(table, argv, mut scratch)` walks argv into a caller-owned
   `aorte.Scratch` of 32 slots: hits are `(flag index, argv index, offset)`
   triples, so no text is copied and nothing is allocated. Overflow is a typed
-  `ScanError.Overflow`, never truncation.
+  `ScanError.Overflow`, never truncation. The fixed capacity is `SLOTS` = 32
+  each for hits, arity-extra values and positional rest indices: at 33 the
+  fast scanner reports `ScanError.Overflow` while `std.cli` accepts, a
+  documented escape in `PROOF_HOLES.md`. `Scratch.with_spill` (a caller-owned
+  `Vec<u32>` of rest indices) lifts only the rest capacity; hits and extras
+  have no spill.
 - Handles long, `--name=value`, `--no-<flag>` negation, short clusters,
   `--` provenance, subcommand descent and the positional rest. The built-ins
   `-h`/`--help` and (with `has_version`) `-V`/`--version` are outcomes, not

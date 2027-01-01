@@ -979,14 +979,18 @@ lint: clean (0 warnings, 7 advice)
   winning text, `parse_with`'s spec clone, `parse_bytes`' ext touch and
   `suggest_usage`'s hits), each applied alone and run against `parse_tests`,
   `explain_tests`, `layered_tests`, `diag_tests`, `docs_tests` and
-  `adversarial_tests`: 12 killed by the existing suite, 2 equivalent (the
-  `ext.explain` gate on `directive` is repeated inside `explain_directive`,
-  and the `parse_bytes` ext touch is a deliberate link-keeping no-op).
-- 6 survivors were real and now have a test each in `aorte/parse_tests.blood`:
-  `has_flag` stops at `--` and still finds a flag past the first token (INV-06),
-  `directive` answers none without `ext.explain`, the diagram directive renders
-  mermaid for `--mermaid`, the suggest directive answers "no suggestion" (all
-  INV-06), `resolve_layered` strips both hidden directives and the last
-  occurrence of a repeated option wins the layered cli value (both INV-15).
+  `adversarial_tests`: 6 killed by the existing suite, 8 survived.
+- 6 of the 8 survivors were real and are pinned by five new tests in
+  `aorte/parse_tests.blood`: "has_flag stops at the separator and scans past
+  the first token" kills both `has_flag` mutants; "diagram directive renders
+  mermaid when asked" and "suggest directive answers no suggestion when
+  nothing is close" (both INV-06); "resolve_layered strips both hidden
+  directives" and "the last occurrence of a repeated option wins in the
+  layered cli values" (both INV-15). A sixth new test, "directive needs
+  ext.explain even with the flag", pins the gate as a contract but does not
+  kill its mutant, because `explain_directive` re-checks.
+- The 2 remaining survivors are equivalent: the outer `ext.explain` gate on
+  `directive` is repeated inside `explain_directive`, and the `parse_bytes` ext
+  touch is a deliberate link-keeping no-op.
 - README/STATUS counts 391 -> 397; `blood check`, `blood lint` (0 warnings,
   7 advice), `blood test` and `blood test aorte/inv_tests.blood` pass.

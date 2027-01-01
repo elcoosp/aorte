@@ -20,7 +20,7 @@ statement = "The fast scan path allocates zero heap memory on the happy path (@b
 tier = "T0"
 target = "T0"
 status = "enforced"
-mechanism = "aorte/fast_tests.blood::fast scan allocates nothing | aorte/fast_tests.blood::INV-07 toggle attached value scan allocation is pinned"
+mechanism = "aorte/fast_tests.blood::fast scan allocates nothing | aorte/fast_tests.blood::INV-02 attached toggle value scan allocation is pinned"
 gate = "G2"
 justification = ""
 

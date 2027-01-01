@@ -1596,7 +1596,7 @@ fn toggle_attached_budget(t: FastTable, argv: Vec<str>) -> u64 {
     if s.flag(t, "tls") { 1u64 } else { 0u64 }
 }
 
-test "INV-07 toggle attached value scan allocation is pinned" {
+test "INV-02 attached toggle value scan allocation is pinned" {
     let t = fast_table(toggle_spec(), Ext.new("tog"))
     let argv: Vec<str> = ["--tls=true"]
     assert toggle_attached_budget(t, argv) == 1

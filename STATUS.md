@@ -4,7 +4,7 @@
 updated: 2027-01-01
 toolchain: blood 0.0.29
 phase: R1–R6
-tests: 330 passing
+tests: 331 passing
 lint: clean (0 warnings, 7 advice)
 ```
 
@@ -608,7 +608,7 @@ lint: clean (0 warnings, 7 advice)
   `aorte/fast_tests.blood`, `aorte/parity_tests.blood` and
   `aorte/differential_tests.blood`: 14 killed by the existing suite, 11
   survived.
-- 7 survivors were real behaviour changes; one focused test each kills it
+- 8 survivors were real behaviour changes; one focused test each kills it
   (all attached to INV-07 or INV-23, tiers and `inv.baseline.toml`
   unchanged):
   - INV-07 a reused scratch clears the hit mask between scans (kills the
@@ -624,12 +624,21 @@ lint: clean (0 warnings, 7 advice)
   - INV-23 duplicate short spellings keep the first flag (kills the
     last-wins short slot);
   - INV-23 shared field names appear once in the field table (kills the
-    dropped duplicate check in `build_fields`).
-- 4 survivors are equivalent on reachable inputs: `is_ws` whitespace class
+    dropped duplicate check in `build_fields`);
+  - INV-07 a mixed node (a positional plus subcommands, hand-written through
+    the public `cli.Spec` API) rejects an unknown token with
+    `MissingSubcommand` like std.cli (kills the dropped `positional_count ==
+    0` clause in the unknown-subcommand condition — the earlier sweep had
+    classified that survivor as equivalent; blind review showed it is not, and
+    the test fails `UnknownSubcommand != MissingSubcommand` under the
+    mutant).
+- 3 survivors are equivalent on reachable inputs: `is_ws` whitespace class
   (std.cli help text is space-separated only), the `...` rest marker cut >= 4
-  (a marker always follows a value name), the unknown-subcommand clause on a
-  node with positionals (a node with subcommands always fails
-  `MissingSubcommand` after the rest push, exactly as std.cli) and the
-  negatable-length bound (`len >= 7` needs an empty flag name).
-- README/STATUS counts 323 -> 330; `blood check`, `blood lint` (0 warnings,
+  (a marker always follows a value name) and the negatable-length bound
+  (`len >= 7` needs an empty flag name).
+- A pre-existing (unmutated) mixed-node divergence stays open and is recorded
+  in PROOF_HOLES.md: a `Kind.One` positional on a node that also has
+  subcommands is accepted by the fast scanner for `[add]` where std.cli
+  answers `MissingRequired`.
+- README/STATUS counts 323 -> 331; `blood check`, `blood lint` (0 warnings,
   7 advice), `blood test` and `blood test aorte/inv_tests.blood` pass.

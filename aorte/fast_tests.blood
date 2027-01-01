@@ -2133,3 +2133,52 @@ test "INV-07 descending into a subcommand clears the parent's hit mask" {
     assert s.flag(t, "verbose")
     assert (s.text(t, argv, "name") ?? "") == "x"
 }
+
+// A hand-written node that has both a positional and subcommands (reachable
+// through the public cli.Spec API; @derive never builds one).
+fn mixed_node_spec() -> cli.Spec {
+    let s = cli.root("mixed", "mixed")
+    let _ = cli.arg(mut s, cli.ROOT_CMD, "files", cli.Kind.Many, cli.Attrs { role: cli.ArgRole.Positional, help: "Files" })
+    let _ = cli.sub(mut s, cli.ROOT_CMD, "add", "Add one")
+    s
+}
+
+fn mixed_fast_kind(t: FastTable, argv: Vec<str>) -> str {
+    try {
+        let s = Scratch.new()
+        let _ = scan(t, argv, mut s)?
+        "ok"
+    } catch {
+        ScanError.UnknownFlag { .. } => "UnknownFlag",
+        ScanError.MissingValue { .. } => "MissingValue",
+        ScanError.Duplicate { .. } => "Duplicate",
+        ScanError.Overflow { .. } => "Overflow",
+        ScanError.UnexpectedArgument { .. } => "UnexpectedArgument",
+        ScanError.UnknownSubcommand { .. } => "UnknownSubcommand",
+        ScanError.MissingRequired { .. } => "MissingRequired",
+        ScanError.MissingSubcommand { .. } => "MissingSubcommand",
+        ScanError.MissingDependency { .. } => "MissingDependency",
+        ScanError.Conflict { .. } => "Conflict",
+        ScanError.UnexpectedValue { .. } => "UnexpectedValue",
+        ScanError.InvalidValue { .. } => "InvalidValue",
+        ScanError.Help { .. } => "Help",
+        ScanError.Version { .. } => "Version",
+    }
+}
+
+fn mixed_std_kind(move spec: cli.Spec, move argv: Vec<str>) -> str {
+    try {
+        let m = cli.matches(spec, argv)?
+        let _ = m
+        "ok"
+    } catch {
+        u => usage_outcome(u),
+    }
+}
+
+test "INV-07 mixed node with a positional and subcommands matches std on an unknown token" {
+    let spec = mixed_node_spec()
+    let t = fast_table(spec.clone(), Ext.new("mixed"))
+    let argv: Vec<str> = ["bogus"]
+    assert mixed_fast_kind(t, argv.clone()) == mixed_std_kind(spec.clone(), argv.clone())
+}

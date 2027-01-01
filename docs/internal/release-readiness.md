@@ -2,7 +2,7 @@
 
 # aorte — release readiness
 
-State at 2027-01-01, `main` 6f893ad, Blood 0.0.29. One page: what is left
+State at 2027-01-01, `main` ac20ecb, Blood 0.0.30. One page: what is left
 before aorte can ship, blockers first.
 
 ## Blockers (fix before cutting a release)
@@ -32,7 +32,7 @@ None open.
   left as they are (they point at a `0.1.0` manifest; only `v0.1.0` has a
   published release). Nobody has tagged or published `v0.1.3` yet.
 - **No release automation.** `.github/workflows/release.yml` triggers on
-  `push: tags: v*`: it installs Blood 0.0.29, refuses if the tag does not
+  `push: tags: v*`: it installs Blood 0.0.30, refuses if the tag does not
   match the manifest version, runs `blood pkg fetch`, `blood load .`,
   `blood check`, `blood lint` and `blood test`, builds the five example
   binaries plus the bench binary, tars them with README/CHANGELOG/LICENSE,

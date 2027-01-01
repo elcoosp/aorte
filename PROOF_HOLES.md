@@ -1,7 +1,7 @@
 # Proof holes
 
 Escapes that exist today, with why they are there and what would close them.
-State at 2026-12-31 (Blood 0.0.29 local). This file shrinks; new escapes are
+State at 2027-01-01 (Blood 0.0.30 local). This file shrinks; new escapes are
 added here when an invariant has to be weakened.
 
 ## Lint allowances (`blood-lint.json`)

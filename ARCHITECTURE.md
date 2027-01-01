@@ -5,7 +5,7 @@ doc-id: aorte-architecture
 version: 0.2.0
 status: ACTIVE
 date: 2026-12-26
-language-pin: blood v0.0.29 in workspace.blood (reconnoitred on v0.0.23; toolchain at ~/.blood/bin/blood)
+language-pin: blood v0.0.30 in workspace.blood (reconnoitred on v0.0.23; toolchain at ~/.blood/bin/blood)
 license: MIT OR Apache-2.0
 ratchet: STATUS.md + milestones/R*.md (front matter machine-readable)
 companion: ROADMAP.md, AGENTS.md, bench/CLAIMS.md
@@ -92,7 +92,7 @@ initializers. **aorte reuses all of it.**
 
 ---
 
-## 2. Ground truth (verified 2026-12-26 on blood 0.0.23, re-verified on 0.0.25 2026-12-27; current pin 0.0.29)
+## 2. Ground truth (verified 2026-12-26 on blood 0.0.23, re-verified on 0.0.25 2026-12-27; current pin 0.0.30)
 
 ### 2.1 Facts verified by spike (code run, not read)
 
@@ -119,7 +119,7 @@ initializers. **aorte reuses all of it.**
 | `Map`/`Set` unseeded | No hash maps on argv |
 | `main() -> u8` is the exit status; `blood test` exits 2 on zero matches | Exit-code convention §7.7 |
 | `blood bench --compare`, `blood profile --alloc` | Native perf tooling |
-| Toolchain pinning: `blood toolchain use 0.0.29`, `--frozen` | ADR-0013 |
+| Toolchain pinning: `blood toolchain use 0.0.30`, `--frozen` | ADR-0013 |
 
 ### 2.3 Feasibility questions (resolved)
 
@@ -190,7 +190,7 @@ initializers. **aorte reuses all of it.**
 ```
 aorte/
 ├── aorte/package.blood      # Package { name: "aorte", caps: [.Env, .Stdio, .Fs] }
-├── workspace.blood          # Workspace { toolchain: "0.0.29", members: [...] }
+├── workspace.blood          # Workspace { toolchain: "0.0.30", members: [...] }
 ├── blood-lint.json          # { "lexicon": true, "allow": [] }
 ├── registry.toml            # append-only diagnostic code registry (parsed by aorte/diag_tests.blood)
 ├── aorte/
@@ -673,7 +673,7 @@ dispatch, `--aorte-as` override.
   emitted from the same spec; sanitization mandatory.
 - **0011 — AOR-xxxx registry, append-only.** Codes never reused.
 - **0012 — Abbreviations OFF by default.** GNU interspersed default.
-- **0013 — Pre-alpha pinning.** Toolchain 0.0.29 pinned; `--frozen` CI; upgrades
+- **0013 — Pre-alpha pinning.** Toolchain 0.0.30 pinned; `--frozen` CI; upgrades
   via `blood rewrite --to` + `api-diff.txt`.
 - **0014 — Golden vectors cross languages, code never.**
 - **0015 — Upstream-first.** std bugs → PRs with vectors; never patch std locally.
@@ -742,7 +742,7 @@ fixtures loaded into MemFs; `provenance` is optional.
 
 ```sh
 export PATH="$HOME/.blood/bin:$PATH"
-blood --version                      # 0.0.29
+blood --version                      # 0.0.30
 blood check && blood lint && blood test
 blood build aorte.examples.greet.main -o ./greet
 ```

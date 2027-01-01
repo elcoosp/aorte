@@ -2,7 +2,7 @@
 
 ```yaml
 updated: 2027-01-01
-toolchain: blood 0.0.29
+toolchain: blood 0.0.30
 phase: R1–R6
 tests: 405 passing
 lint: clean (0 warnings, 7 advice)
@@ -1066,3 +1066,12 @@ lint: clean (0 warnings, 7 advice)
   `hit_slot`/`text_slot`/`off_slot`/`start_slot`/`count_slot`/`extra_slot`,
   and PROOF_HOLES, the INV-07 statement and the readiness page describe the
   escape as opt-in instead of permanent. Counts 403 -> 405.
+
+- 2027-01-01 — Blood 0.0.30 upgrade: pin 0.0.29 -> 0.0.30 in `workspace.blood`,
+  `blood pkg update` moved `config`/`toml`/`verify`, `blood pkg fetch` verified
+  the eight dependencies, `blood rewrite --to 0.0.30` reported no files to
+  change, and the toolchain bumps in `.github/workflows/ci.yml` and
+  `release.yml` plus the AGENTS/ARCHITECTURE/README pins follow. Gate on
+  0.0.30: `blood check` ok, `blood lint` exit 0 with 0 warnings and the same 7
+  advice, `blood test` 405/405, `blood test aorte/inv_tests.blood` 12/12 — no
+  behaviour change and no new lint finding surfaced.

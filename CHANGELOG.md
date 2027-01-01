@@ -6,6 +6,10 @@ Toolchain pin 0.0.28 -> 0.0.29, the proof-first invariant registry, and the
 parity grid that closed the last two T4 tiers.
 
 ### Upgrade notes
+- Blood 0.0.30 (2027-01-01): pin moved 0.0.29 -> 0.0.30, `package.lock`
+  refreshed (`config`/`toml`/`verify` moved), `blood rewrite --to 0.0.30`
+  needed no source change, and check, lint and the full suite are clean on the
+  new toolchain with no new lint finding.
 - Blood 0.0.29: `package.lock` refreshed (`config`/`toml`/`verify` moved). New
   lint advice `trivial_alias` and `forwarding_twin` fires on six public
   entry points whose printed fix removes them; they are kept for the superset

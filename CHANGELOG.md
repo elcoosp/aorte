@@ -45,9 +45,11 @@ parity grid that closed the last two T4 tiers.
   is accepted like `std.cli` instead of failing `UnexpectedArgument`. Found by
   the 156-argv mixed-node parity grid.
 - Fast scanner parity for an optional positional declared before a required
-  one: such a node is now refused with `MissingRequired` like `std.cli` (its
-  required slot can never be filled) instead of accepting operands. Found by an
-  80-argv grid.
+  one: requiredness is now read as a slot (tokens up to the last required
+  row), so a defaulted optional positional fills in order like `std.cli`, and
+  a node whose greedy `[NAME]...` rest positional precedes a required one is
+  refused with `MissingRequired` like `std.cli` instead of accepting operands.
+  Found by a 340-comparison grid.
 - Fast scanner parity for a required option on an ancestor node: descending
   into a subcommand no longer forgets the parent's unmet required flags, so
   `add leaf` on a spec whose `add` requires `--name` fails `MissingRequired`

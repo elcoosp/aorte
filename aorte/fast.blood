@@ -563,7 +563,7 @@ fn add_node(mut nodes: Vec<Node>, mut flags: Vec<FlagSpec>, mut has_version: boo
     let positional_count: u32 = 0
     let required_positionals: u32 = 0
     let positional_blocked = false
-    let seen_optional = false
+    let seen_optional_rest = false
     let has_rest = false
     let line_start: u64 = 0
     while line_start <= text.len() {
@@ -611,15 +611,16 @@ fn add_node(mut nodes: Vec<Node>, mut flags: Vec<FlagSpec>, mut has_version: boo
             } else if section == 2 {
                 let cut = two_spaces_at(text, a2, b2)
                 positional_count += 1
+                let row_rest = cut >= 3 && text.byte(a2 + cut - 1) == 46 && text.byte(a2 + cut - 2) == 46 && text.byte(a2 + cut - 3) == 46
                 if text.byte(a2) == 60 {
-                    required_positionals += 1
-                    if seen_optional {
+                    required_positionals = positional_count
+                    if seen_optional_rest {
                         positional_blocked = true
                     }
-                } else {
-                    seen_optional = true
+                } else if row_rest {
+                    seen_optional_rest = true
                 }
-                if cut >= 3 && text.byte(a2 + cut - 1) == 46 && text.byte(a2 + cut - 2) == 46 && text.byte(a2 + cut - 3) == 46 {
+                if row_rest {
                     has_rest = true
                 }
             } else if section == 3 {

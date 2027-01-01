@@ -2292,12 +2292,26 @@ fn blocked_positional_spec(with_sub: bool) -> cli.Spec {
     s
 }
 
-test "INV-07 an optional positional before a required one is never satisfiable like std.cli" {
-    let flat = blocked_positional_spec(false)
-    let tf = fast_table(flat.clone(), Ext.new("opt"))
-    let sub = blocked_positional_spec(true)
-    let ts = fast_table(sub.clone(), Ext.new("opt"))
-    let toks: Vec<str> = ["x", "add", "--"]
+fn optional_first_spec(with_sub: bool) -> cli.Spec {
+    let s = cli.root("q", "q")
+    let _ = cli.arg(mut s, cli.ROOT_CMD, "maybe", cli.Kind.One, cli.Attrs { role: cli.ArgRole.Positional { default: .Some("d") }, help: "Maybe" })
+    let _ = cli.arg(mut s, cli.ROOT_CMD, "need", cli.Kind.One, cli.Attrs { role: cli.ArgRole.Positional, help: "Need" })
+    if with_sub {
+        let _ = cli.sub(mut s, cli.ROOT_CMD, "add", "Add")
+    }
+    s
+}
+
+test "INV-07 an optional positional before a required one matches std.cli in both shapes" {
+    let greedy_flat = blocked_positional_spec(false)
+    let t_greedy_flat = fast_table(greedy_flat.clone(), Ext.new("opt"))
+    let greedy_sub = blocked_positional_spec(true)
+    let t_greedy_sub = fast_table(greedy_sub.clone(), Ext.new("opt"))
+    let one_flat = optional_first_spec(false)
+    let t_one_flat = fast_table(one_flat.clone(), Ext.new("q"))
+    let one_sub = optional_first_spec(true)
+    let t_one_sub = fast_table(one_sub.clone(), Ext.new("q"))
+    let toks: Vec<str> = ["x", "y", "add", "--"]
     let cases: Vec<Vec<str>> = []
     let empty: Vec<str> = []
     cases.push(empty)
@@ -2316,24 +2330,39 @@ test "INV-07 an optional positional before a required one is never satisfiable l
         }
         i += 1
     }
-    assert cases.len() == 40
+    assert cases.len() == 85
     let bad: u64 = 0
     let n: u64 = 0
     while n < cases.len() {
-        if mixed_fast_kind(tf, cases[n]) != mixed_std_kind(flat.clone(), cases[n].clone()) {
+        if mixed_fast_kind(t_greedy_flat, cases[n]) != mixed_std_kind(greedy_flat.clone(), cases[n].clone()) {
             bad += 1
         }
-        if mixed_fast_kind(ts, cases[n]) != mixed_std_kind(sub.clone(), cases[n].clone()) {
+        if mixed_fast_kind(t_greedy_sub, cases[n]) != mixed_std_kind(greedy_sub.clone(), cases[n].clone()) {
+            bad += 1
+        }
+        if mixed_fast_kind(t_one_flat, cases[n]) != mixed_std_kind(one_flat.clone(), cases[n].clone()) {
+            bad += 1
+        }
+        if mixed_fast_kind(t_one_sub, cases[n]) != mixed_std_kind(one_sub.clone(), cases[n].clone()) {
             bad += 1
         }
         n += 1
     }
     assert bad == 0
     let one: Vec<str> = ["x"]
+    let two: Vec<str> = ["x", "y"]
     let add: Vec<str> = ["add"]
     let filled: Vec<str> = ["x", "add"]
-    assert mixed_fast_kind(tf, one) == "MissingRequired"
-    assert mixed_fast_kind(ts, one) == "MissingRequired"
-    assert mixed_fast_kind(ts, add) == "MissingRequired"
-    assert mixed_fast_kind(ts, filled) == "MissingRequired"
+    assert mixed_fast_kind(t_greedy_flat, one) == "MissingRequired"
+    assert mixed_fast_kind(t_greedy_sub, two) == "MissingRequired"
+    assert mixed_fast_kind(t_greedy_sub, add) == "MissingRequired"
+    assert mixed_fast_kind(t_greedy_sub, filled) == "MissingRequired"
+    assert mixed_fast_kind(t_one_flat, one) == "MissingRequired"
+    assert mixed_fast_kind(t_one_flat, two) == "ok"
+    assert mixed_fast_kind(t_one_sub, two) == "MissingSubcommand"
+    assert mixed_fast_kind(t_one_sub, filled) == "MissingRequired"
+    let three: Vec<str> = ["x", "y", "z"]
+    let sub_ok: Vec<str> = ["x", "y", "add"]
+    assert mixed_fast_kind(t_one_flat, three) == "UnexpectedArgument"
+    assert mixed_fast_kind(t_one_sub, sub_ok) == "ok"
 }

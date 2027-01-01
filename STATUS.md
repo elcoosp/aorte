@@ -686,17 +686,25 @@ lint: clean (0 warnings, 7 advice)
 
 ## Optional positional before a required one (2027-01-01, blood 0.0.29)
 
-- The table marks a node `positional_blocked` when its help `Arguments:` block
-  lists an optional row (`[NAME]`) before a required one (`<NAME>`). std.cli
-  rejects every argv for such a node (the greedy optional positional takes
-  every operand, so the required slot can never be filled); the scanner now
-  answers `MissingRequired` at the end of the scan and across a subcommand
-  descent, where it previously accepted `[x]` and `[x, add]` and reported
-  `MissingSubcommand` for `[x]`.
-- New grid `INV-07 an optional positional before a required one is never
-  satisfiable like std.cli`: 80 comparisons (40 argvs of length <= 3 from
-  {x, add, --}, once for a flat spec and once for the same spec with an `add`
-  subcommand); fails on the pre-fix scanner, four pinned expectations.
+- Positional requiredness is now a slot, not a count: the node requires
+  tokens up to its last required `<NAME>` row, which fixes the
+  optional-before-required shape for a defaulted `Kind.One` positional
+  (`[MAYBE]` then `<NEED>`: `[x]` is `MissingRequired` on both sides, `[x, y]`
+  is accepted).
+- The table marks a node `positional_blocked` only when its help `Arguments:`
+  block lists a greedy rest row (`[NAME]...`, the `Kind.Many` positional)
+  before a required row: std.cli never accepts such a node (the greedy
+  positional takes every operand, so the required slot can never be filled)
+  and the scanner answers `MissingRequired` at the end of the scan and across
+  a subcommand descent, where it previously accepted `[x]` and `[x, add]` and
+  reported `MissingSubcommand` for `[x]`. A plain optional row before a
+  required one is not treated as blocked (blind review caught the first cut
+  treating it so: that made `[x, y]` a false reject).
+- New grid `INV-07 an optional positional before a required one matches
+  std.cli in both shapes`: 340 comparisons (85 argvs of length <= 3 from
+  {x, y, add, --} on a greedy-first and a defaulted-optional-first spec, each
+  flat and with an `add` subcommand); fails on the pre-fix scanner, eight
+  pinned expectations.
 - The PROOF_HOLES escape for the shape is closed and removed.
 - README/STATUS counts 333 -> 334; `blood check`, `blood lint` (0 warnings,
   7 advice), `blood test` and `blood test aorte/inv_tests.blood` pass.

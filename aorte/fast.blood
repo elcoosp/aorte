@@ -887,7 +887,9 @@ fn attached_is_toggle(table: FastTable, node: u32, spelling: str) -> bool {
 }
 
 /// Scan `argv` into `s`: long options, `--name=value`, `--no-<flag>`, short
-/// clusters, subcommand descent and the positional rest. No allocation.
+/// clusters, subcommand descent and the positional rest. No allocation on the
+/// normal path; an attached value on a toggle-typed flag (`--toggle=true`) asks
+/// `std.cli` once whether the option is a toggle, which allocates.
 pub fn scan(table: FastTable, argv: Vec<str>, mut s: Scratch) -> u32 fails { ScanError } {
     s.node = 0u32
     clear_hits(mut s, table)

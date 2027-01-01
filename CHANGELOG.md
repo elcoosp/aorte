@@ -39,6 +39,13 @@ parity grid that closed the last two T4 tiers.
 - Fast table build allocation budget 39 -> 37; `describe_ping` budget 3 -> 2.
 
 ### Changed
+- `aorte.fast_table(spec, ext)` now takes the spec by move and keeps it in the
+  table: a caller that reuses a spec must pass `spec.clone()`. `ScanError`
+  gained `InvalidValue` (a toggle-typed flag with a bad attached value, as
+  `std.cli` reports it), `FastTable` carries the spec, and `FlagSpec` gained
+  `aliases`. A bare scan still allocates nothing; an attached toggle value asks
+  `std.cli` once and allocates.
+
 - Lint advice residue cleared from 170 diagnostics to 7 documented,
   superset-forbidden ones.
 

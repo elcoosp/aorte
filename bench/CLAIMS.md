@@ -319,7 +319,7 @@ ns (`fast_table_build_ns`) is a *single cold call* per process, whereas clap's
 113 ns (`clap_build_ns`) is an average over a warmed 50 000-iteration loop.
 `bench/main.blood` now reports `fast_table_build_avg_ns` from a warmed
 200-iteration loop on the same footing as clap, and no longer clones the
-`cli.Spec` argument (`fast_table` read-borrows it).
+`cli.Spec` argument (`fast_table` takes the spec by move and keeps it in the table so an attached toggle value can be classified).
 
 Structural counts on `FastServe` (2 flags, 1 node; `cli.Spec` built outside the
 probe, 0.0.26):

@@ -140,7 +140,7 @@ statement = "Secret values never appear in explain rows, normal rendering or the
 tier = "T0"
 target = "T0"
 status = "enforced"
-mechanism = "aorte/source_tests.blood::secret bytes appear in no explain row or normal rendering | aorte/source_tests.blood::explain redacts secrets | aorte/adversarial_tests.blood::a secret file value reaches the layered parse"
+mechanism = "aorte/source_tests.blood::secret bytes appear in no explain row or normal rendering | aorte/source_tests.blood::explain redacts secrets | aorte/adversarial_tests.blood::a secret file value reaches the layered parse | aorte/source_tests.blood::reveal returns the secret bytes, not the redaction marker"
 gate = "G3"
 justification = ""
 
@@ -150,7 +150,7 @@ statement = "Provenance precedence is cli > env > file > default: build_row carr
 tier = "T1"
 target = "T1"
 status = "enforced"
-mechanism = "aorte/source_tests.blood::precedence contract holds for every layer combination | aorte/source_tests.blood::precedence and shadow order over every layer combination | aorte/source_tests.blood::cli beats env beats file beats default | aorte/source_tests.blood::shadowed layers are recorded in order | aorte/source_tests.blood::env wins when cli is silent | aorte/layered_tests.blood::run_layered_rich returns the body's exit code on a valid argv"
+mechanism = "aorte/source_tests.blood::precedence contract holds for every layer combination | aorte/source_tests.blood::precedence and shadow order over every layer combination | aorte/source_tests.blood::cli beats env beats file beats default | aorte/source_tests.blood::shadowed layers are recorded in order | aorte/source_tests.blood::env wins when cli is silent | aorte/layered_tests.blood::run_layered_rich returns the body's exit code on a valid argv | aorte/source_tests.blood::explain_rows sanitizes the value and brackets each shadow | aorte/source_tests.blood::origin_text sanitizes the spelling it echoes | aorte/source_tests.blood::the Show rendering sanitizes a hostile non-secret value | aorte/source_tests.blood::load_file_snapshot treats a .env path as dotenv | aorte/source_tests.blood::load_file_values skips a comment that contains an equals sign"
 gate = "G3"
 justification = ""
 

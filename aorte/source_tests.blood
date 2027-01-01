@@ -244,3 +244,55 @@ test "precedence contract holds for every layer combination" {
         mask += 1
     }
 }
+
+test "reveal returns the secret bytes, not the redaction marker" {
+    let ext = bind_ext()
+    let cli: Vec<(str, str)> = [("port", "8080"), ("token", "s3cr3t")]
+    let none: Vec<(str, str)> = []
+    let rows = resolve(ext.binds, cli, none, none)
+    assert rows[0].value == "8080"
+    assert rows[0].clone().reveal() == "8080"
+    assert rows[2].value == "[redacted]"
+    assert rows[2].clone().reveal() == "s3cr3t"
+}
+
+test "explain_rows sanitizes the value and brackets each shadow" {
+    let ext = Ext.new("serve").bind_env("name", "serve.name", "NAME")
+    let cli: Vec<(str, str)> = [("name", "a\u{1b}b")]
+    let env: Vec<(str, str)> = [("NAME", "envval")]
+    let none: Vec<(str, str)> = []
+    let rows = resolve(ext.binds, cli, env, none)
+    let lines = explain_rows(rows)
+    assert lines.len() == 1
+    assert lines[0] == "name = ab   <- cli name  [shadowed: env NAME]"
+}
+
+test "origin_text sanitizes the spelling it echoes" {
+    let cli = Origin.Cli { flag: "na\u{1b}me" }
+    let env = Origin.Env { name: "NA\u{202e}ME" }
+    let file = Origin.File { path: "a\u{1b}.toml", key: "k\u{1b}.y" }
+    assert origin_text(cli) == "cli name"
+    assert origin_text(env) == "env NAME"
+    assert origin_text(file) == "file a.toml:k.y"
+}
+
+test "load_file_snapshot treats a .env path as dotenv" {
+    let snap = load_file_snapshot("export PORT=8080\n", "app.env")?
+    assert snap_text(snap, "PORT") == "8080"
+}
+
+test "load_file_values skips a comment that contains an equals sign" {
+    let text = "# a=b\nserve.port = 8080\n"
+    let vals = load_file_values(text, "serve.toml")
+    assert vals.len() == 1
+    assert vals[0].0 == "serve.port"
+}
+
+test "the Show rendering sanitizes a hostile non-secret value" {
+    let ext = Ext.new("serve").bind("name", "serve.name")
+    let cli: Vec<(str, str)> = [("name", "a\u{1b}b")]
+    let none: Vec<(str, str)> = []
+    let rows = resolve(ext.binds, cli, none, none)
+    let shown = "${rows[0]}"
+    assert shown == "name = ab   <- cli name"
+}

@@ -4,7 +4,7 @@
 updated: 2027-01-01
 toolchain: blood 0.0.29
 phase: R1–R6
-tests: 351 passing
+tests: 357 passing
 lint: clean (0 warnings, 7 advice)
 ```
 
@@ -790,4 +790,27 @@ lint: clean (0 warnings, 7 advice)
   direct test) and `call_help` sanitizes the program name and every call name
   and ends with the exact `usage: <shown> --aorte-as <name> [args]` line.
 - README/STATUS counts 349 -> 351; `blood check`, `blood lint` (0 warnings,
+  7 advice), `blood test` and `blood test aorte/inv_tests.blood` pass.
+
+## Mutation sweep over aorte/source.blood (2027-01-01, blood 0.0.29)
+
+- 20 hand-picked mutations over the config-resolution module (origin ranks,
+  `lookup` bounds, `env_lookup` explicit env and field fallback, the secret
+  marker, shadowed env/file pushes, cli/file lookup keys, snapshot lookup key,
+  explain-row and Show sanitizing, `origin_text` spelling and shape,
+  `.env` path dispatch, `load_file_values` comment and quote handling,
+  `Resolved.reveal`, shadow-row spacing), each applied alone and run against
+  `source_tests`, `layered_tests`, `explain_tests` and `diag_tests`: 13 killed
+  by the existing suite, 7 survived.
+- 6 survivors were real and now have a test each in `aorte/source_tests.blood`:
+  `Resolved.reveal` returned the marker instead of the stored secret for a
+  secret row (registered under INV-14), `explain_rows` and the `Show` rendering
+  did not sanitize a hostile non-secret value, `origin_text` echoed an
+  unsanitized cli/env/file spelling, a `.env` path only dispatched to dotenv
+  for `.dotenv`, and `load_file_values` parsed a comment containing `=`.
+  Registered under INV-15 except the reveal test.
+- 1 survivor is equivalent: the `if r.secret` branch inside the `Show`
+  implementation is redundant because a secret row's `value` is already the
+  `[redacted]` marker.
+- README/STATUS counts 351 -> 357; `blood check`, `blood lint` (0 warnings,
   7 advice), `blood test` and `blood test aorte/inv_tests.blood` pass.

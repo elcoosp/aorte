@@ -249,6 +249,95 @@ test "the fast scan agrees with std on accept vs reject" {
     }
 }
 
+fn negatable_spec(default: Option<str>) -> cli.Spec {
+    let s = cli.root("neg", "neg")
+    let _ = cli.arg(mut s, cli.ROOT_CMD, "tls", cli.Kind.Flag, cli.Attrs { role: cli.ArgRole.Flag { long: "tls", negatable: true, default: default.clone() }, help: "Enable TLS" })
+    s
+}
+
+fn negatable_vectors() -> Vec<Vec<str>> {
+    let out: Vec<Vec<str>> = [
+        [],
+        ["--tls"],
+        ["--no-tls"],
+        ["--tls=x"],
+        ["--no-tls=x"],
+        ["--tls", "--no-tls"],
+        ["--no-tls", "--tls"],
+        ["--tls", "--tls"],
+        ["--no-tls", "--no-tls"],
+    ]
+    out
+}
+
+fn negatable_fast_value(t: FastTable, argv: Vec<str>) -> str {
+    try {
+        let s = Scratch.new()
+        let _ = scan(t, argv, mut s)?
+        let on = if s.flag(t, "tls") { "1" } else { "0" }
+        let text = s.text(t, argv, "tls") ?? ""
+        "ok|on=${on}|text=${text}"
+    } catch {
+        ScanError.UnknownFlag { .. } => "err|UnknownFlag",
+        ScanError.MissingValue { .. } => "err|MissingValue",
+        ScanError.Duplicate { .. } => "err|Duplicate",
+        ScanError.Overflow { .. } => "err|Overflow",
+        ScanError.UnexpectedArgument { .. } => "err|UnexpectedArgument",
+        ScanError.UnknownSubcommand { .. } => "err|UnknownSubcommand",
+        ScanError.MissingRequired { .. } => "err|MissingRequired",
+        ScanError.MissingSubcommand { .. } => "err|MissingSubcommand",
+        ScanError.MissingDependency { .. } => "err|MissingDependency",
+        ScanError.Conflict { .. } => "err|Conflict",
+        ScanError.UnexpectedValue { flag } => "err|UnexpectedValue",
+    }
+}
+
+fn negatable_std_value(move spec: cli.Spec, argv: Vec<str>) -> str {
+    try {
+        let m = cli.matches(move spec, argv)?
+        let on = false
+        let text: str = ""
+        let i: u64 = 0
+        while i < m.hits.len() {
+            if m.hits[i].text is .Some(t) {
+                let v = t.clone()
+                text = v
+                on = v != "false"
+            } else {
+                text = "true"
+                on = true
+            }
+            i += 1
+        }
+        let bits = if on { "1" } else { "0" }
+        "ok|on=${bits}|text=${text}"
+    } catch {
+        u => "err|${usage_outcome(u)}",
+    }
+}
+
+test "INV-07 negatable spelling: hand-written negatable flags match std.cli" {
+    let vectors = negatable_vectors()
+    assert vectors.len() == 9
+    let plain = fast_table(negatable_spec(.None), Ext.new("neg"))
+    let defaulted = fast_table(negatable_spec(.Some("true")), Ext.new("neg"))
+    let i: u64 = 0
+    while i < vectors.len() {
+        let argv = vectors[i].clone()
+        let got = negatable_fast_value(plain, argv)
+        let want = negatable_std_value(negatable_spec(.None), argv)
+        if got != want {
+            assert "NEG MISMATCH plain [${std.text.join(argv, " ")}] fast=${got} std=${want}" == ""
+        }
+        let got_d = negatable_fast_value(defaulted, argv)
+        let want_d = negatable_std_value(negatable_spec(.Some("true")), argv)
+        if got_d != want_d {
+            assert "NEG MISMATCH default [${std.text.join(argv, " ")}] fast=${got_d} std=${want_d}" == ""
+        }
+        i += 1
+    }
+}
+
 @budget(max_heap_allocs: 0)
 fn scan_budget(t: FastTable, argv: Vec<str>) -> u64 {
     let s = Scratch.new()

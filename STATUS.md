@@ -4,7 +4,7 @@
 updated: 2027-01-01
 toolchain: blood 0.0.29
 phase: R1–R6
-tests: 306 passing
+tests: 307 passing
 lint: clean (0 warnings, 7 advice)
 ```
 
@@ -427,3 +427,22 @@ lint: clean (0 warnings, 7 advice)
   README/STATUS test count updated to 306.
 - Verified: `blood check` ok, `blood lint` 0 warnings (7 advice), `blood test`
   306 passed, `blood test aorte/inv_tests.blood` passed.
+
+## Negatable flag spelling (2027-01-01, blood 0.0.29)
+
+- Bug (blind review, pre-existing): a hand-written `cli.Command` with a
+  negatable flag (`cli.ArgRole.Flag { long: "tls", negatable: true }`) renders
+  its help option row as `--[no-]tls`; `push_option_row` stored that spelling
+  verbatim as the long name with an empty field, so the fast scanner rejected
+  `--tls` as `UnknownFlag` where std.cli accepts it (and rejects `--tls=x` /
+  `--no-tls=x` as `UnexpectedValue`). std.cli accepts `--tls` (text none) and
+  `--no-tls` (text `false`) with or without a default.
+- Fix: `push_option_row` detects the `--[no-]name` row spelling, registers
+  the positive `--name` long spelling with the row's field, and sets
+  `negate`, so the existing `--no-` scanner path handles the negated form.
+  Derived-command rows (normal form) are unchanged.
+- Regression test attached to INV-07 (nine-vector set with and without a
+  default); tier and `inv.baseline.toml` unchanged; README/STATUS test count
+  updated to 307.
+- Verified: `blood check` ok, `blood lint` 0 warnings (7 advice), `blood test`
+  307 passed, `blood test aorte/inv_tests.blood` passed.

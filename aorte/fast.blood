@@ -157,6 +157,16 @@ fn negated_by(ext: Ext, field: str) -> bool {
     false
 }
 
+/// Whether a help option spelling is the `--[no-]name` form of a negatable flag.
+fn is_negatable_spelling(name: str) -> bool {
+    name.len() > 7 && name.starts_with("--[no-]")
+}
+
+/// The positive long spelling `--name` of a `--[no-]name` help row.
+fn positive_long(name: str) -> str {
+    "--${name[7..name.len()]}"
+}
+
 fn delimiter_of(ext: Ext, field: str) -> str {
     let i: u64 = 0
     while i < ext.delimiters.len() {
@@ -365,6 +375,11 @@ fn push_option_row(mut table: FastTable, text: str, a: u64, b: u64, usage_a: u64
     }
     let has_long = long.len() > 0
     let has_short = short.len() > 0
+    let row_long = long.clone()
+    let negatable_row = has_long && is_negatable_spelling(long)
+    if negatable_row {
+        long = positive_long(long)
+    }
     let is_help = if has_long { long == "--help" } else { short == "-h" }
     if (has_long || has_short) && !is_help {
         let field: str = ""
@@ -377,9 +392,9 @@ fn push_option_row(mut table: FastTable, text: str, a: u64, b: u64, usage_a: u64
             long: long,
             short: short,
             takes_value: val_b > val_a,
-            negate: negated_by(ext, field),
+            negate: negatable_row || negated_by(ext, field),
             delim: delimiter_of(ext, field),
-            required: usage_has(text, usage_a, usage_b, long) || usage_has(text, usage_a, usage_b, short),
+            required: usage_has(text, usage_a, usage_b, long) || usage_has(text, usage_a, usage_b, row_long) || usage_has(text, usage_a, usage_b, short),
             arity: value_arity_range(text, val_a, val_b),
             last_wins: false,
             repeat: false,

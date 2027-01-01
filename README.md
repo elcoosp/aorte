@@ -4,7 +4,7 @@
 
 **The CLI experience layer for Blood — docs, completions, config provenance and a 27 ns zero-allocation argv scanner (blood 0.0.26)**
 
-Derive-first commands stay exactly as `std.cli` wrote them. aorte adds the layers std leaves out, and a fast path that cuts a 3-token parse from 612 ns to 27 ns (42 ns with the same per-call argv clone, 14.6×; historical 0.0.26 measurement, `Mac-mini-2.local` arm64, 2026-12-29, not re-measured on 0.0.29; `bench/ledger.jsonl` S1 `parse_ns_per_call`, `fast_scan_ns`, `fast_scan_clone_ns`). On Blood 0.0.29 (2026-12-31) the same bench binary's ABBA ratio `fast_scan_ns`/`parse_ns` is **0.0514** (spread 0.0027..0.2089, load 126→118), so scan stays well under parse (about 19x at the median, at least 4.8x on the worst pair) without breaking a single test against it.
+Derive-first commands stay exactly as `std.cli` wrote them. aorte adds the layers std leaves out, and a fast path that cuts a 3-token parse from 612 ns to 27 ns (42 ns with the same per-call argv clone, 14.6×; historical 0.0.26 measurement, `Mac-mini-2.local` arm64, 2026-12-29, not re-measured on 0.0.29; `bench/ledger.jsonl` S1 `parse_ns_per_call`, `fast_scan_ns`, `fast_scan_clone_ns`). On Blood 0.0.29 re-measured at head `217a6f7` (2027-01-01) the same bench binary's ABBA ratio `fast_scan_ns`/`parse_ns` is **0.0436** (median of 9 pairs, spread 0.0150..0.1114, load 53→47), so scan stays well under parse (about 23x at the median, at least 9.0x on the worst pair) without breaking a single test against it; the earlier 2026-12-31 record was 0.0514 (spread 0.0027..0.2089, load 126→118).
 
 <a href="https://github.com/elcoosp/aorte/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/elcoosp/aorte/ci.yml?style=flat-square&label=ci" alt="CI status"/></a>
 <a href="https://github.com/elcoosp/aorte/releases/latest"><img src="https://img.shields.io/github/v/release/elcoosp/aorte?style=flat-square" alt="Latest release"/></a>
@@ -71,9 +71,11 @@ pub fn main() -> u8 needs { std.sys.Env, std.sys.Stdio } {
   historical 0.0.26 measurement, `Mac-mini-2.local` arm64, 2026-12-29, not
   re-measured on 0.0.29; `bench/ledger.jsonl` S1
   `fast_scan_ns`, `fast_scan_clone_ns`, `fast_scan_heap_allocs`), against
-  612 ns for `aorte.parse` (`parse_ns_per_call`) — still 0.0514× by ABBA on
-  Blood 0.0.29 (2026-12-31, spread 0.0027..0.2089, load 126→118) — with
-  subcommands, aliases, negation and relations.
+  612 ns for `aorte.parse` (`parse_ns_per_call`) — still 0.0436× by ABBA on
+  Blood 0.0.29 at head `217a6f7` (2027-01-01, median of 9 pairs, spread
+  0.0150..0.1114, load 53→47; the 2026-12-31 record was 0.0514, spread
+  0.0027..0.2089, load 126→118) — with subcommands, aliases, negation and
+  relations.
 
 ## The fast path
 
@@ -140,7 +142,8 @@ self-comparison noise floor):
 
 On the historical 0.0.26 measurement aorte won on parse latency, process wall
 time and binary size against std.cli; on 0.0.29 the parse lead still holds
-(ABBA 0.0514) and binary size is still +18 B, inside the +15 KB S5 budget
+(ABBA 0.0436 at head `217a6f7`, 2027-01-01, load 53→47; the 2026-12-31
+record was 0.0514) and binary size is still +18 B, inside the +15 KB S5 budget
 after the explain stack became opt-in, while the startup wall difference is
 unmeasured. It loses on command construction (`describe_ns` 175 vs clap's
 113, 0.0.26) and clap was 115 435 B smaller than aorte in the 0.0.26

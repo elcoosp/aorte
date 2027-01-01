@@ -342,6 +342,53 @@ lookup bound (<=7 compares) remain green. Timing for `fast_table_build_ns` /
 load 20-40 through the change (above the <8 guard), so no new ledger record was
 written. Run `bench/quiet-bench.sh` on a quiet host to record it.
 
+## Head re-measurement (2027-01-01, ABBA ratios only)
+
+The 0.0514 record above was taken before fifteen waves of scanner changes
+(parity grids, aliases, built-in `-h/--help` and `-V/--version`, node-local
+field resolution, the attached-toggle probe, the hit-mask clamp). This section
+re-measures `fast_scan_ns` / `parse_ns` on head `217a6f7`, host
+`Mac-mini-2.local` (arm64), Blood 0.0.29. The 1-minute load stayed in the
+50s-70s for the whole session, so again only interleaved A,B,B,A ratios
+(`bench/abba.sh`, same `bench` binary built from the tree) are recorded; the
+nine new `kind=ratio` records are appended to `bench/ledger.jsonl` with
+`toolchain: blood 0.0.29`, `date: 2027-01-01` and their loads.
+
+| Comparison | Metric | ABBA ratio A/B | Spread | Load before → after | Reading |
+|---|---|---:|---|---|---|
+| head before the fix, 5 pairs | `fast_scan_ns` / `parse_ns` | 0.3735 | 0.0146..0.8881 | 61.78 → 68.03 | above 0.08: triggered the regression check |
+| head before the fix, 9 pairs | `fast_scan_ns` / `parse_ns` | 0.3807 | 0.0155..2.3504 | 60.56 → 62.21 | same, noise-dominated |
+| noise floor before the fix | `fast_scan_ns` / `fast_scan_ns` | 4.2745 | 0.0531..12.2340 | 66.14 → 70.24 | session noise floor for the scan side |
+| noise floor before the fix | `parse_ns` / `parse_ns` | 0.7901 | 0.3750..1.8772 | 71.19 → 69.54 | parse side noise floor |
+| base `634fd8a` vs head, 7 pairs | `fast_scan_ns` / `fast_scan_ns` | 0.5357 | 0.0786..1.6369 | 72.47 → 62.76 | inside the 4.3x scan noise floor; ABBA cannot resolve it |
+| head after the fix, 5 pairs | `fast_scan_ns` / `parse_ns` | 0.1530 | 0.0440..1.0297 | 55.21 → 52.88 | one pair hit 1.03, inside the scan-side noise floor |
+| **head after the fix, 9 pairs** | `fast_scan_ns` / `parse_ns` | **0.0436** | 0.0150..0.1114 | 53.39 → 47.09 | **scan well under parse (about 23x median, at least 9.0x on the worst pair); every pair ratio < 0.12** |
+| noise floor after the fix | `fast_scan_ns` / `fast_scan_ns` | 0.2075 | 0.1107..1.7674 | 50.56 → 51.73 | scan side noise floor (spread includes 1) |
+| noise floor after the fix | `parse_ns` / `parse_ns` | 1.0355 | 0.7247..1.9425 | 53.03 → 53.60 | parse side noise floor |
+
+**What regressed.** Per-pair ABBA ratios of single-process averages of a
+20-50 ns loop are noise-dominated (the scan self-comparison floor here has a
+median of 0.21 and a spread reaching 1.77), so the regression was confirmed on
+the lower envelope instead: 20 alternating runs of the bench binary, minimum
+`fast_scan_ns` per tree. Base `634fd8a` 19 ns, head `217a6f7` 54 ns (54 ns in
+all 20 runs), `parse_ns` unchanged (min 520 vs 494 ns). Root cause: the
+`ensures` contract added to `lookup_long` calls `lookup_bound_ok`, which called
+`search_bound` — a `for i in 0..64` totality loop that ran on every long-option
+lookup (the `--tls` token in the bench argv): ~64 extra iterations, ~33 ns per
+scan, 2.8x on the scan itself. Fix: `Node.long_bound` is computed once in
+`add_node` (`search_bound(long_slots.len())`) and `lookup_bound_ok` compares
+`r.compares <= n.long_bound`; same invariant, still checked, no behaviour
+change. After the fix the same probe gives 21 ns minimum.
+
+**Reading.** With the fix, the fresh 9-pair record is 0.0436 (spread
+0.0150..0.1114, load 53→47): `aorte.scan` is still well under `aorte.parse`
+(about 23x at the median, at least 9.0x on the worst pair), consistent with the
+0.0514 record of 2026-12-31 (spread 0.0027..0.2089, load 126→118) that it
+replaces as the headline. The 5-pair 0.153 median is not evidence of a
+regression: the scan-side self-comparison spread in this session includes 1 and
+one pair ratio reached 1.03 from a single preempted sample. The startup
+wall-clock axis was not re-measured and stays **unmeasured**.
+
 ## Honest reading
 
 Use `aorte.prepare<T>(ext)` once per process, then `aorte.parse_prepared`,
@@ -353,5 +400,8 @@ the std.cli Ping binary (`binary_delta_bytes`, both 0.0.26 and the 0.0.29
 re-measurement), down from 66 274 B; clap was 115 435 B smaller than aorte in
 the historical 0.0.26 measurement (`startup_clap_bytes` vs
 `startup_aorte_bytes`, clap not rebuilt on 0.0.29). On 0.0.29 the scan/parse
-ABBA ratio is 0.0514 (spread 0.0027..0.2089); the process-startup ratio is
-unmeasured (0.8383, spread 0.4805..1.1058, noise floor 0.5-2.5×).
+ABBA ratio re-measured at head `217a6f7` (2027-01-01) is 0.0436 (spread
+0.0150..0.1114, load 53→47), after fixing the contract regression on the
+lookup bound; the earlier 0.0514 (spread 0.0027..0.2089, load 126→118) stays in
+the ledger as history. The process-startup ratio is unmeasured (0.8383, spread
+0.4805..1.1058, noise floor 0.5-2.5×).

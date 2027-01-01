@@ -250,21 +250,31 @@ through the new with_repeat policy instead of refused as Duplicate.
 ## Sanitizer lane
 
 - Commands: `blood test --asan` and `blood test --ubsan` on Blood 0.0.29
-  (dev profile), also wrapped by `sh tools/sanitize.sh`. On 2027-01-01 both
-  ran the full workspace suite and reported 297/297 passed with no sanitizer
-  report.
-- CI: the `sanitizers` job in `.github/workflows/ci.yml` runs both lanes on
-  every push and pull request, with the same checkout/install/fetch/load
-  bootstrap as the `blood` job.
+  (dev profile), plus the optimised profile `blood test --release` (no
+  sanitizer), all wrapped by `sh tools/sanitize.sh` (`--release-test` adds the
+  release lane; `--release` composes the sanitizer flags with the release
+  profile). On 2027-01-01 the whole workspace suite reported 297/297 passed
+  under `--asan` and `--ubsan` with no sanitizer report, and 319/319 passed
+  under `--release` in 117s wall on a Mac mini (7.6s warm re-run; release test
+  lane added after the other two runs, the count grew with the parity-grid
+  tests).
+- CI: the `sanitizers` job in `.github/workflows/ci.yml` runs both sanitizer
+  lanes and the release lane on every push and pull request, with the same
+  checkout/install/fetch/load bootstrap as the `blood` job.
 - Covers: AddressSanitizer memory errors and UndefinedBehaviorSanitizer
-  checks reachable from the 297 test functions across the workspace
-  members (library, examples, bench and fuzz test targets).
+  checks reachable from the test functions across the workspace members
+  (library, examples, bench and fuzz test targets), and the optimised build
+  of the same 319 tests (integer overflow, assume-based miscompiles, the
+  zero-allocation and fast-scanner paths at `-O3`).
 - Does not cover: paths no test executes (benchmark loops, long fuzz
   campaigns), leak freedom as a stated contract, or timing/performance.
-  `--release` composes with `--asan`/`--ubsan` but is not in the lane: the
-  local `--release --asan` run took 1108s and the Blood verdict store
-  refused 14 tests with `superseded`/I/O-fault entries, a toolchain-cache
-  issue rather than a repo defect.
+  `--release --asan`/`--ubsan` is not in the lane: the local `--release
+  --asan` run took 1108s and the Blood verdict store refused 14 tests with
+  `superseded`/I/O-fault entries, a toolchain-cache issue rather than a repo
+  defect. `--release` strips `dbg`, so the witness/regression diagnostics in
+  `fuzz/fuzz_tests.blood` and the problem counts in `aorte/inv_tests.blood`
+  are not printed in that lane; the assertions they accompany still run and
+  the run emits one `dbg_in_release` warning.
 
 ## Gate environment note
 

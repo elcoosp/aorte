@@ -44,3 +44,5 @@ jobs:
         run: blood test --asan
       - name: UndefinedBehaviorSanitizer
         run: blood test --ubsan
+      - name: Release profile
+        run: blood test --release

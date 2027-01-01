@@ -16,6 +16,9 @@ lint: clean (0 warnings, 7 advice)
   is parsed from `cli.help(spec, cmd, .All)`.
 - 2026-12-26 — Second pass: differential harness, rich caret renderer + AOR
   registry reader, argv draw generator, `pkg/verify` scanner model, todo example.
+- 2027-01-01 — Release profile lane: `blood test --release` is clean (319/319,
+  117s) and now runs in `tools/sanitize.sh --release-test` and the CI
+  `sanitizers` job; see the section at the end of the log.
 
 ## Shipped
 
@@ -556,5 +559,27 @@ lint: clean (0 warnings, 7 advice)
   registers the first token as the canonical name and the rest plus any
   `Ext.alias` as the node's aliases, and passes them down to child nodes.
 - Tier and `inv.baseline.toml` unchanged; README/STATUS counts 316 -> 318;
+  `blood check`, `blood lint` (0 warnings, 7 advice), `blood test` and
+  `blood test aorte/inv_tests.blood` pass.
+
+## Release profile lane (2027-01-01, blood 0.0.29)
+
+- `blood test --release` (optimised `-O3` profile, no sanitizer) ran the full
+  workspace suite clean twice on a Mac mini: 319 picked, 319 executed, 319
+  passed, 0 failed, 0 refused, in 117s wall cold and 7.6s on the warm cache.
+  One `dbg_in_release`
+  warning per run: `--release` strips `dbg`, so the witness/regression text in
+  `fuzz/fuzz_tests.blood` and the problem counts in `aorte/inv_tests.blood` are
+  not printed; their assertions still run. No verdict-store refusal appeared
+  in either run (the 1108s `--release --asan` cache failures stay recorded in
+  `PROOF_HOLES.md`).
+- `tools/sanitize.sh` gained a `--release-test` flag that appends the plain
+  `blood test --release` lane after the `--asan`/`--ubsan` lanes; the existing
+  `--release` flag (sanitizers in the release profile) is unchanged. The CI
+  `sanitizers` job runs the release lane as a final step with the same
+  bootstrap.
+- No release-only defect surfaced: no behaviour change, no test or budget
+  touched. `PROOF_HOLES.md` Sanitizer lane section records the command,
+  profile, counts and the `dbg` caveat. README/STATUS counts unchanged at 319;
   `blood check`, `blood lint` (0 warnings, 7 advice), `blood test` and
   `blood test aorte/inv_tests.blood` pass.

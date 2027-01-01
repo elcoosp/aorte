@@ -26,6 +26,11 @@ parity grid that closed the last two T4 tiers.
 - Fast scanner parity with `std.cli` found by the 585-argv grid: unknown
   subcommand tokens, `--` at a subcommand-only root, value-before-duplicate
   error precedence, and repeated delimiter-split fields.
+- Fast scanner parity found by the extended grids (1111 + 585 argvs): an
+  attached value on a value-less or negated flag now raises the new
+  `ScanError.UnexpectedValue`, an unknown long option on an
+  `allow_hyphen_values` node is refused instead of swallowed, and an extra
+  positional on a node without rest fails `UnexpectedArgument` immediately.
 - `clear_hits` no longer indexes past the fixed hit mask on nodes with more
   than 512 flags.
 - Fast table build allocation budget 39 -> 37; `describe_ping` budget 3 -> 2.

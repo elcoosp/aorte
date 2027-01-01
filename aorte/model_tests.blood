@@ -35,3 +35,36 @@ test "parses a long-only flag" {
     assert tls.help == "Enable TLS"
     assert tls.default == ""
 }
+
+const SUB_HELP: str = "Usage: serve [OPTIONS] <COMMAND>\n\nCommands:\n  add  Add one\n  rm   Remove one\n\nOptions:\n  -p, --port <PORT>  Listen port\n  -h, --help         Print help\n"
+
+test "names lists every option spelling then the subcommands" {
+    let doc = parse_help(SUB_HELP, "serve")
+    let names = doc.names()
+    assert names.len() == 6
+    assert names[0] == "--port"
+    assert names[1] == "-p"
+    assert names[2] == "--help"
+    assert names[3] == "-h"
+    assert names[4] == "add"
+    assert names[5] == "rm"
+}
+
+test "the first non-empty line before a section is the about" {
+    let doc = parse_help("Serve files\nSecond line\n\nUsage: serve\n", "serve")
+    assert doc.about == "Serve files"
+    assert doc.usage == "serve"
+}
+
+test "the first continuation line of an empty Usage header wins" {
+    let doc = parse_help("Usage:\n  serve <FILES>...\n  ignored\n", "serve")
+    assert doc.usage == "serve <FILES>..."
+}
+
+test "an option row mentioning Usage: does not open the usage section" {
+    let doc = parse_help("Usage: serve\n\nOptions:\n  -n, --name <N>  Show Usage: info\n", "serve")
+    assert doc.usage == "serve"
+    assert doc.options.len() == 1
+    assert doc.options[0].long == "--name"
+    assert doc.options[0].help == "Show Usage: info"
+}

@@ -982,6 +982,25 @@ pub fn field_index(table: FastTable, field: str) -> i64 {
     -1i64
 }
 
+/// The table index for `field` inside `node`'s own flag range, falling back to
+/// the table-wide first match when `node` declares no such field.
+pub fn field_in(table: FastTable, node: u32, field: str) -> i64 {
+    let n = table.nodes[node.to_u64()]
+    let i = n.flag_start.to_u64()
+    while i < n.flag_end.to_u64() {
+        if table.flags[i].field == field {
+            return i.to_i64()
+        }
+        i += 1
+    }
+    field_index(table, field)
+}
+
+/// A field handle resolved in the scan's selected node first.
+fn node_field(s: Scratch, table: FastTable, field: str) -> Field {
+    Field { idx: field_in(table, s.node, field) }
+}
+
 /// A reusable handle for `name`; pass it to the `*_at` accessors.
 pub fn FastTable.field(t: FastTable, name: str) -> Field {
     Field { idx: field_index(t, name) }
@@ -1029,7 +1048,7 @@ pub fn Scratch.count_at(s: Scratch, f: Field) -> u64 {
 
 /// How many times `field` was given.
 pub fn Scratch.count(s: Scratch, table: FastTable, field: str) -> u64 {
-    s.count_at(table.field(field))
+    s.count_at(node_field(s, table, field))
 }
 
 /// Whether a resolved field is on: the last hit wins, a negation turns it off.
@@ -1048,7 +1067,7 @@ pub fn Scratch.flag_at(s: Scratch, f: Field) -> bool {
 
 /// Whether `field` is on: the last hit wins, a negation turns it off.
 pub fn Scratch.flag(s: Scratch, table: FastTable, field: str) -> bool {
-    s.flag_at(table.field(field))
+    s.flag_at(node_field(s, table, field))
 }
 
 /// The last value for a resolved field, if any.
@@ -1081,12 +1100,12 @@ pub fn Scratch.text_view_at(s: Scratch, argv: Vec<str>, f: Field) -> Option<view
 
 /// The last value for `field` as a borrowed view into argv, if any.
 pub fn Scratch.text_view(s: Scratch, table: FastTable, argv: Vec<str>, field: str) -> Option<view str> {
-    s.text_view_at(argv, table.field(field))
+    s.text_view_at(argv, node_field(s, table, field))
 }
 
 /// The last value for `field`, if any.
 pub fn Scratch.text(s: Scratch, table: FastTable, argv: Vec<str>, field: str) -> Option<str> {
-    s.text_at(argv, table.field(field))
+    s.text_at(argv, node_field(s, table, field))
 }
 
 /// Extra value tokens consumed by an arity > 1 option for a resolved field.
@@ -1098,7 +1117,7 @@ pub fn Scratch.extras_at(s: Scratch, argv: Vec<str>, f: Field) -> Vec<str> {
 
 /// Extra value tokens consumed by an arity > 1 option for `field`.
 pub fn Scratch.extras(s: Scratch, table: FastTable, argv: Vec<str>, field: str) -> Vec<str> {
-    s.extras_at(argv, table.field(field))
+    s.extras_at(argv, node_field(s, table, field))
 }
 
 /// Fill a caller-owned Vec with the extra tokens for a resolved field, reusing its capacity.
@@ -1122,7 +1141,7 @@ pub fn Scratch.fill_extras_at(s: Scratch, argv: Vec<str>, f: Field, mut out: Vec
 
 /// Fill a caller-owned Vec with the extra tokens for `field`, reusing its capacity.
 pub fn Scratch.fill_extras(s: Scratch, table: FastTable, argv: Vec<str>, field: str, mut out: Vec<str>) {
-    s.fill_extras_at(argv, table.field(field), mut out)
+    s.fill_extras_at(argv, node_field(s, table, field), mut out)
 }
 
 /// Every value for a resolved field, in order, split by the declared delimiter.
@@ -1134,7 +1153,7 @@ pub fn Scratch.words_at(s: Scratch, table: FastTable, argv: Vec<str>, f: Field) 
 
 /// Every value for `field`, in order, split by the declared delimiter.
 pub fn Scratch.words(s: Scratch, table: FastTable, argv: Vec<str>, field: str) -> Vec<str> {
-    s.words_at(table, argv, table.field(field))
+    s.words_at(table, argv, node_field(s, table, field))
 }
 
 /// Fill a caller-owned Vec with every value for a resolved field, split by the
@@ -1170,7 +1189,7 @@ pub fn Scratch.fill_words_at(s: Scratch, table: FastTable, argv: Vec<str>, f: Fi
 /// Fill a caller-owned Vec with every value for `field`, split by the declared
 /// delimiter, reusing its capacity.
 pub fn Scratch.fill_words(s: Scratch, table: FastTable, argv: Vec<str>, field: str, mut out: Vec<str>) {
-    s.fill_words_at(table, argv, table.field(field), mut out)
+    s.fill_words_at(table, argv, node_field(s, table, field), mut out)
 }
 
 /// The `u64` value of a resolved field, or `fallback` when absent or unparseable.
@@ -1186,7 +1205,7 @@ pub fn Scratch.uint_at(s: Scratch, argv: Vec<str>, f: Field, fallback: u64) -> u
 
 /// The `u64` value of `field`, or `fallback` when absent or unparseable.
 pub fn Scratch.uint(s: Scratch, table: FastTable, argv: Vec<str>, field: str, fallback: u64) -> u64 {
-    s.uint_at(argv, table.field(field), fallback)
+    s.uint_at(argv, node_field(s, table, field), fallback)
 }
 
 /// Fill a caller-owned Vec with the positional rest, reusing its capacity.

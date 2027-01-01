@@ -1165,6 +1165,116 @@ test "INV-07 grid3: the fast scanner matches std.cli over every bounded argv" {
     }
 }
 
+@derive(cli.Command)
+pub enum SharedFieldCli {
+    Add {
+        @cli.Command(short: "f", long: "force", help: "Force")
+        force: bool = false,
+        @cli.Command(long: "name", help: "Name")
+        name: str = "",
+        @cli.Command(long: "count", help: "Count")
+        count: u64 = 0,
+        @cli.Command(long: "tag", delimiter: ",", help: "Tags")
+        tag: Vec<str> = [],
+    },
+    Rm {
+        @cli.Command(short: "f", long: "force", help: "Force")
+        force: bool = false,
+        @cli.Command(long: "name", help: "Name")
+        name: str = "",
+        @cli.Command(long: "count", help: "Count")
+        count: u64 = 0,
+        @cli.Command(long: "tag", delimiter: ",", help: "Tags")
+        tag: Vec<str> = [],
+    },
+}
+
+fn shared_field_table() -> FastTable {
+    fast_table(cli.describe<SharedFieldCli>("shared"), Ext.new("shared").delimiter("tag", ","))
+}
+
+fn shared_fields(v: SharedFieldCli) -> str {
+    match v {
+        SharedFieldCli.Add { force, name, count, tag } => {
+            let f = if force { "1" } else { "0" }
+            "add|${f}|${name}|${count}|${std.text.join(tag, ",")}"
+        },
+        SharedFieldCli.Rm { force, name, count, tag } => {
+            let f = if force { "1" } else { "0" }
+            "rm|${f}|${name}|${count}|${std.text.join(tag, ",")}"
+        },
+    }
+}
+
+fn shared_std_value(argv: Vec<str>) -> str {
+    try {
+        let v = cli.parse_spec<SharedFieldCli>(cli.describe<SharedFieldCli>("shared"), argv)?
+        "ok|${shared_fields(v)}"
+    } catch {
+        u => "err|${usage_outcome(u)}",
+    }
+}
+
+fn shared_fast_value(t: FastTable, argv: Vec<str>) -> str {
+    try {
+        let s = Scratch.new()
+        let _ = scan(t, argv, mut s)?
+        let sub = s.sub(t)
+        let f = if s.flag(t, "force") { "1" } else { "0" }
+        let name = s.text(t, argv, "name") ?? ""
+        let count = s.uint(t, argv, "count", 0)
+        let tag = std.text.join(s.words(t, argv, "tag"), ",")
+        "ok|${sub}|${f}|${name}|${count}|${tag}"
+    } catch {
+        ScanError.UnknownFlag { .. } => "err|UnknownFlag",
+        ScanError.MissingValue { .. } => "err|MissingValue",
+        ScanError.Duplicate { .. } => "err|Duplicate",
+        ScanError.Overflow { .. } => "err|Overflow",
+        ScanError.UnexpectedArgument { .. } => "err|UnexpectedArgument",
+        ScanError.UnknownSubcommand { .. } => "err|UnknownSubcommand",
+        ScanError.MissingRequired { .. } => "err|MissingRequired",
+        ScanError.MissingSubcommand { .. } => "err|MissingSubcommand",
+        ScanError.MissingDependency { .. } => "err|MissingDependency",
+        ScanError.Conflict { .. } => "err|Conflict",
+        ScanError.UnexpectedValue { flag } => "err|UnexpectedValue",
+    }
+}
+
+test "INV-07 shared names: fields resolve inside the selected node" {
+    let t = shared_field_table()
+    let vectors: Vec<Vec<str>> = [
+        ["add"],
+        ["add", "--force", "--name", "ana", "--count", "2", "--tag=a,b"],
+        ["add", "-f", "--name=ana"],
+        ["rm"],
+        ["rm", "--force"],
+        ["rm", "-f"],
+        ["rm", "--force", "--name", "bob", "--count", "3", "--tag=c,d"],
+    ]
+    let i: u64 = 0
+    while i < vectors.len() {
+        let argv = vectors[i].clone()
+        let got = shared_fast_value(t, argv)
+        let want = shared_std_value(argv)
+        if got != want {
+            assert "SHARED MISMATCH [${std.text.join(argv, " ")}] fast=${got} std=${want}" == ""
+        }
+        i += 1
+    }
+    let argv: Vec<str> = ["rm", "--force", "--name", "bob", "--count", "3", "--tag=c,d"]
+    let s = Scratch.new()
+    let _ = scan(t, argv, mut s)?
+    assert s.sub(t) == "rm"
+    assert s.flag(t, "force")
+    assert s.count(t, "force") == 1
+    assert (s.text(t, argv, "name") ?? "") == "bob"
+    assert s.uint(t, argv, "count", 0) == 3
+    let words = s.words(t, argv, "tag")
+    assert words.len() == 2
+    assert words[0] == "c"
+    assert words[1] == "d"
+}
+
 test "lookup_long compares stay within the search bound" {
     let t = fast_forty()
     let n = t.nodes[0].long_slots.len()

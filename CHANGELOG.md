@@ -7,7 +7,7 @@ parity grid that closed the last two T4 tiers.
 
 ### Upgrade notes
 - Blood 0.0.29: `package.lock` refreshed (`config`/`toml`/`verify` moved). New
-  lint advice `trivial_alias` and `forwarding_twin` fires on seven public
+  lint advice `trivial_alias` and `forwarding_twin` fires on six public
   entry points whose printed fix removes them; they are kept for the superset
   contract and recorded in `PROOF_HOLES.md`.
 
@@ -15,8 +15,8 @@ parity grid that closed the last two T4 tiers.
 - `inv.toml` invariant registry (23 invariants) with `aorte/inv_tests.blood`
   and the committed tier ratchet `inv.baseline.toml`: a tier may only drop, and
   a drop must lower the baseline in the same change.
-- Bounded exhaustive proofs replace fuzz residue for 15 invariants (tiers today
-  T0=8, T2=15, T4=0).
+- Bounded exhaustive proofs replace fuzz residue for the 13 invariants that were
+  T4 (tiers today T0=8, T2=15, T4=0).
 - Zero-allocation fast accessors: `fill_words_at`/`fill_words`,
   `fill_extras_at`/`fill_extras`, `text_view_at`/`text_view` (INV-22), and the
   `with_repeat` policy for repeated delimiter-split fields.

@@ -16,11 +16,11 @@ justification = ""
 
 [[inv]]
 id = "INV-02"
-statement = "The fast scan path allocates zero heap memory on the happy path (@budget(max_heap_allocs: 0))."
+statement = "The fast scan path allocates zero heap memory on the happy path (@budget(max_heap_allocs: 0)), except an attached value on a toggle-typed flag (`--toggle=true`), which asks std.cli once and is pinned at 19 heap allocations (a documented escape, PROOF_HOLES.md)."
 tier = "T0"
 target = "T0"
 status = "enforced"
-mechanism = "aorte/fast_tests.blood::fast scan allocates nothing"
+mechanism = "aorte/fast_tests.blood::fast scan allocates nothing | aorte/fast_tests.blood::INV-07 toggle attached value scan allocation is pinned"
 gate = "G2"
 justification = ""
 

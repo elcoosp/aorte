@@ -4,7 +4,7 @@
 updated: 2027-01-01
 toolchain: blood 0.0.29
 phase: R1–R6
-tests: 309 passing
+tests: 310 passing
 lint: clean (0 warnings, 7 advice)
 ```
 
@@ -470,3 +470,12 @@ lint: clean (0 warnings, 7 advice)
   README/STATUS test count updated to 309.
 - Verified: `blood check` ok, `blood lint` 0 warnings (7 advice), `blood test`
   309 passed, `blood test aorte/inv_tests.blood` passed.
+
+## Toggle allocation pinned (2027-01-01, blood 0.0.29)
+
+- The attached-toggle scan path (`--toggle=true`) allocates 19 heap allocations because
+  `attached_is_toggle` runs one `cli.matches` probe to learn the option kind; std.cli exposes
+  no kind accessor and the help row is identical for `Kind.Toggle` and `Kind.Flag`.
+- Pinned with `@budget(max_heap_allocs: 19)` in `aorte/fast_tests.blood`
+  (`toggle_attached_budget`), recorded as an escape in PROOF_HOLES.md and named in the INV-02
+  statement, which no longer claims a blanket zero allocation on the happy path.

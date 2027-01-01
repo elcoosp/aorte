@@ -4,7 +4,7 @@
 updated: 2027-01-01
 toolchain: blood 0.0.29
 phase: R1–R6
-tests: 298 passing
+tests: 302 passing
 lint: clean (0 warnings, 7 advice)
 ```
 
@@ -364,3 +364,26 @@ lint: clean (0 warnings, 7 advice)
   in `PROOF_HOLES.md`.
 - Verified: `blood check` ok, `blood lint` 0 warnings (7 advice), `blood test`
   297 passed, `blood test aorte/inv_tests.blood` passed.
+
+## Parity grid wave 2 (2027-01-01, blood 0.0.29)
+
+- Extended the bounded parity grid to the areas the first alphabet did not
+  reach: `Grid2Cli` (1111 argvs from `--pair`, `--pair=x`, `x`, `--opt=a`,
+  `--opt=b`, `--item=a`, `--no-tls`, `--no-tls=1`, `-1`, `--nope`: arity-2
+  pair, last-wins option, repeated non-delimited Vec, negated flag with an
+  attached value, allow_hyphen_values positionals) and `Grid2NestCli` (585
+  argvs from `add`, `rm`, `-f`, `db`, `vacuum`, `--full`, `x`, `--nope`: rm
+  `-f`, operand list, nested db/vacuum/purge subcommands).
+- The grid found three fast-scanner divergences from `std.cli`: an attached
+  value on a flag that takes none (including a negated flag) reported
+  `UnknownFlag` instead of `UnexpectedValue`, an unknown long option on an
+  `allow_hyphen_values` node was captured as an operand instead of
+  `UnknownFlag`, and an extra positional on a node without `has_rest` was
+  reported after later tokens instead of at the overflowing token (so
+  `add x --nope` reported `UnknownFlag` instead of `UnexpectedArgument`).
+- Fixed in `aorte/fast.blood`: `ScanError.UnexpectedValue` added and raised
+  for attached values on value-less and negated flags; long options no longer
+  consult `allow_hyphen_values` (single-hyphen tokens still do); `push_rest`
+  now reports `UnexpectedArgument` at the overflowing token.
+- Verified: `blood check` ok, `blood lint` 0 warnings (7 advice), `blood test`
+  302 passed, `blood test aorte/inv_tests.blood` passed.

@@ -266,3 +266,182 @@ test "INV-06 grid: aorte.parse matches std.cli over every bounded argv" {
     }
 }
 
+/// The second grid's root command: an optional arity-2 pair, a last-wins
+/// option, a repeatable non-delimited list, a negated flag and hyphen-tolerant
+/// positionals.
+@derive(cli.Command)
+pub struct Grid2Cli {
+    @cli.Command(long: "pair", arity: 2, help: "Pair")
+    pair: Option<(str, str)> = .None,
+    @cli.Command(long: "opt", last_wins: true, help: "Option")
+    opt: str = "",
+    @cli.Command(long: "item", help: "Item")
+    item: Vec<str> = [],
+    @cli.Command(long: "tls", negate: "--no-tls", help: "Enable TLS")
+    tls: bool = false,
+    @cli.Command(positional: true, allow_hyphen_values: true, help: "Values")
+    vals: Vec<str> = [],
+}
+
+/// The `aorte.Ext` configuring the second grid: the `--no-tls` negation.
+pub fn grid2_ext() -> Ext {
+    Ext.new("grid2").negate("tls")
+}
+
+/// The `cli.Spec` of `Grid2Cli`, the std.cli side of the second grid.
+pub fn grid2_spec() -> cli.Spec {
+    cli.describe<Grid2Cli>("grid2")
+}
+
+/// The argv token pool of the second grid: arity-2 spellings, last-wins
+/// repeats, repeated non-delimited values, a negated flag with and without an
+/// attached value, a hyphen token and junk.
+pub fn grid2_tokens() -> Vec<str> {
+    ["--pair", "--pair=x", "x", "--opt=a", "--opt=b", "--item=a", "--no-tls", "--no-tls=1", "-1", "--nope"]
+}
+
+/// `Grid2Cli` flattened to one `|`-separated string so both lanes compare equal.
+pub fn grid2_fields(v: Grid2Cli) -> str {
+    let pair = match v.pair {
+        .Some(p) => "some|${p.0},${p.1}",
+        .None => "none",
+    }
+    let t = if v.tls { "1" } else { "0" }
+    "${pair}|${v.opt}|${std.text.join(v.item, ",")}|${t}|${std.text.join(v.vals, ",")}"
+}
+
+/// `argv` parsed by std.cli against `Grid2Cli` and flattened, or `err|<outcome>`.
+pub fn grid2_std_value(argv: Vec<str>) -> str {
+    try {
+        let v = cli.parse_spec<Grid2Cli>(grid2_spec(), argv)?
+        "ok|${grid2_fields(v)}"
+    } catch {
+        u => "err|${usage_outcome(u)}",
+    }
+}
+
+fn grid2_parse_value(argv: Vec<str>) -> str {
+    try {
+        let v = parse<Grid2Cli>(grid2_ext(), argv)?
+        "ok|${grid2_fields(v)}"
+    } catch {
+        u => "err|${usage_outcome(u)}",
+    }
+}
+
+test "INV-06 grid2: aorte.parse matches std.cli over every bounded argv" {
+    let vectors = grid_vectors(grid2_tokens())
+    assert vectors.len() == 1111
+    let i: u64 = 0
+    while i < vectors.len() {
+        let argv = vectors[i].clone()
+        let got = grid2_parse_value(argv)
+        let want = grid2_std_value(argv)
+        if got != want {
+            assert "GRID2 MISMATCH [${std.text.join(argv, " ")}] parse=${got} std=${want}" == ""
+        }
+        i += 1
+    }
+}
+
+/// One nested subcommand's leaf command.
+@derive(cli.Command, Copy)
+pub enum Grid2Db {
+    Vacuum {
+        @cli.Command(long: "full", help: "Full")
+        full: bool = false,
+    },
+    Purge {
+        @cli.Command(short: "p", long: "purge", help: "Purge")
+        purge: bool = false,
+    },
+}
+
+/// The nested grid's root: subcommands with a short flag, an operand list and
+/// a nested subcommand tree.
+@derive(cli.Command)
+pub enum Grid2NestCli {
+    Add {
+        @cli.Command(short: "n", long: "name", help: "Name")
+        name: str = "",
+    },
+    Rm {
+        @cli.Command(short: "f", long: "force", help: "Force")
+        force: bool = false,
+        @cli.Command(positional: true, help: "Operands")
+        operands: Vec<str> = [],
+    },
+    Db(Grid2Db),
+}
+
+/// The `aorte.Ext` configuring the nested grid.
+pub fn grid2nest_ext() -> Ext {
+    Ext.new("grid2nest")
+}
+
+/// The `cli.Spec` of `Grid2NestCli`, the std.cli side of the nested grid.
+pub fn grid2nest_spec() -> cli.Spec {
+    cli.describe<Grid2NestCli>("grid2nest")
+}
+
+/// The argv token pool of the nested grid: subcommand names at three levels,
+/// the rm short flag, a nested long flag, an operand and junk.
+pub fn grid2nest_tokens() -> Vec<str> {
+    ["add", "rm", "-f", "db", "vacuum", "--full", "x", "--nope"]
+}
+
+/// `Grid2NestCli` flattened to one `|`-separated string so both lanes compare equal.
+pub fn grid2nest_fields(v: Grid2NestCli) -> str {
+    match v {
+        Grid2NestCli.Add { name } => "add|${name}",
+        Grid2NestCli.Rm { force, operands } => {
+            let f = if force { "1" } else { "0" }
+            "rm|${f}|${std.text.join(operands, ",")}"
+        },
+        Grid2NestCli.Db(inner) => match inner {
+            Grid2Db.Vacuum { full } => {
+                let f = if full { "1" } else { "0" }
+                "db|vacuum|${f}"
+            },
+            Grid2Db.Purge { purge } => {
+                let p = if purge { "1" } else { "0" }
+                "db|purge|${p}"
+            },
+        },
+    }
+}
+
+/// `argv` parsed by std.cli against `Grid2NestCli` and flattened, or `err|<outcome>`.
+pub fn grid2nest_std_value(argv: Vec<str>) -> str {
+    try {
+        let v = cli.parse_spec<Grid2NestCli>(grid2nest_spec(), argv)?
+        "ok|${grid2nest_fields(v)}"
+    } catch {
+        u => "err|${usage_outcome(u)}",
+    }
+}
+
+fn grid2nest_parse_value(argv: Vec<str>) -> str {
+    try {
+        let v = parse<Grid2NestCli>(grid2nest_ext(), argv)?
+        "ok|${grid2nest_fields(v)}"
+    } catch {
+        u => "err|${usage_outcome(u)}",
+    }
+}
+
+test "INV-06 grid2: nested subcommands match std.cli over every bounded argv" {
+    let vectors = grid_vectors(grid2nest_tokens())
+    assert vectors.len() == 585
+    let i: u64 = 0
+    while i < vectors.len() {
+        let argv = vectors[i].clone()
+        let got = grid2nest_parse_value(argv)
+        let want = grid2nest_std_value(argv)
+        if got != want {
+            assert "NEST MISMATCH [${std.text.join(argv, " ")}] parse=${got} std=${want}" == ""
+        }
+        i += 1
+    }
+}
+

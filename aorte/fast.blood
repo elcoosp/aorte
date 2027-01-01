@@ -114,6 +114,7 @@ pub enum ScanError {
     MissingSubcommand { },
     MissingDependency { field: str, other: str },
     Conflict { field: str, other: str },
+    UnexpectedValue { flag: str },
 }
 
 /// An empty scratch.
@@ -768,7 +769,7 @@ fn add_extra(mut s: Scratch, hit: u32, token_index: u32) -> () fails { ScanError
     s.extra_count[hit.to_u64()] += 1u32
 }
 
-fn push_rest(mut s: Scratch, at: u32) -> () fails { ScanError } {
+fn push_rest(mut s: Scratch, table: FastTable, argv: Vec<str>, at: u32) -> () fails { ScanError } {
     let len = s.rest_len.to_u64()
     if len < SLOTS {
         s.rest[len] = at
@@ -778,6 +779,10 @@ fn push_rest(mut s: Scratch, at: u32) -> () fails { ScanError } {
         fail ScanError.Overflow { slot: "rest" }
     }
     s.rest_len += 1u32
+    let node = table.nodes[s.node.to_u64()]
+    if !node.has_rest && s.rest_len > node.positional_count {
+        fail ScanError.UnexpectedArgument { token: argv[at.to_u64()].clone() }
+    }
 }
 
 fn eq_at(tok: str) -> u64 {
@@ -800,7 +805,7 @@ pub fn scan(table: FastTable, argv: Vec<str>, mut s: Scratch) -> u32 fails { Sca
     while i < argv.len() {
         let tok = argv[i]
         if s.after_dd {
-            push_rest(mut s, i.to_u32())?
+            push_rest(mut s, table, argv, i.to_u32())?
         } else if tok == "--" {
             s.after_dd = true
         } else if tok.len() > 2 && tok.starts_with("--") {
@@ -808,22 +813,17 @@ pub fn scan(table: FastTable, argv: Vec<str>, mut s: Scratch) -> u32 fails { Sca
             let name = tok[0..eq]
             let idx = flag_index_long(table, s.node, name)
             if idx < 0 {
-                let hyphen_ok = table.nodes[s.node.to_u64()].allow_hyphen_values
                 if name.starts_with("--no-") {
                     let base = "--${name[5..name.len()]}"
                     let bidx = flag_index_long(table, s.node, base)
                     if bidx >= 0 && table.flags[bidx.to_u64()].negate {
                         if eq < tok.len() {
-                            fail ScanError.UnknownFlag { token: tok[0..eq].clone() }
+                            fail ScanError.UnexpectedValue { flag: tok[0..eq].clone() }
                         }
                         push_hit(mut s, table, bidx, FALSE_ARG, 0u32)?
-                    } else if hyphen_ok {
-                        push_rest(mut s, i.to_u32())?
                     } else {
                         fail ScanError.UnknownFlag { token: tok[0..eq].clone() }
                     }
-                } else if hyphen_ok {
-                    push_rest(mut s, i.to_u32())?
                 } else {
                     fail ScanError.UnknownFlag { token: tok[0..eq].clone() }
                 }
@@ -860,7 +860,7 @@ pub fn scan(table: FastTable, argv: Vec<str>, mut s: Scratch) -> u32 fails { Sca
                     i += arity
                 }
             } else if eq < tok.len() {
-                fail ScanError.UnknownFlag { token: name.clone() }
+                fail ScanError.UnexpectedValue { flag: name.clone() }
             } else {
                 push_hit(mut s, table, idx, NO_ARG, 0u32)?
             }
@@ -925,7 +925,7 @@ pub fn scan(table: FastTable, argv: Vec<str>, mut s: Scratch) -> u32 fails { Sca
                 }
             }
             if rest_it {
-                push_rest(mut s, i.to_u32())?
+                push_rest(mut s, table, argv, i.to_u32())?
             }
         } else {
             let sub = sub_index(table, s.node, tok)
@@ -935,7 +935,7 @@ pub fn scan(table: FastTable, argv: Vec<str>, mut s: Scratch) -> u32 fails { Sca
             } else if table.nodes[s.node.to_u64()].subs.len() > 0 && table.nodes[s.node.to_u64()].positional_count == 0u32 {
                 fail ScanError.UnknownSubcommand { token: tok.clone() }
             } else {
-                push_rest(mut s, i.to_u32())?
+                push_rest(mut s, table, argv, i.to_u32())?
             }
         }
         i += 1

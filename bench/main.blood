@@ -178,6 +178,7 @@ pub fn main() -> u8 needs { std.sys.Stdio } {
             aorte.ScanError.MissingSubcommand { .. } => 0u32,
             aorte.ScanError.MissingDependency { .. } => 0u32,
             aorte.ScanError.Conflict { .. } => 0u32,
+            aorte.ScanError.UnexpectedValue { flag } => 0u32,
         }
         fsum += hits.to_u64()
         y += 1
@@ -201,6 +202,7 @@ pub fn main() -> u8 needs { std.sys.Stdio } {
             aorte.ScanError.MissingSubcommand { .. } => 0u32,
             aorte.ScanError.MissingDependency { .. } => 0u32,
             aorte.ScanError.Conflict { .. } => 0u32,
+            aorte.ScanError.UnexpectedValue { flag } => 0u32,
         }
         fcsum += hits.to_u64()
         fci += 1
@@ -223,6 +225,7 @@ pub fn main() -> u8 needs { std.sys.Stdio } {
         aorte.ScanError.MissingSubcommand { .. } => 0u32,
         aorte.ScanError.MissingDependency { .. } => 0u32,
         aorte.ScanError.Conflict { .. } => 0u32,
+        aorte.ScanError.UnexpectedValue { flag } => 0u32,
     }
     let a0 = std.perf.now_ns()
     let ai: u64 = 0
@@ -273,6 +276,7 @@ pub fn main() -> u8 needs { std.sys.Stdio } {
             aorte.ScanError.MissingSubcommand { .. } => 0u32,
             aorte.ScanError.MissingDependency { .. } => 0u32,
             aorte.ScanError.Conflict { .. } => 0u32,
+            aorte.ScanError.UnexpectedValue { flag } => 0u32,
         }
         spill_total += spill_scratch.rest_len.to_u64()
         spi += 1

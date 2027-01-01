@@ -48,6 +48,7 @@ fn scan_either(t: FastTable, argv: Vec<str>, mut s: Scratch) -> u32 {
         ScanError.MissingSubcommand { .. } => 0u32,
         ScanError.MissingDependency { .. } => 0u32,
         ScanError.Conflict { .. } => 0u32,
+        ScanError.UnexpectedValue { flag } => 0u32,
     }
 }
 
@@ -123,6 +124,7 @@ test "unknown flags and missing values are refused" {
         ScanError.MissingSubcommand { .. } => "subcommand-missing",
         ScanError.MissingDependency { field, other } => "dependency:${field}",
         ScanError.Conflict { field, other } => "conflict:${field}",
+        ScanError.UnexpectedValue { flag } => "unexpected-value:${flag}",
     }
     assert bad == "unknown:--nope"
     let argv2: Vec<str> = ["--port"]
@@ -141,6 +143,7 @@ test "unknown flags and missing values are refused" {
         ScanError.MissingSubcommand { .. } => "subcommand-missing",
         ScanError.MissingDependency { .. } => "dependency",
         ScanError.Conflict { .. } => "conflict",
+        ScanError.UnexpectedValue { flag } => "unexpected-value",
     }
     assert bad2 == "missing:--port"
 }
@@ -237,6 +240,7 @@ test "the fast scan agrees with std on accept vs reject" {
             ScanError.MissingSubcommand { .. } => "err",
             ScanError.MissingDependency { .. } => "err",
             ScanError.Conflict { .. } => "err",
+            ScanError.UnexpectedValue { flag } => "err",
         }
         let std_ok = run_case<FastServe>(ext, argv)
         let std_class = if std_ok == "ok" { "ok" } else { "err" }
@@ -259,6 +263,7 @@ fn scan_budget(t: FastTable, argv: Vec<str>) -> u64 {
         ScanError.MissingSubcommand { .. } => 0u32,
         ScanError.MissingDependency { .. } => 0u32,
         ScanError.Conflict { .. } => 0u32,
+        ScanError.UnexpectedValue { flag } => 0u32,
     }
     s.count(t, "port") + s.count(t, "tls") + s.uint(t, argv, "port", 0)
 }
@@ -294,6 +299,7 @@ test "the fast path agrees with std across the generated fuzz corpus" {
             ScanError.MissingSubcommand { .. } => "err",
             ScanError.MissingDependency { .. } => "err",
             ScanError.Conflict { .. } => "err",
+            ScanError.UnexpectedValue { flag } => "err",
         }
         let std_outcome = run_case<FastServe>(ext, argv.clone())
         let std_class = if std_outcome == "ok" { "ok" } else { "err" }
@@ -597,6 +603,7 @@ test "hit mask deduplicates flags in every word without copying the scratch" {
         ScanError.MissingSubcommand { .. } => "other",
         ScanError.MissingDependency { .. } => "other",
         ScanError.Conflict { .. } => "other",
+        ScanError.UnexpectedValue { flag } => "other",
     }
     assert low == "duplicate:--f00"
     let dup64_argv: Vec<str> = ["--f64", "1", "--f64", "2"]
@@ -615,6 +622,7 @@ test "hit mask deduplicates flags in every word without copying the scratch" {
         ScanError.MissingSubcommand { .. } => "other",
         ScanError.MissingDependency { .. } => "other",
         ScanError.Conflict { .. } => "other",
+        ScanError.UnexpectedValue { flag } => "other",
     }
     assert high == "duplicate:--f64"
 }
@@ -690,6 +698,7 @@ test "200 positionals spill into a caller-owned vec" {
         ScanError.MissingSubcommand { .. } => "other",
         ScanError.MissingDependency { .. } => "other",
         ScanError.Conflict { .. } => "other",
+        ScanError.UnexpectedValue { flag } => "other",
     }
     assert without == "overflow:rest"
 }
@@ -984,6 +993,7 @@ fn grid_fast_value(t: FastTable, argv: Vec<str>) -> str {
         ScanError.MissingSubcommand { .. } => "err|MissingSubcommand",
         ScanError.MissingDependency { .. } => "err|MissingDependency",
         ScanError.Conflict { .. } => "err|Conflict",
+        ScanError.UnexpectedValue { flag } => "err|UnexpectedValue",
     }
 }
 
@@ -998,6 +1008,116 @@ test "INV-07 grid: the fast scanner matches std.cli over every bounded argv" {
         let want = grid_std_value(argv)
         if got != want {
             assert "GRID MISMATCH [${std.text.join(argv, " ")}] fast=${got} std=${want}" == ""
+        }
+        i += 1
+    }
+}
+
+fn grid2_table() -> FastTable {
+    let base = fast_table(cli.describe<Grid2Cli>("grid2"), grid2_ext())
+    let lw = with_last_wins(base, "opt")
+    let rep = with_repeat(lw, "item")
+    with_allow_hyphen_values(rep, "grid2")
+}
+
+fn grid2_fast_value(t: FastTable, argv: Vec<str>) -> str {
+    try {
+        let s = Scratch.new()
+        let _ = scan(t, argv, mut s)?
+        let pair = if s.count(t, "pair") == 0 {
+            "none"
+        } else {
+            let a = s.text(t, argv, "pair") ?? ""
+            let extra = s.extras(t, argv, "pair")
+            let b = if extra.len() > 0 { extra[0].clone() } else { "" }
+            "some|${a},${b}"
+        }
+        let opt = s.text(t, argv, "opt") ?? ""
+        let items = s.words(t, argv, "item")
+        let tls = if s.flag(t, "tls") { "1" } else { "0" }
+        let vals = s.rest(argv)
+        "ok|${pair}|${opt}|${std.text.join(items, ",")}|${tls}|${std.text.join(vals, ",")}"
+    } catch {
+        ScanError.UnknownFlag { .. } => "err|UnknownFlag",
+        ScanError.MissingValue { .. } => "err|MissingValue",
+        ScanError.Duplicate { .. } => "err|Duplicate",
+        ScanError.Overflow { .. } => "err|Overflow",
+        ScanError.UnexpectedArgument { .. } => "err|UnexpectedArgument",
+        ScanError.UnknownSubcommand { .. } => "err|UnknownSubcommand",
+        ScanError.MissingRequired { .. } => "err|MissingRequired",
+        ScanError.MissingSubcommand { .. } => "err|MissingSubcommand",
+        ScanError.MissingDependency { .. } => "err|MissingDependency",
+        ScanError.Conflict { .. } => "err|Conflict",
+        ScanError.UnexpectedValue { flag } => "err|UnexpectedValue",
+    }
+}
+
+fn grid2nest_table() -> FastTable {
+    fast_table(cli.describe<Grid2NestCli>("grid2nest"), grid2nest_ext())
+}
+
+fn grid2nest_fast_value(t: FastTable, argv: Vec<str>) -> str {
+    try {
+        let s = Scratch.new()
+        let _ = scan(t, argv, mut s)?
+        let sub = s.sub(t)
+        if sub == "add" {
+            let name = s.text(t, argv, "name") ?? ""
+            "ok|add|${name}"
+        } else if sub == "rm" {
+            let f = if s.flag(t, "force") { "1" } else { "0" }
+            "ok|rm|${f}|${std.text.join(s.rest(argv), ",")}"
+        } else if sub == "vacuum" {
+            let f = if s.flag(t, "full") { "1" } else { "0" }
+            "ok|db|vacuum|${f}"
+        } else if sub == "purge" {
+            let p = if s.flag(t, "purge") { "1" } else { "0" }
+            "ok|db|purge|${p}"
+        } else {
+            "ok|root|${sub}"
+        }
+    } catch {
+        ScanError.UnknownFlag { .. } => "err|UnknownFlag",
+        ScanError.MissingValue { .. } => "err|MissingValue",
+        ScanError.Duplicate { .. } => "err|Duplicate",
+        ScanError.Overflow { .. } => "err|Overflow",
+        ScanError.UnexpectedArgument { .. } => "err|UnexpectedArgument",
+        ScanError.UnknownSubcommand { .. } => "err|UnknownSubcommand",
+        ScanError.MissingRequired { .. } => "err|MissingRequired",
+        ScanError.MissingSubcommand { .. } => "err|MissingSubcommand",
+        ScanError.MissingDependency { .. } => "err|MissingDependency",
+        ScanError.Conflict { .. } => "err|Conflict",
+        ScanError.UnexpectedValue { flag } => "err|UnexpectedValue",
+    }
+}
+
+test "INV-07 grid2: the fast scanner matches std.cli over every bounded argv" {
+    let t = grid2_table()
+    let vectors = grid_vectors(grid2_tokens())
+    assert vectors.len() == 1111
+    let i: u64 = 0
+    while i < vectors.len() {
+        let argv = vectors[i].clone()
+        let got = grid2_fast_value(t, argv)
+        let want = grid2_std_value(argv)
+        if got != want {
+            assert "GRID2 MISMATCH [${std.text.join(argv, " ")}] fast=${got} std=${want}" == ""
+        }
+        i += 1
+    }
+}
+
+test "INV-07 grid2: nested subcommands match std.cli over every bounded argv" {
+    let t = grid2nest_table()
+    let vectors = grid_vectors(grid2nest_tokens())
+    assert vectors.len() == 585
+    let i: u64 = 0
+    while i < vectors.len() {
+        let argv = vectors[i].clone()
+        let got = grid2nest_fast_value(t, argv)
+        let want = grid2nest_std_value(argv)
+        if got != want {
+            assert "NEST MISMATCH [${std.text.join(argv, " ")}] fast=${got} std=${want}" == ""
         }
         i += 1
     }

@@ -56,14 +56,24 @@ its justification, and the lint gate must stay at zero warnings.
 
 ## Parity grid scope (INV-06, INV-07)
 
-The 585-argv grid is a T2 bounded proof, not a language-equivalence proof.
-INV-06 compares `aorte.parse` with `cli.parse_spec`, which it wraps, so that
-grid exercises the wrapper and `Ext` plumbing rather than an independent
-evaluator; INV-07 compares the fast scanner, which is independent, against the
-same reference. The grid's alphabet covers `-n`, `--name=ana`, `--tag=a,b`,
-`--no-tls`, `add`, `--`, `x` and `--nope`, so the `rm` subcommand's `-f` and
-attached values on negated flags are covered by the corpus and fuzz lanes, not
-by the grid.
+The grids are T2 bounded proofs, not language-equivalence proofs. INV-06
+compares `aorte.parse` with `cli.parse_spec`, which it wraps, so the grids
+exercise the wrapper and `Ext` plumbing rather than an independent evaluator;
+INV-07 compares the fast scanner, which is independent, against the same
+reference. Three bounded grids run over length <= 3 argvs: the 585-argv
+`GridCli` grid over `-n`, `--name=ana`, `--tag=a,b`, `--no-tls`, `add`, `--`,
+`x` and `--nope`; the 1111-argv `Grid2Cli` grid over `--pair`, `--pair=x`, `x`,
+`--opt=a`, `--opt=b`, `--item=a`, `--no-tls`, `--no-tls=1`, `-1` and `--nope`
+(arity-2 pair, last-wins option, repeated non-delimited Vec, negated flag with
+an attached value, allow_hyphen_values positionals); and the 585-argv
+`Grid2NestCli` grid over `add`, `rm`, `-f`, `db`, `vacuum`, `--full`, `x` and
+`--nope` (`rm -f`, operand list, nested `db`/`vacuum`/`purge` subcommands).
+The `with_repeat`, `with_last_wins` and `with_allow_hyphen_values` policy bits
+are opt-in on the fast table because the help text carries no such bit, so the
+second grid mirrors the derived spec's declared attributes explicitly. What the
+bounded grids still do not reach — argvs longer than 3 tokens, flags on nodes
+deeper than the alphabets exercise together, and byte-level hostile tokens —
+is covered by the conformance corpus, the fuzz lane and the adversarial tests.
 
 ## Bounded model check and model/code correspondence
 

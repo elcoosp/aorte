@@ -212,7 +212,7 @@ test "scan refuses an attached value on a negated flag" {
         let _ = scan(table, ["--no-tls=1"], mut s)?
         "ok"
     } catch {
-        ScanError.UnknownFlag { .. } => "refused",
+        ScanError.UnexpectedValue { .. } => "refused",
         _ => ?,
     }
     assert out == "refused"

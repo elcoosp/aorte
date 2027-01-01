@@ -266,6 +266,7 @@ fn scan_error_kind(argv: Vec<str>, table: aorte.FastTable) -> str {
         aorte.ScanError.MissingSubcommand { .. } => "MissingSubcommand",
         aorte.ScanError.MissingDependency { .. } => "MissingDependency",
         aorte.ScanError.Conflict { .. } => "Conflict",
+        aorte.ScanError.UnexpectedValue { flag } => "UnexpectedValue",
     }
 }
 
@@ -294,6 +295,7 @@ fn scan_verdict(ext: aorte.Ext, table: aorte.FastTable, argv: Vec<str>) -> str {
         aorte.ScanError.MissingSubcommand { .. } => "MissingSubcommand",
         aorte.ScanError.MissingDependency { .. } => "MissingDependency",
         aorte.ScanError.Conflict { .. } => "Conflict",
+        aorte.ScanError.UnexpectedValue { flag } => "UnexpectedValue",
     }
 }
 
@@ -331,6 +333,7 @@ pub fn check_scan_arg(argv: Vec<str>) -> Option<str> {
         aorte.ScanError.MissingSubcommand { .. } => return .Some("argv [${std.text.join(argv, "|")}]: second scan failed"),
         aorte.ScanError.MissingDependency { .. } => return .Some("argv [${std.text.join(argv, "|")}]: second scan failed"),
         aorte.ScanError.Conflict { .. } => return .Some("argv [${std.text.join(argv, "|")}]: second scan failed"),
+        aorte.ScanError.UnexpectedValue { flag } => return .Some("argv [${std.text.join(argv, "|")}]: second scan failed"),
     }
     let cfg: str = s.text(table, argv, "config") ?? ""
     let got: str = "tls=${s.flag(table, "tls")} verbose=${s.flag(table, "verbose")} trace=${s.flag(table, "trace")} config='${cfg}' files=${show_words(s.rest(argv))}"
@@ -400,6 +403,7 @@ pub fn check_tree_arg(argv: Vec<str>) -> Option<str> {
         aorte.ScanError.MissingSubcommand { .. } => return .Some("tree argv [${std.text.join(argv, "|")}]: second scan failed"),
         aorte.ScanError.MissingDependency { .. } => return .Some("tree argv [${std.text.join(argv, "|")}]: second scan failed"),
         aorte.ScanError.Conflict { .. } => return .Some("tree argv [${std.text.join(argv, "|")}]: second scan failed"),
+        aorte.ScanError.UnexpectedValue { flag } => return .Some("tree argv [${std.text.join(argv, "|")}]: second scan failed"),
     }
     let got: str = tree_scan_facts(s, table, argv)
     let want: str = tree_facts(t)
@@ -504,6 +508,7 @@ pub fn check_bytes_arg(argv: Vec<str>) -> Option<str> {
         aorte.ScanError.MissingSubcommand { .. } => "MissingSubcommand",
         aorte.ScanError.MissingDependency { .. } => "MissingDependency",
         aorte.ScanError.Conflict { .. } => "Conflict",
+        aorte.ScanError.UnexpectedValue { flag } => "UnexpectedValue",
     }
     if scanned == "ok" || parsed == "ok" {
         return .Some("raw argv [${std.text.join(argv, "|")}]: scan=${scanned} parse_fast=${parsed}")

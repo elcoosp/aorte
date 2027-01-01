@@ -1084,3 +1084,17 @@ lint: clean (0 warnings, 7 advice)
   lanes are bounded to argv length <= 4. No test added or renamed, count stays
   405. (The alternative entry points — parse_prepared, parse_with, parse_bytes
   — still run the 585 argv GridCli grid up to length 3.)
+
+- 2027-01-01 — Bench re-measure on Blood 0.0.30 (fresh `blood pkg fetch`
+  first): the bench binary and the two startup binaries build; four ABBA
+  comparisons recorded on `Mac-mini-2.local` (arm64) at 1-minute load 42-72,
+  `toolchain: blood 0.0.30`, `date: 2027-01-01`.
+  scan vs parse `fast_scan_ns`/`parse_ns` **0.0799** over 9 pairs (spread
+  0.0197..0.8583, every pair < 1; about 12.5x median, at least 1.17x on the
+  worst pair); self-noise floors parse 1.0148 (0.9149..2.2880) and scan 0.8349
+  (0.0969..1.2248); aorte vs std.cli `--version` wall 1.3850 (0.9081..1.7592),
+  unmeasured because the spread includes 1. Binary size is load-insensitive and
+  was re-measured: startup_aorte 583 178 B vs startup_std 583 160 B = +18 B (S5
+  met). CLAIMS.md gains a 0.0.30 section and its caveat now speaks about the
+  shipped 0.0.30 toolchain; README's live claims and the readiness-page caveat
+  follow. The three open S1 rows stay open (no quiet host).

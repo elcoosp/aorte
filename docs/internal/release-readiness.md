@@ -11,18 +11,18 @@ None open.
 
 ## Accepted caveats
 
-- **Bench claims are ratio-only on 0.0.29** (accepted 2027-01-01: no quiet
-  host exists — 1-minute load 47-272 across the sixteen 0.0.29 ledger records).
-  `bench/CLAIMS.md` now carries that caveat at the top and marks every
+- **Bench claims are ratio-only on 0.0.30** (accepted 2027-01-01: no quiet
+  host exists — 1-minute load 42-272 across the 0.0.29 and 0.0.30 ledger
+  records). `bench/CLAIMS.md` carries that caveat at the top and marks every
   absolute figure as a historical 0.0.26 (and earlier) measurement kept as
-  provenance, not a claim about 0.0.29. What is claimed on 0.0.29: the interleaved ABBA ratio
-  `fast_scan_ns` / `parse_ns` 0.0514 over 5 pairs (spread 0.0027..0.2089, every
-  pair < 1) and the load-insensitive binary size (+18 B, S5 met). Three S1 rows
-  stay **open**: `aorte.parse` allocates 10 heap blocks against a 0 target
-  (0.0.23 record), `aorte.parse` measures 612 ns and `aorte.parse_prepared`
-  493 ns against a `<= 180 ns` budget (both 0.0.26 numbers). If a
-  published claim ever needs an absolute 0.0.29 figure, it waits for a
-  quiet-host run of `bench/quiet-bench.sh` (refuses at load >= 8).
+  provenance, not a claim about 0.0.30. What is claimed on 0.0.30: the
+  interleaved ABBA ratio `fast_scan_ns` / `parse_ns` 0.0799 over 9 pairs
+  (spread 0.0197..0.8583, every pair < 1) and the load-insensitive binary size
+  (+18 B, S5 met). Three S1 rows stay **open**: `aorte.parse` allocates 10 heap
+  blocks against a 0 target (0.0.23 record), `aorte.parse` measures 612 ns and
+  `aorte.parse_prepared` 493 ns against a `<= 180 ns` budget (both 0.0.26
+  numbers). If a published claim ever needs an absolute 0.0.30 figure, it waits
+  for a quiet-host run of `bench/quiet-bench.sh` (refuses at load >= 8).
 
 ## Resolved since the first pass
 

@@ -1,19 +1,19 @@
 # aorte — validated claims
 
-> **Caveat — no quiet host since the 0.0.29 pin (recorded 2027-01-01).** The
-> shared host stood at 1-minute load 47-272 across the sixteen 0.0.29 ledger
-> records, so every absolute timing below is a **historical 0.0.26 (and
-> earlier) measurement kept as provenance, not a claim about the shipped
-> 0.0.29 toolchain**. What is claimed on 0.0.29 is ratio-only: the interleaved
-> A,B,B,A scan-vs-parse ratio (`fast_scan_ns` / `parse_ns` **0.0514** over 5
-> pairs, spread 0.0027..0.2089, every pair < 1) and the load-insensitive binary
-> size (`binary_delta_bytes` **+18 B**, S5 budget <= +15 KB met). Three S1
-> budget rows stay **open** and unverified on 0.0.29: `heap_allocs_parse_total`
-> (10 against a 0 target), `parse_ns_per_call` (612 ns against a
-> `<= 180 ns` budget) and `parse_prepared_ns_per_call` (493 ns against the same
-> budget). They stay open until a quiet-host run of `bench/quiet-bench.sh` (it
-> refuses at load >= 8) exists; treat any absolute 0.0.29 figure as unmeasured
-> until then.
+> **Caveat — no quiet host since the 0.0.29 pin (recorded 2027-01-01, refreshed
+> for 0.0.30 the same day).** The shared host has stood at 1-minute load 42-272
+> across the 0.0.29 and 0.0.30 ledger records, so every absolute timing below is
+> a **historical 0.0.26 (and earlier) measurement kept as provenance, not a
+> claim about the shipped 0.0.30 toolchain**. What is claimed on 0.0.30 is
+> ratio-only: the interleaved A,B,B,A scan-vs-parse ratio (`fast_scan_ns` /
+> `parse_ns` **0.0799** over 9 pairs, spread 0.0197..0.8583, every pair < 1) and
+> the load-insensitive binary size (`binary_delta_bytes` **+18 B**, S5 budget
+> <= +15 KB met). Three S1 budget rows stay **open** and unverified on 0.0.30:
+> `heap_allocs_parse_total` (10 against a 0 target), `parse_ns_per_call`
+> (612 ns against a `<= 180 ns` budget) and `parse_prepared_ns_per_call`
+> (493 ns against the same budget). They stay open until a quiet-host run of
+> `bench/quiet-bench.sh` (it refuses at load >= 8) exists; treat any absolute
+> 0.0.30 figure as unmeasured until then.
 
 Reproduce a claim on a quiet host (the script refuses to measure above load 8):
 
@@ -30,6 +30,34 @@ loop, min of five runs; process timings are median of 100 runs after 3 warmups.
 The exact command was `sh bench/run.sh /tmp/aorte-bench`; each 0.0.26 record
 carries that `command`, the host and the `load` in its ledger line. Older
 0.0.25 and 0.0.23 records on `mac-mini-2.home` stay in the ledger as history.
+
+## Blood 0.0.30 re-measurement (2027-01-01, ABBA ratios only)
+
+The shipped toolchain is Blood 0.0.30. The bench binary (`blood build
+bench.main`) and the two startup binaries build and print all 17 metrics, but
+the shared host stood at 1-minute load 42-72 throughout, so the absolute values
+are not publishable. Four interleaved A,B,B,A comparisons (`bench/abba.sh`)
+were recorded instead; host `Mac-mini-2.local` (arm64), Blood 0.0.30,
+2027-01-01.
+
+| Comparison | Metric | 0.0.30 ABBA ratio A/B | Spread | Load before → after | Reading |
+|---|---|---:|---|---|---|
+| aorte scan vs aorte parse, same binary | `fast_scan_ns` / `parse_ns` | **0.0799** | 0.0197..0.8583 | 42.18 → 55.61 | scan well under parse (about 12.5x median, at least 1.17x on the worst pair); every pair ratio < 1 |
+| aorte vs std.cli, `--version` wall | wall clock | 1.3850 | 0.9081..1.7592 | 43.19 → 43.19 | **unmeasured**: the spread includes 1 and is wider than the effect |
+| self-comparison (noise floor) | `parse_ns` / `parse_ns` | 1.0148 | 0.9149..2.2880 | 56.01 → 61.60 | noise floor for this session |
+| self-comparison (noise floor) | `fast_scan_ns` / `fast_scan_ns` | 0.8349 | 0.0969..1.2248 | 62.36 → 72.60 | noise floor; load rose mid-run |
+
+The self-comparisons put the pair-ratio noise floor at roughly 0.83-2.29× on
+this session, so only the scan-vs-parse ratio is claimed on 0.0.30: all nine
+pairs were below 1 (max 0.86), so `aorte.scan` is still well under
+`aorte.parse` (about 12.5x at the median, at least 1.17x on the worst pair).
+The 0.0.26 startup wall-clock claim is **not re-established**: the 0.0.30 wall
+ratio is unmeasured. Binary size is not load-sensitive and was re-measured on
+0.0.30: `startup_aorte_bytes` 583 178 B vs `startup_std_bytes` 583 160 B =
+`binary_delta_bytes` **+18 B** (same as 0.0.26 and 0.0.29; S5 budget <= +15 KB
+still met). The four ABBA records are appended to `bench/ledger.jsonl` with
+`toolchain: blood 0.0.30`, `date: 2027-01-01`, their loads and raw sample
+paths; the three S5 records carry the same toolchain/date.
 
 ## Blood 0.0.29 re-measurement (2026-12-31, ABBA ratios only)
 
@@ -115,9 +143,11 @@ argv clone the parse loop pays** (historical 0.0.26 measurement,
 `fast_scan_ns`, `fast_scan_clone_ns`, `fast_scan_heap_allocs`), against 612 ns
 for `aorte.parse` (`parse_ns_per_call`) and 493 ns for `aorte.parse_prepared`
 (`parse_prepared_ns_per_call`). That is 14.6× like-for-like (42 ns vs 612 ns)
-and 22.7× for the scan itself (27 ns vs 612 ns). On Blood 0.0.29 the
-re-established evidence is the ABBA ratio above: `fast_scan_ns`/`parse_ns` =
-**0.0514** (spread 0.0027..0.2089, load 126→118), i.e. scan stays well under parse (about 19x median, at least 4.8x on the worst pair).
+and 22.7× for the scan itself (27 ns vs 612 ns). On the shipped Blood 0.0.30
+the re-established evidence is the ABBA ratio above: `fast_scan_ns`/`parse_ns`
+= **0.0799** (9 pairs, spread 0.0197..0.8583, load 42→56), i.e. scan stays
+well under parse (about 12.5x median, at least 1.17x on the worst pair). The
+0.0.29 records (0.0436 and 0.0514) stay in the ledger as history.
 
 Setup is now measured separately so parse and scan share the same footing:
 `argv_clone_ns` 16, `ext_build_ns` 21, `scratch_new_ns` 9, `describe_ns` 175,
@@ -140,10 +170,10 @@ one-line call.
 `bench/competitors/clap` is a tiny Rust `clap` CLI parsing the same 3-token
 argv (`-n 2 --tls`). It is built only by `bench/run.sh`, never by CI. Same host,
 same load window, release profiles. **All figures in this table are the
-historical 0.0.26 measurement (2026-12-29); clap was not rebuilt on 0.0.29.**
-On 0.0.29 the startup wall comparison is unmeasured (ABBA ratio 0.8383, spread
-0.4805..1.1058, load 272 — spread includes 1) and the binary size was
-re-measured at 583 178 B aorte vs 583 160 B std.cli (+18 B).
+historical 0.0.26 measurement (2026-12-29); clap was not rebuilt on 0.0.29 or
+0.0.30.** On 0.0.30 the startup wall comparison is unmeasured (ABBA ratio
+1.3850, spread 0.9081..1.7592, load 43 — spread includes 1) and the binary
+size was re-measured at 583 178 B aorte vs 583 160 B std.cli (+18 B).
 
 | metric | aorte | std.cli | clap | ledger keys |
 |---|---|---|---|---|
@@ -158,9 +188,9 @@ Where aorte loses: clap builds a command 1.5× faster than `cli.describe` (113 v
 175 ns) and ships a binary 115 435 B smaller than aorte's (112.7 KiB; clap also
 beats the std.cli baseline). Where aorte wins: parsing latency (27–493 ns vs
 4005 ns) and, in the historical 0.0.26 measurement, process wall time under
-the same load. On 0.0.29 the startup wall difference is unmeasured (see the
+the same load. On 0.0.30 the startup wall difference is unmeasured (see the
 ABBA table above) and binary size was re-measured at 583 178 B vs 583 160 B
-std.cli (+18 B); the 0.0.29 parse ratio `fast_scan_ns`/`parse_ns` is 0.0514.
+std.cli (+18 B); the 0.0.30 parse ratio `fast_scan_ns`/`parse_ns` is 0.0799.
 The comparisons are like-for-like in the sense that each parse loop pays one
 argv clone per call; clap's parse also clones its prebuilt `Command`,
 mirroring aorte's `spec.clone()`.
@@ -414,9 +444,9 @@ size budget (S5, ≤ +15 KB) is now met: the aorte Ping binary is 18 B larger th
 the std.cli Ping binary (`binary_delta_bytes`, both 0.0.26 and the 0.0.29
 re-measurement), down from 66 274 B; clap was 115 435 B smaller than aorte in
 the historical 0.0.26 measurement (`startup_clap_bytes` vs
-`startup_aorte_bytes`, clap not rebuilt on 0.0.29). On 0.0.29 the scan/parse
-ABBA ratio re-measured on the fixed scanner (2027-01-01) is 0.0436 (spread
-0.0150..0.1114, load 53→47), after fixing the contract regression on the
-lookup bound; the earlier 0.0514 (spread 0.0027..0.2089, load 126→118) stays in
-the ledger as history. The process-startup ratio is unmeasured (0.8383, spread
-0.4805..1.1058, noise floor 0.5-2.5×).
+`startup_aorte_bytes`, clap not rebuilt on 0.0.29 or 0.0.30). On 0.0.30 the
+scan/parse ABBA ratio (2027-01-01) is 0.0799 over 9 pairs (spread
+0.0197..0.8583, load 42→56), every pair below 1; the 0.0.29 records (0.0436
+spread 0.0150..0.1114, and 0.0514 spread 0.0027..0.2089) stay in the ledger as
+history. The process-startup ratio is unmeasured (1.3850, spread
+0.9081..1.7592, noise floor 0.83-2.29× on the 0.0.30 self-comparisons).

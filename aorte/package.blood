@@ -1,6 +1,6 @@
 Package {
     name: "aorte"
-    version: "0.1.0"
+    version: "0.1.3"
     caps: [.Env, .Stdio, .Fs]
     deps: [
         Dep { name: "config", source: .Blood, caps: [.Env, .Fs] },

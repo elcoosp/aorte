@@ -273,7 +273,7 @@ examples, config binds, aliases, relations, negations, delimiters.
 
 ## Status
 
-- **Maturity:** v0.1.0, pre-alpha, pinned to Blood 0.0.29. `std.cli` is the
+- **Maturity:** v0.1.3, pre-alpha, pinned to Blood 0.0.29. `std.cli` is the
   semantic reference; the differential lane is the referee.
 - **Platforms:** macOS 15+ arm64 and Linux (whatever Blood 0.0.29 builds on).
 - **Known limits:** the zero-alloc fast path covers flat commands and

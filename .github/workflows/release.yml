@@ -1,0 +1,74 @@
+name: release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          fetch-tags: true
+      - name: Install Blood 0.0.29
+        run: |
+          curl -fsSLO https://raw.githubusercontent.com/anomalyco/blood/HEAD/tools/install/install.sh
+          sh install.sh --version 0.0.29
+          echo "$HOME/.blood/bin" >> "$GITHUB_PATH"
+      - run: blood --version
+      - name: Tag matches the manifest
+        run: |
+          want="${GITHUB_REF_NAME#v}"
+          got=$(sed -n 's/^[[:space:]]*version:[[:space:]]*"\([^"]*\)".*/\1/p' aorte/package.blood | head -1)
+          echo "tag=$want manifest=$got"
+          test "$want" = "$got"
+      - name: Fetch dependencies
+        run: blood pkg fetch
+      - name: Load the workspace
+        run: blood load .
+      - name: Check
+        run: blood check
+      - name: Lint
+        run: blood lint
+      - name: Test
+        run: blood test
+      - name: Build the binaries
+        run: |
+          mkdir -p dist
+          blood build greet.main -o dist/aorte-greet
+          blood build todo.main -o dist/aorte-todo
+          blood build multicall.main -o dist/aorte-multicall
+          blood build config_layered.main -o dist/aorte-config-layered
+          blood build orm.main -o dist/aorte-orm
+          blood build bench.main -o dist/aorte-bench
+      - name: Package
+        run: |
+          tag="${GITHUB_REF_NAME}"
+          dir="aorte-${tag}-linux-x86_64"
+          mkdir -p "$dir"
+          cp dist/* "$dir/"
+          cp README.md CHANGELOG.md LICENSE-MIT LICENSE-APACHE "$dir/"
+          tar czf "$dir.tar.gz" "$dir"
+          sha256sum dist/* "$dir.tar.gz" > SHA256SUMS
+      - name: Release notes from the changelog
+        run: |
+          awk -v head="## ${GITHUB_REF_NAME} —" \
+            'index($0, head) == 1 { on = 1; next } /^## / { on = 0 } on' CHANGELOG.md > NOTES.md
+          test -s NOTES.md
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="${GITHUB_REF_NAME}"
+          if gh release view "$tag" >/dev/null 2>&1; then
+            gh release upload "$tag" --clobber dist/* aorte-*.tar.gz SHA256SUMS
+          else
+            gh release create "$tag" --title "aorte ${tag}" --notes-file NOTES.md \
+              --verify-tag dist/* aorte-*.tar.gz SHA256SUMS
+          fi

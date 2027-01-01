@@ -1009,14 +1009,24 @@ lint: clean (0 warnings, 7 advice)
   `fast_tests`: 10 killed by the verified model, 4 survived (a rejected
   transition satisfying the law, the model starting in the wrong phase, and two
   token classes missing from the action list).
-- All 20 survivors were real and now have a test each: three in
-  `aorte/draw_tests.blood` (a multibyte `near_miss`, the option helpers, and a
-  deterministic tape per roll pinning every generated argv — the generator's
-  branches were unreachable for the suite before) and two in
-  `aorte/scanner_tests.blood` (a rejected transition satisfies no law; the
+- All 20 survivors were real and now have a test each: four in
+  `aorte/draw_tests.blood` (a multibyte `near_miss`, the option helpers, a
+  deterministic tape per roll pinning every generated argv, and a reachability
+  test over all rolls — the generator's branches were unreachable for the
+  suite before) and two in `aorte/scanner_tests.blood` (a rejected transition satisfies no law; the
   model starts in Options and offers all five token classes). Neither test
   file is registered under an INV-id, matching their existing pattern.
 - `aorte/package.blood` is the manifest and has no executable code to mutate;
   it is recorded as unswept-by-design in `docs/internal/release-readiness.md`.
 - README/STATUS counts 397 -> 403; `blood check`, `blood lint` (0 warnings,
   7 advice), `blood test` and `blood test aorte/inv_tests.blood` pass.
+
+- 2027-01-01 — Release blockers 1 and 2: `aorte/package.blood` is `0.1.3` and
+  `CHANGELOG.md` carries the `v0.1.3 — 2027-01-01` heading, so the next tag
+  matches the manifest; `.github/workflows/release.yml` triggers on
+  `push: tags: v*`, refuses a tag that disagrees with the manifest, runs the
+  gate, builds the five example binaries plus the bench binary, tars them with
+  README/CHANGELOG/LICENSE, writes `SHA256SUMS` and attaches them to the
+  release cut from the matching CHANGELOG section. No tag and no publish here.
+  `docs/internal/release-readiness.md` now lists only the bench-claims blocker
+  and records the two fixes.

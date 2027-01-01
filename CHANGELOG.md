@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased — Blood 0.0.29
+## v0.1.3 — 2027-01-01
 
 Toolchain pin 0.0.28 -> 0.0.29, the proof-first invariant registry, and the
 parity grid that closed the last two T4 tiers.

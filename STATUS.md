@@ -4,7 +4,7 @@
 updated: 2027-01-01
 toolchain: blood 0.0.29
 phase: R1–R6
-tests: 297 passing
+tests: 298 passing
 lint: clean (0 warnings, 7 advice)
 ```
 

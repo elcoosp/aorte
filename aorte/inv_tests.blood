@@ -407,3 +407,142 @@ test "every public library function carries a /// doc comment" {
         assert problems.len() == 0u64
     }
 }
+
+/// Lines starting with `test "`: one test declaration each.
+fn count_test_decls(source: str) -> u64 {
+    let lines = source.lines()
+    let n: u64 = 0
+    let i: u64 = 0
+    while i < lines.len() {
+        if lines[i].starts_with("test \"") {
+            n += 1u64
+        }
+        i += 1u64
+    }
+    n
+}
+
+/// The nonempty run of digits starting at `start`, with the offset just past it.
+fn digits_from(s: str, start: u64) -> Option<(u64, u64)> {
+    let i = start
+    let n: u64 = 0
+    let seen: u64 = 0
+    let stop = false
+    while i < s.len() && !stop {
+        let b = s.byte(i).to_u64()
+        if b < 48u64 || b > 57u64 {
+            stop = true
+        } else {
+            n = n * 10u64 + (b - 48u64)
+            seen += 1u64
+            i += 1u64
+        }
+    }
+    if seen == 0u64 {
+        return .None
+    }
+    .Some((n, i))
+}
+
+/// The count in README's `badge/tests-<n>%20passing` badge.
+fn readme_badge_count(readme: str) -> Option<u64> {
+    let lines = readme.lines()
+    let i: u64 = 0
+    while i < lines.len() {
+        let line = lines[i]
+        if line.contains("badge/tests-") && line.contains("%20passing") {
+            let at = line.find("badge/tests-") catch {
+                NotFound { .. } => line.len()
+            }
+            let (n, end) = match digits_from(line, at + 12u64) {
+                .Some(p) => p,
+                .None => (0u64, 0u64),
+            }
+            if end > 0u64 && line[end..line.len()].starts_with("%20passing") {
+                return .Some(n)
+            }
+        }
+        i += 1u64
+    }
+    .None
+}
+
+/// The count in STATUS.md's front matter `tests: <n> passing` line.
+fn status_front_count(status: str) -> Option<u64> {
+    let lines = status.lines()
+    let i: u64 = 0
+    while i < lines.len() {
+        let t = lines[i].trim()
+        if t.starts_with("tests: ") && t.ends_with(" passing") {
+            let (n, end) = match digits_from(t, 7u64) {
+                .Some(p) => p,
+                .None => (0u64, 0u64),
+            }
+            if end > 7u64 && t[7u64..end].trim().len() > 0u64 {
+                return .Some(n)
+            }
+        }
+        i += 1u64
+    }
+    .None
+}
+
+/// One message per place where the documented count disagrees with the tree.
+fn test_count_problems(declared: u64, readme: str, status: str) -> Vec<str> {
+    let problems: Vec<str> = []
+    match readme_badge_count(readme) {
+        .Some(n) => {
+            if n != declared {
+                problems.push("README.md badge says ${n} tests but the tree declares ${declared}")
+            }
+        },
+        .None => problems.push("README.md has no tests-<n>%20passing badge"),
+    }
+    match status_front_count(status) {
+        .Some(n) => {
+            if n != declared {
+                problems.push("STATUS.md front matter says ${n} tests but the tree declares ${declared}")
+            }
+        },
+        .None => problems.push("STATUS.md has no tests: <n> passing front matter line"),
+    }
+    problems
+}
+
+/// Test declarations in every `.blood` file under `dir`. `std.sys.Fs.list` is
+/// single-level, so the recursion lives here: roots are the workspace.blood
+/// members (`aorte`, `bench`, `fuzz`, `tools/aorte-transcript`) plus `examples`,
+/// whose packages sit one level down. `aorte-docs/` is not a member and is skipped.
+fn count_dir_tests(dir: str) -> u64 needs { std.sys.Fs } fails { std.sys.IoError, Malformed } {
+    let entries = std.sys.Fs.list(dir)?
+    let n: u64 = 0
+    let i: u64 = 0
+    while i < entries.len() {
+        let name = entries[i].name.clone()
+        let path = "${dir}/${name}"
+        if entries[i].kind == std.sys.FileKind.Dir {
+            n += count_dir_tests(path)?
+        } else if name.ends_with(".blood") {
+            n += count_test_decls(std.sys.Fs.read_text(path)?)
+        }
+        i += 1u64
+    }
+    n
+}
+
+test "the documented test counts match the test declarations in the tree" {
+    provide { std.sys.Host } {
+        let members: Vec<str> = ["aorte", "bench", "examples", "fuzz", "tools/aorte-transcript"]
+        let declared: u64 = 0
+        let i: u64 = 0
+        while i < members.len() {
+            declared += count_dir_tests(members[i])?
+            i += 1u64
+        }
+        let readme = std.sys.Fs.read_text("README.md")?
+        let status = std.sys.Fs.read_text("STATUS.md")?
+        let problems = test_count_problems(declared, readme, status)
+        let _ = dbg("declared tests=${declared} problems=${problems.len()}")
+        assert problems.len() == 0u64
+    }
+}

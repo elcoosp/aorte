@@ -540,11 +540,12 @@ fn build_short_slots(flags: Vec<FlagSpec>, start: u32, end: u32) -> [u32; 256] {
 }
 
 /// Add one command node (and its children) to the table; returns its index.
-fn add_node(mut nodes: Vec<Node>, mut flags: Vec<FlagSpec>, mut has_version: bool, spec: cli.Spec, ext: Ext, cmd: cli.CmdId, move name: str, parent: u32) -> u32 {
+fn add_node(mut nodes: Vec<Node>, mut flags: Vec<FlagSpec>, mut has_version: bool, spec: cli.Spec, ext: Ext, cmd: cli.CmdId, move name: str, parent: u32, move aliases_in: Vec<str>) -> u32 {
     let id = nodes.len().to_u32()
     let start = flags.len().to_u32()
     let text = cli.help(spec, cmd, cli.HelpLevel.All)
     let sub_names: Vec<str> = []
+    let sub_aliases: Vec<Vec<str>> = []
     let usage_a: u64 = 0
     let usage_b: u64 = 0
     let has_usage = false
@@ -608,7 +609,38 @@ fn add_node(mut nodes: Vec<Node>, mut flags: Vec<FlagSpec>, mut has_version: boo
                 push_option_row(mut flags, mut has_version, text, a2, b2, usage_a, usage_b, spec, ext, cmd)
             } else if section == 4 {
                 let cut = two_spaces_at(text, a2, b2)
-                sub_names.push(text[a2..a2 + cut].clone())
+                let head_end = a2 + cut
+                let part_start: u64 = a2
+                let first: str = ""
+                let row_aliases: Vec<str> = []
+                let p: u64 = a2
+                while p <= head_end {
+                    if p == head_end || text.byte(p) == 44 {
+                        let qa: u64 = part_start
+                        let qb: u64 = p
+                        let ta: u64 = qa
+                        let tb: u64 = qb
+                        while ta < tb && is_ws(text.byte(ta)) {
+                            ta += 1
+                        }
+                        while tb > ta && is_ws(text.byte(tb - 1)) {
+                            tb -= 1
+                        }
+                        if tb > ta {
+                            if first.len() == 0 {
+                                first = text[ta..tb].clone()
+                            } else {
+                                row_aliases.push(text[ta..tb].clone())
+                            }
+                        }
+                        part_start = p + 1
+                    }
+                    p += 1
+                }
+                if first.len() > 0 {
+                    sub_names.push(first)
+                    sub_aliases.push(row_aliases)
+                }
             }
         }
         line_start = mut_e + 1
@@ -617,7 +649,7 @@ fn add_node(mut nodes: Vec<Node>, mut flags: Vec<FlagSpec>, mut has_version: boo
     let long_slots = build_long_slots(flags, start, end)
     let short_slots = build_short_slots(flags, start, end)
     let alias = alias_of(ext, name)
-    let aliases: Vec<str> = []
+    let aliases: Vec<str> = aliases_in
     if alias.len() > 0 {
         aliases.push(alias)
     }
@@ -639,7 +671,7 @@ fn add_node(mut nodes: Vec<Node>, mut flags: Vec<FlagSpec>, mut has_version: boo
     let j: u64 = 0
     while j < sub_names.len() {
         if spec.find_child(cmd, sub_names[j]) is .Some(child) {
-            let child_id = add_node(mut nodes, mut flags, mut has_version, spec, ext, child, sub_names[j].clone(), id)
+            let child_id = add_node(mut nodes, mut flags, mut has_version, spec, ext, child, sub_names[j].clone(), id, sub_aliases[j].clone())
             nodes[id.to_u64()].subs.push(child_id)
         }
         j += 1
@@ -682,7 +714,7 @@ pub fn fast_table(move spec: cli.Spec, move ext: Ext) -> FastTable {
     let nodes: Vec<Node> = Vec.with_capacity<Node>(spec.cmds.len())
     let flags: Vec<FlagSpec> = Vec.with_capacity<FlagSpec>(spec.args.len())
     let has_version = false
-    let root = add_node(mut nodes, mut flags, mut has_version, spec, ext, cli.ROOT_CMD, ext.name.clone(), 0u32)
+    let root = add_node(mut nodes, mut flags, mut has_version, spec, ext, cli.ROOT_CMD, ext.name.clone(), 0u32, [])
     let _ = root
     let fields = build_fields(flags)
     FastTable {

@@ -1783,3 +1783,48 @@ test "INV-02 builtin help and version scans allocate nothing" {
     let long_ver: Vec<str> = ["--version"]
     assert builtin_budget(t, long_ver) == 2u32
 }
+
+fn alias_table() -> FastTable {
+    fast_table(cli.describe<AliasCli>("alias"), alias_ext())
+}
+
+fn alias_fast_value(t: FastTable, argv: Vec<str>) -> str {
+    try {
+        let s = Scratch.new()
+        let _ = scan(t, argv, mut s)?
+        let force = if s.flag(t, "force") { "1" } else { "0" }
+        let name = s.text(t, argv, "name") ?? ""
+        "ok|rm|${force}|${name}|${std.text.join(s.rest(argv), ",")}"
+    } catch {
+        ScanError.UnknownFlag { .. } => "err|UnknownFlag",
+        ScanError.MissingValue { .. } => "err|MissingValue",
+        ScanError.Duplicate { .. } => "err|Duplicate",
+        ScanError.Overflow { .. } => "err|Overflow",
+        ScanError.UnexpectedArgument { .. } => "err|UnexpectedArgument",
+        ScanError.UnknownSubcommand { .. } => "err|UnknownSubcommand",
+        ScanError.MissingRequired { .. } => "err|MissingRequired",
+        ScanError.MissingSubcommand { .. } => "err|MissingSubcommand",
+        ScanError.MissingDependency { .. } => "err|MissingDependency",
+        ScanError.Conflict { .. } => "err|Conflict",
+        ScanError.UnexpectedValue { flag } => "err|UnexpectedValue",
+        ScanError.InvalidValue { flag } => "err|InvalidValue",
+        ScanError.Help { .. } => "err|Help",
+        ScanError.Version { } => "err|Version",
+    }
+}
+
+test "INV-07 aliases: the fast scanner matches std.cli over every bounded argv" {
+    let t = alias_table()
+    let vectors = grid_vectors(alias_tokens())
+    assert vectors.len() == 820
+    let i: u64 = 0
+    while i < vectors.len() {
+        let argv = vectors[i].clone()
+        let got = alias_fast_value(t, argv)
+        let want = alias_std_value(argv)
+        if got != want {
+            assert "ALIAS MISMATCH [${std.text.join(argv, " ")}] fast=${got} std=${want}" == ""
+        }
+        i += 1
+    }
+}

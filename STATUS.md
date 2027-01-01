@@ -4,7 +4,7 @@
 updated: 2027-01-01
 toolchain: blood 0.0.29
 phase: R1–R6
-tests: 316 passing
+tests: 318 passing
 lint: clean (0 warnings, 7 advice)
 ```
 
@@ -538,3 +538,23 @@ lint: clean (0 warnings, 7 advice)
   reach the prepared path.
 - README/STATUS counts 315 -> 316; `blood check`, `blood lint` (0 warnings, 7
   advice), `blood test` and `blood test aorte/inv_tests.blood` pass.
+
+## Alias parity grid (2027-01-01, blood 0.0.29)
+
+- Added the bounded `AliasCli` parity grid attached to INV-06 and INV-07
+  (820 argvs of length <= 3 from the 9-token alphabet
+  {rm, delete, dele, -f, --force, --strong, -n, x, --nope}): one subcommand
+  carrying the `delete` alias, a boolean flag with the short `-f`, the long
+  `--force` and the aliased long `--strong`, a value short `-n` and an operand
+  list. `aorte.parse` and the fast scanner compare with `std.cli` on
+  accept/reject, error kind and decoded values for every vector.
+- Divergence found (pre-existing on main): the fast table's `Commands:` row
+  parser took the whole head `rm, delete` as the subcommand name, so
+  `spec.find_child` missed it and the node was never added; the fast scanner
+  refused `rm` and `delete` (`UnexpectedArgument` on the root) where `std.cli`
+  accepts both. `add_node` now splits the help `Commands:` row on commas,
+  registers the first token as the canonical name and the rest plus any
+  `Ext.alias` as the node's aliases, and passes them down to child nodes.
+- Tier and `inv.baseline.toml` unchanged; README/STATUS counts 316 -> 318;
+  `blood check`, `blood lint` (0 warnings, 7 advice), `blood test` and
+  `blood test aorte/inv_tests.blood` pass.

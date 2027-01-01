@@ -518,6 +518,84 @@ test "INV-06 grid3: aorte.parse matches std.cli over every bounded argv" {
 }
 
 
+/// The alias grid's root: one subcommand carrying an alias and the flags it
+/// owns, a short/long boolean flag with an aliased long spelling, a value flag
+/// and an operand list.
+@derive(cli.Command)
+pub enum AliasCli {
+    @cli.Command(alias: "delete")
+    Rm {
+        @cli.Command(short: "f", long: "force", alias: "strong", help: "Force")
+        force: bool = false,
+        @cli.Command(short: "n", long: "name", help: "Name")
+        name: str = "",
+        @cli.Command(positional: true, help: "Operands")
+        operands: Vec<str> = [],
+    },
+}
+
+/// The `aorte.Ext` configuring the alias grid: no policy bits are needed.
+pub fn alias_ext() -> Ext {
+    Ext.new("alias")
+}
+
+/// The `cli.Spec` of `AliasCli`, the std.cli side of the alias grid.
+pub fn alias_spec() -> cli.Spec {
+    cli.describe<AliasCli>("alias")
+}
+
+/// The argv token pool of the alias grid: the canonical subcommand `rm`, its
+/// alias `delete`, the near-miss `dele`, the boolean flag's short `-f` and
+/// long `--force`, the aliased long `--strong`, the value short `-n`, an
+/// operand `x` and the unknown `--nope`.
+pub fn alias_tokens() -> Vec<str> {
+    ["rm", "delete", "dele", "-f", "--force", "--strong", "-n", "x", "--nope"]
+}
+
+/// `AliasCli` flattened to one `|`-separated string so both lanes compare equal.
+pub fn alias_fields(v: AliasCli) -> str {
+    match v {
+        AliasCli.Rm { force, name, operands } => {
+            let f = if force { "1" } else { "0" }
+            "rm|${f}|${name}|${std.text.join(operands, ",")}"
+        },
+    }
+}
+
+/// `argv` parsed by std.cli against `AliasCli` and flattened, or `err|<outcome>`.
+pub fn alias_std_value(argv: Vec<str>) -> str {
+    try {
+        let v = cli.parse_spec<AliasCli>(alias_spec(), argv)?
+        "ok|${alias_fields(v)}"
+    } catch {
+        u => "err|${usage_outcome(u)}",
+    }
+}
+
+fn alias_parse_value(argv: Vec<str>) -> str {
+    try {
+        let v = parse<AliasCli>(alias_ext(), argv)?
+        "ok|${alias_fields(v)}"
+    } catch {
+        u => "err|${usage_outcome(u)}",
+    }
+}
+
+test "INV-06 aliases: aorte.parse matches std.cli over every bounded argv" {
+    let vectors = grid_vectors(alias_tokens())
+    assert vectors.len() == 820
+    let i: u64 = 0
+    while i < vectors.len() {
+        let argv = vectors[i].clone()
+        let got = alias_parse_value(argv)
+        let want = alias_std_value(argv)
+        if got != want {
+            assert "ALIAS MISMATCH [${std.text.join(argv, " ")}] parse=${got} std=${want}" == ""
+        }
+        i += 1
+    }
+}
+
 fn builtin_std_value(argv: Vec<str>) -> str {
     try {
         let v = cli.parse_spec<GridCli>(cli.with_version(grid_spec(), "1.2.3"), argv)?

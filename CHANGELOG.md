@@ -38,6 +38,14 @@ parity grid that closed the last two T4 tiers.
 - `bench/abba.sh` comparative harness and `bench/ABBA.md`.
 
 ### Fixed
+- Subcommand and long-option aliases declared on the spec (`@cli.Command(alias: ...)`,
+  `cli.Attrs` `aliases`) are read from the help `Commands:` and `Options:` rows:
+  the fast table split the `Commands:` row only on its first two-space run and
+  dropped a node rendered as `rm, delete`, so `rm` and `delete` were refused
+  where `std.cli` accepted them. Every comma-separated spelling after the
+  canonical name now registers as an alias of the same node, and the aliased
+  long spelling (`--strong`) resolves to the flag's one index. Found by the new
+  820-argv AliasCli parity grid.
 - Fast scanner parity with `std.cli` found by the 585-argv grid: unknown
   subcommand tokens, `--` at a subcommand-only root, value-before-duplicate
   error precedence, and repeated delimiter-split fields.

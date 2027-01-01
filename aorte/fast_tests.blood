@@ -2037,3 +2037,99 @@ test "INV-07 capacity: the rest spill lifts the rest limit only" {
     assert out.len() == 33
     assert out[32] == "x"
 }
+
+fn nested_flag_spec() -> cli.Spec {
+    let s = cli.root("nest", "nest")
+    let _ = cli.arg(mut s, cli.ROOT_CMD, "verbose", cli.Kind.Flag, cli.Attrs { role: cli.ArgRole.Flag { short: "v", long: "verbose" }, help: "Verbose" })
+    let sub = cli.sub(mut s, cli.ROOT_CMD, "add", "Add")
+    let _ = cli.arg(mut s, sub, "name", cli.Kind.One, cli.Attrs { role: cli.ArgRole.Option { long: "name" }, help: "Name" })
+    s
+}
+
+fn dup_short_spec() -> cli.Spec {
+    let s = cli.root("dup", "dup")
+    let _ = cli.arg(mut s, cli.ROOT_CMD, "alpha", cli.Kind.Flag, cli.Attrs { role: cli.ArgRole.Flag { short: "v", long: "alpha" }, help: "Alpha" })
+    let _ = cli.arg(mut s, cli.ROOT_CMD, "beta", cli.Kind.Flag, cli.Attrs { role: cli.ArgRole.Flag { short: "v", long: "beta" }, help: "Beta" })
+    s
+}
+
+test "INV-07 a reused scratch clears the hit mask between scans" {
+    let t = fast_serve()
+    let s = Scratch.new()
+    let first: Vec<str> = ["-p", "80"]
+    let _ = scan(t, first, mut s)?
+    let second: Vec<str> = ["-p", "90"]
+    let n = scan(t, second, mut s)?
+    assert n == 1
+    assert (s.text(t, second, "port") ?? "") == "90"
+}
+
+test "INV-07 repeated arity-2 extras keep their own start" {
+    let t = with_repeat(fast_pair(), "pair")
+    let argv: Vec<str> = ["--pair", "a", "b", "--pair", "c", "d"]
+    let s = Scratch.new()
+    let n = scan(t, argv, mut s)?
+    assert n == 2
+    assert (s.text(t, argv, "pair") ?? "") == "c"
+    let extra = s.extras(t, argv, "pair")
+    assert extra.len() == 2
+    assert extra[0] == "b"
+    assert extra[1] == "d"
+}
+
+test "INV-07 a multi-byte delimiter splits a repeated value" {
+    let ext = Ext.new("serve").delimiter("port", "::")
+    let t = fast_table(cli.describe<FastServe>("serve"), ext)
+    let argv: Vec<str> = ["--port=80::443"]
+    let s = Scratch.new()
+    let _ = scan(t, argv, mut s)?
+    let words = s.words(t, argv, "port")
+    assert words.len() == 2
+    assert words[0] == "80"
+    assert words[1] == "443"
+}
+
+test "INV-23 duplicate short spellings keep the first flag" {
+    let t = fast_table(dup_short_spec(), Ext.new("dup"))
+    assert t.flags.len() == 2
+    assert flag_index_short(t, 0u32, 118u8) == 0
+    let argv: Vec<str> = ["-v"]
+    let s = Scratch.new()
+    let _ = scan(t, argv, mut s)?
+    assert s.flag(t, "alpha")
+    assert !s.flag(t, "beta")
+}
+
+test "INV-07 a field absent from the selected node falls back to the table-wide index" {
+    let t = fast_cli()
+    let argv: Vec<str> = ["add"]
+    let s = Scratch.new()
+    let _ = scan(t, argv, mut s)?
+    assert s.sub(t) == "add"
+    assert field_index(t, "all") >= 0
+    assert field_in(t, s.node, "all") == field_index(t, "all")
+}
+
+test "INV-23 shared field names appear once in the field table" {
+    let t = shared_field_table()
+    assert t.fields.len() == 4
+    assert t.fields[0].name == "count"
+    assert t.fields[1].name == "force"
+    assert t.fields[2].name == "name"
+    assert t.fields[3].name == "tag"
+    assert field_index(t, "force") == 0
+    assert field_index(t, "name") == 1
+    assert field_index(t, "count") == 2
+    assert field_index(t, "tag") == 3
+}
+
+test "INV-07 descending into a subcommand clears the parent's hit mask" {
+    let t = fast_table(nested_flag_spec(), Ext.new("nest"))
+    let argv: Vec<str> = ["-v", "add", "--name", "x"]
+    let s = Scratch.new()
+    let n = scan(t, argv, mut s)?
+    assert n == 2
+    assert s.sub(t) == "add"
+    assert s.flag(t, "verbose")
+    assert (s.text(t, argv, "name") ?? "") == "x"
+}

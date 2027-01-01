@@ -4,7 +4,7 @@
 updated: 2027-01-01
 toolchain: blood 0.0.29
 phase: R1–R6
-tests: 323 passing
+tests: 330 passing
 lint: clean (0 warnings, 7 advice)
 ```
 
@@ -592,3 +592,44 @@ lint: clean (0 warnings, 7 advice)
   rest capacity. README/STATUS test count updated to 323; tiers and
   inv.baseline.toml unchanged. Gate: `blood check` ok, `blood lint` 0 warnings
   (7 advice), 323 passed, `blood test aorte/inv_tests.blood` passed.
+
+## Mutation sweep over aorte/fast.blood (2027-01-01, blood 0.0.29)
+
+- 25 hand-picked mutations over the fast scanner/table (`aorte/fast.blood`):
+  off-by-one bounds (`search_bound` span, `lookup_long` hi, missing-value
+  arity, rest overflow, rest spill threshold, rest marker cut), wrong
+  comparisons (`takes_value`, hit-mask test, inverted required check),
+  dropped checks (`negatable_row`, duplicate-short guard, duplicate-field
+  guard, `last_wins` in the duplicate test, `field_in` fallback), mis-set
+  values (`push_hit` extra start, `clear_hits` word count), arity
+  (`value_arity_range` fixed at 1), delimiter advance, `with_last_wins` only
+  first index, unknown-subcommand condition, `is_ws` tab, negatable length.
+- Each mutant was applied alone in a scratch copy and run against
+  `aorte/fast_tests.blood`, `aorte/parity_tests.blood` and
+  `aorte/differential_tests.blood`: 14 killed by the existing suite, 11
+  survived.
+- 7 survivors were real behaviour changes; one focused test each kills it
+  (all attached to INV-07 or INV-23, tiers and `inv.baseline.toml`
+  unchanged):
+  - INV-07 a reused scratch clears the hit mask between scans (kills the
+    `clear_hits` span/64 word count);
+  - INV-07 repeated arity-2 extras keep their own start (kills the
+    `push_hit` extra start);
+  - INV-07 a multi-byte delimiter splits a repeated value (kills the single
+    byte fill_words advance);
+  - INV-07 a field absent from the selected node falls back to the
+    table-wide index (kills the dropped `field_in` fallback);
+  - INV-07 descending into a subcommand clears the parent's hit mask (kills
+    the dropped `clear_hits` on descent);
+  - INV-23 duplicate short spellings keep the first flag (kills the
+    last-wins short slot);
+  - INV-23 shared field names appear once in the field table (kills the
+    dropped duplicate check in `build_fields`).
+- 4 survivors are equivalent on reachable inputs: `is_ws` whitespace class
+  (std.cli help text is space-separated only), the `...` rest marker cut >= 4
+  (a marker always follows a value name), the unknown-subcommand clause on a
+  node with positionals (a node with subcommands always fails
+  `MissingSubcommand` after the rest push, exactly as std.cli) and the
+  negatable-length bound (`len >= 7` needs an empty flag name).
+- README/STATUS counts 323 -> 330; `blood check`, `blood lint` (0 warnings,
+  7 advice), `blood test` and `blood test aorte/inv_tests.blood` pass.

@@ -157,6 +157,32 @@ are `startup_version_aorte_ms`, `startup_version_std_ms`,
 The breakdown behind each number lives in [`bench/CLAIMS.md`](bench/CLAIMS.md)
 with its ledger record.
 
+### Fast path API
+
+Public in `aorte/fast.blood` unless noted; design rationale in
+[`ARCHITECTURE.md`](ARCHITECTURE.md) §6.2c.
+
+| item | what it does |
+|---|---|
+| `fast_table(spec, ext)` | builds the table and **keeps the spec** (taken by move); a caller reusing a spec passes `spec.clone()` |
+| `FastTable.has_version` | true when the spec carries a version, so `scan` answers `-V`/`--version` as `std.cli` does |
+| `FlagSpec.aliases` | the option's extra long spellings from its help row (`@cli.Command(alias: ...)`), all resolving to the flag's one index |
+| `ScanError.Help { level }` | a built-in `-h`/`--help`: `level` is `cli.HelpLevel` — Short for `-h`, Long for `--help`; `Scratch.node` holds the requested node |
+| `ScanError.Version` | a built-in `-V`/`--version` on a table with `has_version` |
+| `ScanError.InvalidValue { flag }` | a toggle-typed flag with a bad attached value, as `std.cli` reports it |
+| `field_in(table, node, field)` | flag index of `field` inside `node`'s own range, else the table-wide first match (`-1` if absent) |
+| `FastTable.field(name)` | a reusable `Field` handle for the `*_at` accessors |
+| `text_view` / `text_view_at` | last value of the field as an `Option<view str>` borrowed from argv, no copy |
+| `fill_words` / `fill_words_at` | fill a caller-owned `Vec` with every value, split on the declared delimiter, reusing its capacity |
+| `fill_extras` / `fill_extras_at` | fill a caller-owned `Vec` with the extra tokens of an `arity > 1` option, reusing its capacity |
+| `with_repeat(table, field)` | accept repeated occurrences of every flag named `field`, matching a repeatable field such as `Vec<str>` |
+| `with_last_wins(table, field)` | opt every flag named `field` into last-wins (the help text carries no such bit) |
+| `with_allow_hyphen_values(table, node_name)` | accept hyphen-leading values for the positionals of that node |
+
+The spec-by-move change of `fast_table` is the `Changed` entry in
+[`CHANGELOG.md`](CHANGELOG.md): `FastTable.spec` holds the spec, so a caller
+that wants to keep using it passes `spec.clone()`.
+
 ## Usage
 
 **Prepare once, parse or render many times**

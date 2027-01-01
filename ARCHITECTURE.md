@@ -308,24 +308,41 @@ see `bench/CLAIMS.md`.
 `cli.Matches` is sealed (§9). `aorte/fast.blood` breaks that ceiling by not
 using `Matches` at all.
 
-- `aorte.fast_table(spec, ext)` builds the command **tree** once: per node a
-  flag range `{field, long, short, takes_value, negate, delim}`, child nodes and
-  Ext-declared aliases.
+- `aorte.fast_table(spec, ext)` takes the spec **by move** (kept in
+  `FastTable.spec`; a caller reusing a spec passes `spec.clone()`, see the
+  CHANGELOG) and builds the command **tree** once: per node a flag range of
+  `FlagSpec { field, long, short, aliases, takes_value, negate, delim, required,
+  arity, last_wins, repeat }`, child nodes and Ext-declared aliases.
+  `FastTable.has_version` marks a table built from a versioned spec.
 - `aorte.scan(table, argv, mut scratch)` walks argv into a caller-owned
   `aorte.Scratch` of 32 slots: hits are `(flag index, argv index, offset)`
   triples, so no text is copied and nothing is allocated. Overflow is a typed
   `ScanError.Overflow`, never truncation.
 - Handles long, `--name=value`, `--no-<flag>` negation, short clusters,
-  `--` provenance, subcommand descent and the positional rest.
-- Accessors: `uint`, `flag`, `text`, `words` (delimiter-aware), `rest`, `sub`,
-  `count`; `validate(table, ext)` checks `require`/`conflict`.
+  `--` provenance, subcommand descent and the positional rest. The built-ins
+  `-h`/`--help` and (with `has_version`) `-V`/`--version` are outcomes, not
+  refusals: `ScanError.Help { level }` distinguishes `-h` (Short) from `--help`
+  (Long) and leaves the requested node in `Scratch.node`, exactly as `std.cli`
+  returns `cli.UsageKind.Help`/`Version`; a spec declaring its own spelling
+  keeps it as an ordinary option. `ScanError.InvalidValue` mirrors std's
+  refusal of a bad attached value on a toggle-typed flag, and
+  `ScanError.UnexpectedValue` refuses an attached value on a value-less or
+  negated flag.
+- Accessors: `uint`, `flag`, `text`, `text_view` (borrowed `view str`), `words`
+  (delimiter-aware), `extras` (arity > 1), `rest`, `sub`, `count`;
+  `fill_words`, `fill_extras` and `fill_rest` fill a caller-owned `Vec` reusing
+  its capacity. `FastTable.field` and `field_in(table, node, field)` resolve a
+  `Field` handle for the `*_at` variants. `validate(table, ext)` checks
+  `require`/`conflict`. `with_repeat`, `with_last_wins` and
+  `with_allow_hyphen_values` opt a field or node in on the table.
 - `aorte.FromFound` + `aorte.parse_fast<T>` decode into your own struct; the
   glue is 10 lines and `tools/aorte-gen/gen.py` emits it from the source.
 
 Measured (0.0.26, historical: not re-measured on 0.0.29): 27 ns per 3-token
 argv (42 ns with the per-call argv clone) and **0 heap allocations**
 (`@budget(0)`), against 612 ns / 10 allocs for `aorte.parse` (0.0.29 ABBA
-`fast_scan_ns`/`parse_ns` ratio 0.0514). Parity with std is checked on a
+`fast_scan_ns`/`parse_ns` ratio 0.0436 on the fixed scanner, 2027-01-01; the
+earlier record was 0.0514). Parity with std is checked on a
 10-case argv matrix, a 43-vector `argv-golden-v1` parity corpus and a 60-case
 generated fuzz corpus comparing accept/reject and the decoded values.
 

@@ -947,9 +947,9 @@ test "owning text_at keeps its measured allocation for a long value" {
 
 test "duplicate long spellings keep their insertion order" {
     let flags: Vec<FlagSpec> = [
-        FlagSpec { field: "a", long: "--dup", short: "", takes_value: false, negate: false, delim: "", required: false, arity: 1u8, last_wins: false, repeat: false },
-        FlagSpec { field: "b", long: "--dup", short: "", takes_value: false, negate: false, delim: "", required: false, arity: 1u8, last_wins: false, repeat: false },
-        FlagSpec { field: "c", long: "--aaa", short: "", takes_value: false, negate: false, delim: "", required: false, arity: 1u8, last_wins: false, repeat: false },
+        FlagSpec { field: "a", long: "--dup", short: "", takes_value: false, negate: false, delim: "", required: false, arity: 1u8, last_wins: false, repeat: false, default_only: false },
+        FlagSpec { field: "b", long: "--dup", short: "", takes_value: false, negate: false, delim: "", required: false, arity: 1u8, last_wins: false, repeat: false, default_only: false },
+        FlagSpec { field: "c", long: "--aaa", short: "", takes_value: false, negate: false, delim: "", required: false, arity: 1u8, last_wins: false, repeat: false, default_only: false },
     ]
     let slots = build_long_slots(flags, 0u32, 3u32)
     assert slots.len() == 3
@@ -1273,6 +1273,195 @@ test "INV-07 shared names: fields resolve inside the selected node" {
     assert words.len() == 2
     assert words[0] == "c"
     assert words[1] == "d"
+}
+
+@derive(cli.Command)
+pub enum SharedPolicyCli {
+    Add {
+        @cli.Command(long: "tag", delimiter: ",", help: "Tags")
+        tag: Vec<str> = [],
+        @cli.Command(long: "opt", last_wins: true, help: "Option")
+        opt: str = "",
+    },
+    Rm {
+        @cli.Command(long: "tag", delimiter: ",", help: "Tags")
+        tag: Vec<str> = [],
+        @cli.Command(long: "opt", last_wins: true, help: "Option")
+        opt: str = "",
+    },
+}
+
+fn shared_policy_table() -> FastTable {
+    let base = fast_table(cli.describe<SharedPolicyCli>("spolicy"), Ext.new("spolicy"))
+    let lw = with_last_wins(base, "opt")
+    with_repeat(lw, "tag")
+}
+
+fn shared_policy_fields(v: SharedPolicyCli) -> str {
+    match v {
+        SharedPolicyCli.Add { tag, opt } => "add|${std.text.join(tag, ",")}|${opt}",
+        SharedPolicyCli.Rm { tag, opt } => "rm|${std.text.join(tag, ",")}|${opt}",
+    }
+}
+
+fn shared_policy_std(argv: Vec<str>) -> str {
+    try {
+        let v = cli.parse_spec<SharedPolicyCli>(cli.describe<SharedPolicyCli>("spolicy"), argv)?
+        "ok|${shared_policy_fields(v)}"
+    } catch {
+        u => "err|${usage_outcome(u)}",
+    }
+}
+
+fn shared_policy_fast(t: FastTable, argv: Vec<str>) -> str {
+    try {
+        let s = Scratch.new()
+        let _ = scan(t, argv, mut s)?
+        let sub = s.sub(t)
+        let tag = std.text.join(s.words(t, argv, "tag"), ",")
+        let opt = s.text(t, argv, "opt") ?? ""
+        "ok|${sub}|${tag}|${opt}"
+    } catch {
+        ScanError.UnknownFlag { .. } => "err|UnknownFlag",
+        ScanError.MissingValue { .. } => "err|MissingValue",
+        ScanError.Duplicate { .. } => "err|Duplicate",
+        ScanError.Overflow { .. } => "err|Overflow",
+        ScanError.UnexpectedArgument { .. } => "err|UnexpectedArgument",
+        ScanError.UnknownSubcommand { .. } => "err|UnknownSubcommand",
+        ScanError.MissingRequired { .. } => "err|MissingRequired",
+        ScanError.MissingSubcommand { .. } => "err|MissingSubcommand",
+        ScanError.MissingDependency { .. } => "err|MissingDependency",
+        ScanError.Conflict { .. } => "err|Conflict",
+        ScanError.UnexpectedValue { flag } => "err|UnexpectedValue",
+    }
+}
+
+test "INV-07 shared policy names: policy setters cover every node" {
+    let t = shared_policy_table()
+    let vectors: Vec<Vec<str>> = [
+        ["add", "--tag=a", "--tag=b"],
+        ["rm", "--tag=a", "--tag=b"],
+        ["add", "--tag=a,b"],
+        ["rm", "--tag=a,b"],
+        ["add", "--opt=a", "--opt=b"],
+        ["rm", "--opt=a", "--opt=b"],
+        ["rm", "--tag=a", "--tag=b", "--opt=a", "--opt=b"],
+        ["add"],
+    ]
+    let i: u64 = 0
+    while i < vectors.len() {
+        let argv = vectors[i].clone()
+        let got = shared_policy_fast(t, argv)
+        let want = shared_policy_std(argv)
+        if got != want {
+            assert "SHARED POLICY MISMATCH [${std.text.join(vectors[i], " ")}] fast=${got} std=${want}" == ""
+        }
+        i += 1
+    }
+    let argv: Vec<str> = ["rm", "--tag=a", "--tag=b", "--opt=a", "--opt=b"]
+    let s = Scratch.new()
+    let _ = scan(t, argv, mut s)?
+    let words = s.words(t, argv, "tag")
+    assert words.len() == 2
+    assert words[0] == "a"
+    assert words[1] == "b"
+    assert (s.text(t, argv, "opt") ?? "") == "b"
+}
+
+@derive(Copy)
+pub struct RootVariantCli {
+    force: bool = false,
+}
+
+impl cli.Command for RootVariantCli {
+    fn header() -> cli.Header {
+        cli.Header { name: "rv", about: "Root variant" }
+    }
+    fn spec(mut s: cli.Spec, cmd: cli.CmdId) {
+        let def = cli.default_sub(mut s, cmd, "Default action")
+        let _ = cli.arg(mut s, def, "force", cli.Kind.Flag, cli.Attrs {
+            role: cli.ArgRole.Flag { short: "f", long: "force" },
+            help: "Force",
+        })
+        let add = cli.sub(mut s, cmd, "add", "Add")
+        let _ = cli.arg(mut s, add, "name", cli.Kind.One, cli.Attrs {
+            role: cli.ArgRole.Option { long: "name" },
+            help: "Name",
+        })
+    }
+    fn decode(m: cli.Matches, cmd: cli.CmdId) -> Self fails { cli.Usage } {
+        let f = cli.count_hits(m, cli.chosen(m, cmd), "force") > 0
+        RootVariantCli { force: f }
+    }
+}
+
+fn root_variant_table() -> FastTable {
+    fast_table(cli.describe<RootVariantCli>("rv"), Ext.new("rv"))
+}
+
+fn root_variant_std(argv: Vec<str>) -> str {
+    try {
+        let v = cli.parse_spec<RootVariantCli>(cli.describe<RootVariantCli>("rv"), argv)?
+        let f = if v.force { "1" } else { "0" }
+        "ok|${f}"
+    } catch {
+        u => "err|${usage_outcome(u)}",
+    }
+}
+
+fn root_variant_fast(t: FastTable, argv: Vec<str>) -> str {
+    try {
+        let s = Scratch.new()
+        let _ = scan(t, argv, mut s)?
+        let f = if s.flag(t, "force") { "1" } else { "0" }
+        "ok|${f}"
+    } catch {
+        ScanError.UnknownFlag { .. } => "err|UnknownFlag",
+        ScanError.MissingValue { .. } => "err|MissingValue",
+        ScanError.Duplicate { .. } => "err|Duplicate",
+        ScanError.Overflow { .. } => "err|Overflow",
+        ScanError.UnexpectedArgument { .. } => "err|UnexpectedArgument",
+        ScanError.UnknownSubcommand { .. } => "err|UnknownSubcommand",
+        ScanError.MissingRequired { .. } => "err|MissingRequired",
+        ScanError.MissingSubcommand { .. } => "err|MissingSubcommand",
+        ScanError.MissingDependency { .. } => "err|MissingDependency",
+        ScanError.Conflict { .. } => "err|Conflict",
+        ScanError.UnexpectedValue { flag } => "err|UnexpectedValue",
+    }
+}
+
+test "INV-07 root variant flags: fast matches std and keeps the field name" {
+    let t = root_variant_table()
+    let vectors: Vec<Vec<str>> = [
+        [],
+        ["--force"],
+        ["-f"],
+        ["add"],
+        ["add", "--name", "x"],
+        ["--force", "add"],
+        ["add", "--force"],
+        ["--nope"],
+        ["--force", "--force"],
+        ["x"],
+    ]
+    let i: u64 = 0
+    while i < vectors.len() {
+        let argv = vectors[i].clone()
+        let got = root_variant_fast(t, argv)
+        let want = root_variant_std(argv)
+        if got != want {
+            assert "ROOT VARIANT MISMATCH [${std.text.join(vectors[i], " ")}] fast=${got} std=${want}" == ""
+        }
+        i += 1
+    }
+    assert field_index(t, "force") >= 0
+    assert t.nodes[0].has_default
+    assert !t.nodes[0].requires_subcommand
+    let argv: Vec<str> = ["--force"]
+    let s = Scratch.new()
+    let _ = scan(t, argv, mut s)?
+    assert s.flag(t, "force")
+    assert s.count(t, "force") == 1
 }
 
 test "lookup_long compares stay within the search bound" {

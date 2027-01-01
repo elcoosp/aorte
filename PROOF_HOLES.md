@@ -83,6 +83,21 @@ on nodes deeper than the alphabets exercise together, and byte-level hostile
 tokens — is covered by the conformance corpus, the fuzz lane and the
 adversarial tests.
 
+The `-h`/`--help`/`-V`/`--version` built-ins are outside the four grid
+alphabets and covered by their own bounded comparison (the INV-06/INV-07
+builtin tests): 1131 argvs of length <= 3 over the 10-token alphabet
+{-h, --help, -V, --version, -vh, --nope, x, --, -n, add} plus 20 hand-written
+cluster forms, for the unversioned grid, the grid with a version string and a
+spec that declares its own `--help`/`--version` spellings. `std.cli` returns a
+`cli.Usage` with kind `Help { level }` or `Version` — no printing, no field
+decode — and the fast scanner returns `ScanError.Help { level }` /
+`ScanError.Version` for the same argvs: the level pins `-h` (Short) against
+`--help` (Long), the first built-in in a short cluster wins, an unknown byte in
+the cluster outranks a built-in (`-hx` is `UnknownFlag`), `--help=x` is
+`UnexpectedValue`, a value-taking flag consumes the token (`-n --help` is a
+value), a declared spelling shadows the built-in, and `-V`/`--version` are
+refused as `UnknownFlag` on an unversioned spec.
+
 - **Root-variant / default-action commands are unsupported on the fast path.**
   A spec whose command carries a default action (`cli.default_sub`, an enum
   root variant) renders its default-action options in the parent's help under

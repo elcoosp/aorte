@@ -129,6 +129,8 @@ fn scan_kind(table: FastTable, argv: Vec<str>) -> str {
         ScanError.Conflict { .. } => "Conflict",
         ScanError.UnexpectedValue { flag } => "UnexpectedValue",
         ScanError.InvalidValue { flag } => "InvalidValue",
+        ScanError.Help { .. } => "Help",
+        ScanError.Version { } => "Version",
     }
 }
 
@@ -286,6 +288,8 @@ test "parse_fast auto-validates Ext relations" {
         ScanError.Conflict { .. } => "Conflict",
         ScanError.UnexpectedValue { flag } => "UnexpectedValue",
         ScanError.InvalidValue { flag } => "InvalidValue",
+        ScanError.Help { .. } => "Help",
+        ScanError.Version { } => "Version",
         ScanError.UnknownFlag { .. } => "UnknownFlag",
         ScanError.MissingValue { .. } => "MissingValue",
         ScanError.Duplicate { .. } => "Duplicate",
@@ -307,6 +311,8 @@ test "parse_fast auto-validates Ext relations" {
         ScanError.Conflict { .. } => "Conflict",
         ScanError.UnexpectedValue { flag } => "UnexpectedValue",
         ScanError.InvalidValue { flag } => "InvalidValue",
+        ScanError.Help { .. } => "Help",
+        ScanError.Version { } => "Version",
         ScanError.UnknownFlag { .. } => "UnknownFlag",
         ScanError.MissingValue { .. } => "MissingValue",
         ScanError.Duplicate { .. } => "Duplicate",

@@ -50,6 +50,8 @@ fn scan_either(t: FastTable, argv: Vec<str>, mut s: Scratch) -> u32 {
         ScanError.Conflict { .. } => 0u32,
         ScanError.UnexpectedValue { flag } => 0u32,
         ScanError.InvalidValue { flag } => 0u32,
+        ScanError.Help { .. } => 0u32,
+        ScanError.Version { } => 0u32,
     }
 }
 
@@ -127,6 +129,8 @@ test "unknown flags and missing values are refused" {
         ScanError.Conflict { field, other } => "conflict:${field}",
         ScanError.UnexpectedValue { flag } => "unexpected-value:${flag}",
         ScanError.InvalidValue { flag } => "invalid-value:${flag}",
+        ScanError.Help { .. } => "help",
+        ScanError.Version { } => "version",
     }
     assert bad == "unknown:--nope"
     let argv2: Vec<str> = ["--port"]
@@ -147,6 +151,8 @@ test "unknown flags and missing values are refused" {
         ScanError.Conflict { .. } => "conflict",
         ScanError.UnexpectedValue { flag } => "unexpected-value",
         ScanError.InvalidValue { flag } => "invalid-value",
+        ScanError.Help { .. } => "help",
+        ScanError.Version { } => "version",
     }
     assert bad2 == "missing:--port"
 }
@@ -245,6 +251,8 @@ test "the fast scan agrees with std on accept vs reject" {
             ScanError.Conflict { .. } => "err",
             ScanError.UnexpectedValue { flag } => "err",
             ScanError.InvalidValue { flag } => "err",
+            ScanError.Help { .. } => "err",
+            ScanError.Version { } => "err",
         }
         let std_ok = run_case<FastServe>(ext, argv)
         let std_class = if std_ok == "ok" { "ok" } else { "err" }
@@ -294,6 +302,8 @@ fn negatable_fast_value(t: FastTable, argv: Vec<str>) -> str {
         ScanError.Conflict { .. } => "err|Conflict",
         ScanError.UnexpectedValue { flag } => "err|UnexpectedValue",
         ScanError.InvalidValue { flag } => "err|InvalidValue",
+        ScanError.Help { .. } => "err|Help",
+        ScanError.Version { } => "err|Version",
     }
 }
 
@@ -460,6 +470,8 @@ fn scan_budget(t: FastTable, argv: Vec<str>) -> u64 {
         ScanError.Conflict { .. } => 0u32,
         ScanError.UnexpectedValue { flag } => 0u32,
         ScanError.InvalidValue { flag } => 0u32,
+        ScanError.Help { .. } => 0u32,
+        ScanError.Version { } => 0u32,
     }
     s.count(t, "port") + s.count(t, "tls") + s.uint(t, argv, "port", 0)
 }
@@ -497,6 +509,8 @@ test "the fast path agrees with std across the generated fuzz corpus" {
             ScanError.Conflict { .. } => "err",
             ScanError.UnexpectedValue { flag } => "err",
             ScanError.InvalidValue { flag } => "err",
+            ScanError.Help { .. } => "err",
+            ScanError.Version { } => "err",
         }
         let std_outcome = run_case<FastServe>(ext, argv.clone())
         let std_class = if std_outcome == "ok" { "ok" } else { "err" }
@@ -802,6 +816,8 @@ test "hit mask deduplicates flags in every word without copying the scratch" {
         ScanError.Conflict { .. } => "other",
         ScanError.UnexpectedValue { flag } => "other",
         ScanError.InvalidValue { flag } => "other",
+        ScanError.Help { .. } => "other",
+        ScanError.Version { } => "other",
     }
     assert low == "duplicate:--f00"
     let dup64_argv: Vec<str> = ["--f64", "1", "--f64", "2"]
@@ -822,6 +838,8 @@ test "hit mask deduplicates flags in every word without copying the scratch" {
         ScanError.Conflict { .. } => "other",
         ScanError.UnexpectedValue { flag } => "other",
         ScanError.InvalidValue { flag } => "other",
+        ScanError.Help { .. } => "other",
+        ScanError.Version { } => "other",
     }
     assert high == "duplicate:--f64"
 }
@@ -899,6 +917,8 @@ test "200 positionals spill into a caller-owned vec" {
         ScanError.Conflict { .. } => "other",
         ScanError.UnexpectedValue { flag } => "other",
         ScanError.InvalidValue { flag } => "other",
+        ScanError.Help { .. } => "other",
+        ScanError.Version { } => "other",
     }
     assert without == "overflow:rest"
 }
@@ -1195,6 +1215,8 @@ fn grid_fast_value(t: FastTable, argv: Vec<str>) -> str {
         ScanError.Conflict { .. } => "err|Conflict",
         ScanError.UnexpectedValue { flag } => "err|UnexpectedValue",
         ScanError.InvalidValue { flag } => "err|InvalidValue",
+        ScanError.Help { .. } => "err|Help",
+        ScanError.Version { } => "err|Version",
     }
 }
 
@@ -1251,6 +1273,8 @@ fn grid2_fast_value(t: FastTable, argv: Vec<str>) -> str {
         ScanError.Conflict { .. } => "err|Conflict",
         ScanError.UnexpectedValue { flag } => "err|UnexpectedValue",
         ScanError.InvalidValue { flag } => "err|InvalidValue",
+        ScanError.Help { .. } => "err|Help",
+        ScanError.Version { } => "err|Version",
     }
 }
 
@@ -1291,6 +1315,8 @@ fn grid2nest_fast_value(t: FastTable, argv: Vec<str>) -> str {
         ScanError.Conflict { .. } => "err|Conflict",
         ScanError.UnexpectedValue { flag } => "err|UnexpectedValue",
         ScanError.InvalidValue { flag } => "err|InvalidValue",
+        ScanError.Help { .. } => "err|Help",
+        ScanError.Version { } => "err|Version",
     }
 }
 
@@ -1350,6 +1376,8 @@ fn grid3_fast_value(t: FastTable, argv: Vec<str>) -> str {
         ScanError.Conflict { .. } => "err|Conflict",
         ScanError.UnexpectedValue { flag } => "err|UnexpectedValue",
         ScanError.InvalidValue { flag } => "err|InvalidValue",
+        ScanError.Help { .. } => "err|Help",
+        ScanError.Version { } => "err|Version",
     }
 }
 
@@ -1442,6 +1470,8 @@ fn shared_fast_value(t: FastTable, argv: Vec<str>) -> str {
         ScanError.Conflict { .. } => "err|Conflict",
         ScanError.UnexpectedValue { flag } => "err|UnexpectedValue",
         ScanError.InvalidValue { flag } => "err|InvalidValue",
+        ScanError.Help { .. } => "err|Help",
+        ScanError.Version { } => "err|Version",
     }
 }
 
@@ -1539,6 +1569,8 @@ fn shared_policy_fast(t: FastTable, argv: Vec<str>) -> str {
         ScanError.Conflict { .. } => "err|Conflict",
         ScanError.UnexpectedValue { flag } => "err|UnexpectedValue",
         ScanError.InvalidValue { flag } => "err|InvalidValue",
+        ScanError.Help { .. } => "err|Help",
+        ScanError.Version { } => "err|Version",
     }
 }
 
@@ -1600,4 +1632,154 @@ test "INV-02 attached toggle value scan allocation is pinned" {
     let t = fast_table(toggle_spec(), Ext.new("tog"))
     let argv: Vec<str> = ["--tls=true"]
     assert toggle_attached_budget(t, argv) == 1
+}
+
+@derive(Copy, cli.Command)
+pub struct BuiltinShadow {
+    @cli.Command(short: "h", long: "help", help: "Own help switch")
+    help: bool = false,
+    @cli.Command(short: "V", long: "version", help: "Own version switch")
+    version: bool = false,
+}
+
+fn help_shape(level: cli.HelpLevel) -> str {
+    match level {
+        cli.HelpLevel.Short => "Help(Short)",
+        cli.HelpLevel.Long => "Help(Long)",
+        cli.HelpLevel.All => "Help(All)",
+    }
+}
+
+fn builtin_fast_shape(table: FastTable, argv: Vec<str>) -> str {
+    let s = Scratch.new()
+    try {
+        let _ = scan(table, argv, mut s)?
+        "ok"
+    } catch {
+        e => match e {
+            ScanError.Help { level } => help_shape(level),
+            ScanError.Version { } => "Version",
+            ScanError.UnknownFlag { .. } => "UnknownFlag",
+            ScanError.MissingValue { .. } => "MissingValue",
+            ScanError.Duplicate { .. } => "Duplicate",
+            ScanError.Overflow { .. } => "Overflow",
+            ScanError.UnexpectedArgument { .. } => "UnexpectedArgument",
+            ScanError.UnknownSubcommand { .. } => "UnknownSubcommand",
+            ScanError.MissingRequired { .. } => "MissingRequired",
+            ScanError.MissingSubcommand { .. } => "MissingSubcommand",
+            ScanError.MissingDependency { .. } => "MissingDependency",
+            ScanError.Conflict { .. } => "Conflict",
+            ScanError.UnexpectedValue { .. } => "UnexpectedValue",
+            ScanError.InvalidValue { .. } => "InvalidValue",
+        },
+    }
+}
+
+fn builtin_std_shape<T: cli.Command>(spec: cli.Spec, argv: Vec<str>) -> str {
+    try {
+        let v = cli.parse_spec<T>(spec.clone(), argv)?
+        let _ = v
+        "ok"
+    } catch {
+        u => match u.kind {
+            cli.UsageKind.Help { level } => help_shape(level),
+            cli.UsageKind.Version => "Version",
+            cli.UsageKind.Completion { .. } => "Completion",
+            cli.UsageKind.Error { err } => error_kind(err),
+        },
+    }
+}
+
+fn builtin_vectors() -> Vec<Vec<str>> {
+    let tokens: Vec<str> = ["-h", "--help", "-V", "--version", "-vh", "--nope", "x", "--", "-n", "add"]
+    let out = grid_vectors(tokens)
+    let extra: Vec<Vec<str>> = [
+        ["-hv"], ["-Vh"], ["-vV"], ["-hx"], ["-Vx"], ["-xV"], ["-h=1"],
+        ["--help=x"], ["--version=1"], ["--no-help"], ["--no-version"],
+        ["-nh"], ["-hn"], ["-p", "-h"], ["--name", "--help"], ["-n", "--help"],
+        ["-n", "-V"], ["--tag", "--help"], ["--name=x", "--help"], ["x", "-h"],
+    ]
+    let i: u64 = 0
+    while i < extra.len() {
+        out.push(extra[i].clone())
+        i += 1
+    }
+    out
+}
+
+fn builtin_mismatches<T: cli.Command>(mut out: Vec<str>, label: str, table: FastTable, spec: cli.Spec, vectors: Vec<Vec<str>>) {
+    let i: u64 = 0
+    while i < vectors.len() {
+        let argv = vectors[i].clone()
+        let got = builtin_fast_shape(table, argv)
+        let want = builtin_std_shape<T>(spec, argv)
+        if got != want {
+            out.push("BUILTIN MISMATCH ${label} [${std.text.join(argv, " ")}] fast=${got} std=${want}")
+        }
+        i += 1
+    }
+}
+
+test "INV-07 builtins: the fast scanner matches std.cli on -h/--help/-V/--version" {
+    let ext = grid_ext()
+    let vectors = builtin_vectors()
+    assert vectors.len() == 1131
+    let bad: Vec<str> = []
+    builtin_mismatches<GridCli>(mut bad, "grid", fast_table(spec_for<GridCli>(ext.clone()), ext.clone()), spec_for<GridCli>(ext.clone()), vectors.clone())
+    let ver_ext = ext.clone().version("1.2.3")
+    builtin_mismatches<GridCli>(mut bad, "gridver", fast_table(spec_for<GridCli>(ver_ext.clone()), ver_ext.clone()), spec_for<GridCli>(ver_ext.clone()), vectors.clone())
+    let shadow_ext = Ext.new("shadow")
+    builtin_mismatches<BuiltinShadow>(mut bad, "shadow", fast_table(spec_for<BuiltinShadow>(shadow_ext.clone()), shadow_ext.clone()), spec_for<BuiltinShadow>(shadow_ext.clone()), vectors.clone())
+    if bad.len() > 0 {
+        assert std.text.join(bad, "\n") == ""
+    }
+    assert bad.len() == 0
+}
+
+test "INV-07 builtins: a spec that declares its own help and version spellings keeps them" {
+    let t = fast_table(cli.describe<BuiltinShadow>("shadow"), Ext.new("shadow"))
+    let help_argv: Vec<str> = ["--help"]
+    let s = Scratch.new()
+    let n = scan(t, help_argv, mut s)?
+    assert n == 1
+    assert s.flag(t, "help")
+    let ver_argv: Vec<str> = ["-V"]
+    let s2 = Scratch.new()
+    let n2 = scan(t, ver_argv, mut s2)?
+    assert n2 == 1
+    assert s2.flag(t, "version")
+}
+
+@budget(max_heap_allocs: 0)
+fn builtin_budget(t: FastTable, argv: Vec<str>) -> u32 {
+    let s = Scratch.new()
+    scan(t, argv, mut s) catch {
+        ScanError.Help { .. } => 1u32,
+        ScanError.Version { .. } => 2u32,
+        ScanError.UnknownFlag { .. } => 0u32,
+        ScanError.MissingValue { .. } => 0u32,
+        ScanError.Duplicate { .. } => 0u32,
+        ScanError.Overflow { .. } => 0u32,
+        ScanError.UnexpectedArgument { .. } => 0u32,
+        ScanError.UnknownSubcommand { .. } => 0u32,
+        ScanError.MissingRequired { .. } => 0u32,
+        ScanError.MissingSubcommand { .. } => 0u32,
+        ScanError.MissingDependency { .. } => 0u32,
+        ScanError.Conflict { .. } => 0u32,
+        ScanError.UnexpectedValue { .. } => 0u32,
+        ScanError.InvalidValue { .. } => 0u32,
+    }
+}
+
+test "INV-02 builtin help and version scans allocate nothing" {
+    let ext = grid_ext().version("1.2.3")
+    let t = fast_table(spec_for<GridCli>(ext.clone()), ext.clone())
+    let help_argv: Vec<str> = ["--help"]
+    assert builtin_budget(t, help_argv) == 1u32
+    let short_argv: Vec<str> = ["-h"]
+    assert builtin_budget(t, short_argv) == 1u32
+    let ver_argv: Vec<str> = ["-V"]
+    assert builtin_budget(t, ver_argv) == 2u32
+    let long_ver: Vec<str> = ["--version"]
+    assert builtin_budget(t, long_ver) == 2u32
 }

@@ -50,6 +50,8 @@ test "parse_fast rejects an unknown flag" {
         ScanError.Conflict { field, other } => "conflict:${field}",
         ScanError.UnexpectedValue { flag } => "unexpected-value:${flag}",
         ScanError.InvalidValue { flag } => "invalid-value:${flag}",
+        ScanError.Help { .. } => "help",
+        ScanError.Version { } => "version",
     }
     assert out == "unknown:--nope"
 }

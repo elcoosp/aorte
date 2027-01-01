@@ -12,6 +12,14 @@ parity grid that closed the last two T4 tiers.
   contract and recorded in `PROOF_HOLES.md`.
 
 ### Added
+- Fast scanner parity for the std.cli built-ins: `ScanError` gained
+  `Help { level }` and `Version { }`, returned for `-h`/`--help` and (on a
+  versioned spec) `-V`/`--version` exactly as `std.cli` returns
+  `cli.UsageKind.Help` / `cli.UsageKind.Version`; `FastTable` gained
+  `has_version`; the level distinguishes `-h` (Short) from `--help` (Long);
+  a spec that declares its own `--help`/`--version` spellings keeps them as
+  ordinary options. The built-in row is no longer registered as a flag with an
+  empty field, and declared spellings are no longer dropped.
 - `inv.toml` invariant registry (23 invariants) with `aorte/inv_tests.blood`
   and the committed tier ratchet `inv.baseline.toml`: a tier may only drop, and
   a drop must lower the baseline in the same change.

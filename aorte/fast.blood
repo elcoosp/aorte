@@ -75,13 +75,16 @@ pub struct Node {
     pub allow_hyphen_values: bool,
 }
 
-/// The whole command tree, flattened.
+/// The whole command tree, flattened. `has_version` mirrors `std.cli`'s
+/// built-in `-V`/`--version`: the table carries it when the spec was built
+/// with a version string.
 pub struct FastTable {
     pub spec: cli.Spec,
     pub nodes: Vec<Node>,
     pub flags: Vec<FlagSpec>,
     pub fields: Vec<FieldSlot>,
     pub relations: Vec<Relation>,
+    pub has_version: bool,
 }
 
 /// Caller-owned scratch: hits are `(flag index, text slot)` pairs over argv, so
@@ -104,7 +107,13 @@ pub struct Scratch {
     pub has_spill: bool,
 }
 
-/// A fast-path refusal.
+/// A fast-path refusal. The built-in spellings `-h`/`--help` and, on a
+/// versioned spec, `-V`/`--version` are not refusals of a bad argv: they are the
+/// `cli.Usage` outcomes `std.cli` returns as `cli.UsageKind.Help` and
+/// `cli.UsageKind.Version`, with the requested command node left in
+/// `Scratch.node` and the level distinguishing `-h` (Short) from `--help`
+/// (Long). A spec that declares one of those spellings itself keeps it as an
+/// ordinary option, exactly as `std.cli` does.
 @derive(std.Show)
 pub enum ScanError {
     UnknownFlag { token: str },
@@ -119,6 +128,8 @@ pub enum ScanError {
     Conflict { field: str, other: str },
     UnexpectedValue { flag: str },
     InvalidValue { flag: str },
+    Help { level: cli.HelpLevel },
+    Version { },
 }
 
 /// An empty scratch.
@@ -319,8 +330,10 @@ fn value_arity_range(text: str, a: u64, b: u64) -> u8 {
     count.to_u8()
 }
 
-/// Add one help row of `Options:` to the table's flag list.
-fn push_option_row(mut flags: Vec<FlagSpec>, text: str, a: u64, b: u64, usage_a: u64, usage_b: u64, spec: cli.Spec, ext: Ext, cmd: cli.CmdId) {
+/// Add one help row of `Options:` to the table's flag list. A `-h, --help` or
+/// `-V, --version` row the spec does not declare is the std built-in: it is not
+/// a flag, and the version row marks the table as versioned.
+fn push_option_row(mut flags: Vec<FlagSpec>, mut has_version: bool, text: str, a: u64, b: u64, usage_a: u64, usage_b: u64, spec: cli.Spec, ext: Ext, cmd: cli.CmdId) {
     let cut = two_spaces_at(text, a, b)
     let head_end = a + cut
     let long: str = ""
@@ -393,10 +406,18 @@ fn push_option_row(mut flags: Vec<FlagSpec>, text: str, a: u64, b: u64, usage_a:
     }
     let has_long = long.len() > 0
     let has_short = short.len() > 0
-    let is_help = if has_long { long == "--help" } else { short == "-h" }
-    if (has_long || has_short) && !is_help {
+    let oid: Option<cli.ArgId> = if has_long { spec.find_option(cmd, long) } else { spec.find_option(cmd, short) }
+    let is_help = false
+    let is_version = false
+    if oid is .None {
+        is_help = if has_long { long == "--help" } else { short == "-h" }
+        is_version = if has_long { long == "--version" } else { short == "-V" }
+    }
+    if is_version {
+        has_version = true
+    }
+    if (has_long || has_short) && !is_help && !is_version {
         let field: str = ""
-        let oid: Option<cli.ArgId> = if has_long { spec.find_option(cmd, long) } else { spec.find_option(cmd, short) }
         if oid is .Some(id) {
             field = spec.field(id).to_owned()
         }
@@ -519,7 +540,7 @@ fn build_short_slots(flags: Vec<FlagSpec>, start: u32, end: u32) -> [u32; 256] {
 }
 
 /// Add one command node (and its children) to the table; returns its index.
-fn add_node(mut nodes: Vec<Node>, mut flags: Vec<FlagSpec>, spec: cli.Spec, ext: Ext, cmd: cli.CmdId, move name: str, parent: u32) -> u32 {
+fn add_node(mut nodes: Vec<Node>, mut flags: Vec<FlagSpec>, mut has_version: bool, spec: cli.Spec, ext: Ext, cmd: cli.CmdId, move name: str, parent: u32) -> u32 {
     let id = nodes.len().to_u32()
     let start = flags.len().to_u32()
     let text = cli.help(spec, cmd, cli.HelpLevel.All)
@@ -584,7 +605,7 @@ fn add_node(mut nodes: Vec<Node>, mut flags: Vec<FlagSpec>, spec: cli.Spec, ext:
                     has_rest = true
                 }
             } else if section == 3 {
-                push_option_row(mut flags, text, a2, b2, usage_a, usage_b, spec, ext, cmd)
+                push_option_row(mut flags, mut has_version, text, a2, b2, usage_a, usage_b, spec, ext, cmd)
             } else if section == 4 {
                 let cut = two_spaces_at(text, a2, b2)
                 sub_names.push(text[a2..a2 + cut].clone())
@@ -618,7 +639,7 @@ fn add_node(mut nodes: Vec<Node>, mut flags: Vec<FlagSpec>, spec: cli.Spec, ext:
     let j: u64 = 0
     while j < sub_names.len() {
         if spec.find_child(cmd, sub_names[j]) is .Some(child) {
-            let child_id = add_node(mut nodes, mut flags, spec, ext, child, sub_names[j].clone(), id)
+            let child_id = add_node(mut nodes, mut flags, mut has_version, spec, ext, child, sub_names[j].clone(), id)
             nodes[id.to_u64()].subs.push(child_id)
         }
         j += 1
@@ -660,7 +681,8 @@ fn build_fields(flags: Vec<FlagSpec>) -> Vec<FieldSlot> {
 pub fn fast_table(move spec: cli.Spec, move ext: Ext) -> FastTable {
     let nodes: Vec<Node> = Vec.with_capacity<Node>(spec.cmds.len())
     let flags: Vec<FlagSpec> = Vec.with_capacity<FlagSpec>(spec.args.len())
-    let root = add_node(mut nodes, mut flags, spec, ext, cli.ROOT_CMD, ext.name.clone(), 0u32)
+    let has_version = false
+    let root = add_node(mut nodes, mut flags, mut has_version, spec, ext, cli.ROOT_CMD, ext.name.clone(), 0u32)
     let _ = root
     let fields = build_fields(flags)
     FastTable {
@@ -669,6 +691,7 @@ pub fn fast_table(move spec: cli.Spec, move ext: Ext) -> FastTable {
         flags: flags,
         fields: fields,
         relations: ext.relations.clone(),
+        has_version: has_version,
     }
 }
 
@@ -910,7 +933,17 @@ pub fn scan(table: FastTable, argv: Vec<str>, mut s: Scratch) -> u32 fails { Sca
             let name = tok[0..eq]
             let idx = flag_index_long(table, s.node, name)
             if idx < 0 {
-                if name.starts_with("--no-") {
+                if name == "--help" {
+                    if eq < tok.len() {
+                        fail ScanError.UnexpectedValue { flag: name.clone() }
+                    }
+                    fail ScanError.Help { level: cli.HelpLevel.Long }
+                } else if name == "--version" && table.has_version {
+                    if eq < tok.len() {
+                        fail ScanError.UnexpectedValue { flag: name.clone() }
+                    }
+                    fail ScanError.Version { }
+                } else if name.starts_with("--no-") {
                     let base = "--${name[5..name.len()]}"
                     let bidx = flag_index_long(table, s.node, base)
                     if bidx >= 0 && table.flags[bidx.to_u64()].negate {
@@ -975,6 +1008,7 @@ pub fn scan(table: FastTable, argv: Vec<str>, mut s: Scratch) -> u32 fails { Sca
         } else if tok.starts_with("-") && tok.len() > 1 {
             let mut_i: u64 = 1
             let rest_it = false
+            let builtin: u8 = 0
             while mut_i < tok.len() {
                 let byte = tok.byte(mut_i)
                 if byte >= 128 {
@@ -987,12 +1021,24 @@ pub fn scan(table: FastTable, argv: Vec<str>, mut s: Scratch) -> u32 fails { Sca
                 } else {
                     let idx = flag_index_short(table, s.node, byte)
                     if idx < 0 {
-                        if table.nodes[s.node.to_u64()].allow_hyphen_values && mut_i == 1 {
+                        if byte == 104 {
+                            if builtin == 0 {
+                                builtin = 1
+                            }
+                            mut_i += 1
+                        } else if byte == 86 && table.has_version {
+                            if builtin == 0 {
+                                builtin = 2
+                            }
+                            mut_i += 1
+                        } else if table.nodes[s.node.to_u64()].allow_hyphen_values && mut_i == 1 {
                             rest_it = true
                             mut_i = tok.len()
                         } else {
                             fail ScanError.UnknownFlag { token: tok.clone() }
                         }
+                    } else if table.flags[idx.to_u64()].takes_value && builtin != 0 {
+                        mut_i = tok.len()
                     } else if table.flags[idx.to_u64()].takes_value {
                         let arity = table.flags[idx.to_u64()].arity.to_u64()
                         if mut_i + 1 < tok.len() {
@@ -1031,6 +1077,12 @@ pub fn scan(table: FastTable, argv: Vec<str>, mut s: Scratch) -> u32 fails { Sca
                         mut_i += 1
                     }
                 }
+            }
+            if builtin == 1 {
+                fail ScanError.Help { level: cli.HelpLevel.Short }
+            }
+            if builtin == 2 {
+                fail ScanError.Version { }
             }
             if rest_it {
                 push_rest(mut s, table, argv, i.to_u32())?

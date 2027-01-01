@@ -4,7 +4,7 @@
 updated: 2027-01-01
 toolchain: blood 0.0.29
 phase: R1–R6
-tests: 311 passing
+tests: 315 passing
 lint: clean (0 warnings, 7 advice)
 ```
 
@@ -499,3 +499,25 @@ lint: clean (0 warnings, 7 advice)
 - Pinned with `@budget(max_heap_allocs: 19)` in `aorte/fast_tests.blood`
   (`toggle_attached_budget`), recorded as an escape in PROOF_HOLES.md and named in the INV-02
   statement, which no longer claims a blanket zero allocation on the happy path.
+
+## Built-in help and version on the fast path (2027-01-01, blood 0.0.29)
+
+- Truth established by probe: `std.cli` (`cli.parse_spec`) returns a
+  `cli.Usage` with kind `Help { level }` (`-h` Short, `--help` Long) or
+  `Version` (`-V`/`--version`, only when the spec carries a version string):
+  no printing, no field decode, and `aorte.parse` carries the same outcome.
+  The fast scanner reported `UnknownFlag` for every one of them, and on a
+  versioned spec it registered the `-V, --version` help row as a flag with an
+  empty field (root scan then failed `MissingSubcommand` or accepted).
+- `ScanError` gained `Help { level }` and `Version { }`; `FastTable` gained
+  `has_version`; the help/version row is no longer registered as a flag and a
+  declared `--help`/`--version` spelling keeps shadowing the built-in.
+  Mirrored std semantics: first built-in in a short cluster wins, an unknown
+  byte in the cluster outranks it (`-hx` is `UnknownFlag`), `--help=x` is
+  `UnexpectedValue`, a value-taking flag consumes the token (`-n --help` is a
+  value), and the built-in refusal path allocates nothing (`@budget(0)`).
+- Covered by a new INV-07 builtin comparison (1131 argvs over a 10-token
+  alphabet and 20 cluster forms, three specs) and an INV-06 pinned outcome
+  test; PROOF_HOLES.md parity-scope section updated; README/STATUS counts 311
+  -> 315; `blood check`, `blood lint` (0 warnings, 7 advice), `blood test` and
+  `blood test aorte/inv_tests.blood` pass.

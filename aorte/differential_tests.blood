@@ -517,3 +517,48 @@ test "INV-06 grid3: aorte.parse matches std.cli over every bounded argv" {
     }
 }
 
+
+fn builtin_std_value(argv: Vec<str>) -> str {
+    try {
+        let v = cli.parse_spec<GridCli>(cli.with_version(grid_spec(), "1.2.3"), argv)?
+        "ok|${grid_fields(v)}"
+    } catch {
+        u => "err|${usage_outcome(u)}",
+    }
+}
+
+fn builtin_parse_value(argv: Vec<str>) -> str {
+    try {
+        let v = parse<GridCli>(Ext.new("grid").version("1.2.3"), argv)?
+        "ok|${grid_fields(v)}"
+    } catch {
+        u => "err|${usage_outcome(u)}",
+    }
+}
+
+test "INV-06 builtins: aorte.parse carries std.cli's help and version outcomes" {
+    let vectors: Vec<Vec<str>> = [
+        ["--help"], ["-h"], ["--version"], ["-V"],
+        ["add", "--help"], ["add", "-h"], ["add", "--version"], ["add", "-V"],
+        ["--help", "--nope"], ["--nope", "--help"], ["--", "--help"],
+        ["--help=x"], ["--version=1"], [],
+    ]
+    assert vectors.len() == 14
+    let want: Vec<str> = [
+        "err|Help", "err|Help", "err|Version", "err|Version",
+        "err|Help", "err|Help", "err|Version", "err|Version",
+        "err|Help", "err|UnknownFlag", "err|UnexpectedArgument",
+        "err|UnexpectedValue", "err|UnexpectedValue", "err|MissingSubcommand",
+    ]
+    let i: u64 = 0
+    while i < vectors.len() {
+        let argv = vectors[i].clone()
+        let got = builtin_parse_value(argv)
+        let reference = builtin_std_value(argv)
+        assert got == want[i]
+        if got != reference {
+            assert "BUILTIN MISMATCH [${std.text.join(argv, " ")}] parse=${got} std=${reference}" == ""
+        }
+        i += 1
+    }
+}

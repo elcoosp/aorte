@@ -445,3 +445,75 @@ test "INV-06 grid2: nested subcommands match std.cli over every bounded argv" {
     }
 }
 
+/// The third grid's root: a boolean short, a value-taking short with a long
+/// spelling, and an operand list, so short clusters and attached values are
+/// the only grammar under test.
+@derive(cli.Command)
+pub struct Grid3Cli {
+    @cli.Command(short: "v", long: "verbose", help: "Verbose")
+    verbose: bool = false,
+    @cli.Command(short: "p", long: "port", help: "Port")
+    port: str = "",
+    @cli.Command(positional: true, help: "Operands")
+    operands: Vec<str> = [],
+}
+
+/// The `aorte.Ext` configuring the third grid: no policy bits are needed.
+pub fn grid3_ext() -> Ext {
+    Ext.new("grid3")
+}
+
+/// The `cli.Spec` of `Grid3Cli`, the std.cli side of the third grid.
+pub fn grid3_spec() -> cli.Spec {
+    cli.describe<Grid3Cli>("grid3")
+}
+
+/// The argv token pool of the third grid: the boolean short `-v`, the
+/// value-taking short `-p`, the clusters `-vp` (value from the next token)
+/// and `-pv` (value attached in the cluster), the repeated `-vv`, the
+/// attached-equals `-p=80`, the value `80`, the long `--port=80`, `--`, the
+/// unknown short `-z` and the operand `x`.
+pub fn grid3_tokens() -> Vec<str> {
+    ["-v", "-p", "-vp", "-pv", "-vv", "-p=80", "80", "--port=80", "--", "-z", "x"]
+}
+
+/// `Grid3Cli` flattened to one `|`-separated string so both lanes compare equal.
+pub fn grid3_fields(v: Grid3Cli) -> str {
+    let verbose = if v.verbose { "1" } else { "0" }
+    "v=${verbose}|p=${v.port}|ops=${std.text.join(v.operands, ",")}"
+}
+
+/// `argv` parsed by std.cli against `Grid3Cli` and flattened, or `err|<outcome>`.
+pub fn grid3_std_value(argv: Vec<str>) -> str {
+    try {
+        let v = cli.parse_spec<Grid3Cli>(grid3_spec(), argv)?
+        "ok|${grid3_fields(v)}"
+    } catch {
+        u => "err|${usage_outcome(u)}",
+    }
+}
+
+fn grid3_parse_value(argv: Vec<str>) -> str {
+    try {
+        let v = parse<Grid3Cli>(grid3_ext(), argv)?
+        "ok|${grid3_fields(v)}"
+    } catch {
+        u => "err|${usage_outcome(u)}",
+    }
+}
+
+test "INV-06 grid3: aorte.parse matches std.cli over every bounded argv" {
+    let vectors = grid_vectors(grid3_tokens())
+    assert vectors.len() == 1464
+    let i: u64 = 0
+    while i < vectors.len() {
+        let argv = vectors[i].clone()
+        let got = grid3_parse_value(argv)
+        let want = grid3_std_value(argv)
+        if got != want {
+            assert "GRID3 MISMATCH [${std.text.join(argv, " ")}] parse=${got} std=${want}" == ""
+        }
+        i += 1
+    }
+}
+

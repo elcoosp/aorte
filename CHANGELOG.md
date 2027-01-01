@@ -17,6 +17,9 @@ parity grid that closed the last two T4 tiers.
   a drop must lower the baseline in the same change.
 - Bounded exhaustive proofs replace fuzz residue for the 13 invariants that were
   T4 (tiers today T0=8, T2=15, T4=0).
+- Third bounded parity grid: `Grid3Cli`, 1464 argvs over the short-cluster and
+  attached-value grammar (INV-06 and INV-07). It found no new fast-scanner
+  divergence from `std.cli`.
 - Zero-allocation fast accessors: `fill_words_at`/`fill_words`,
   `fill_extras_at`/`fill_extras`, `text_view_at`/`text_view` (INV-22), and the
   `with_repeat` policy for repeated delimiter-split fields.

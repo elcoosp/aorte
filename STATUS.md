@@ -4,7 +4,7 @@
 updated: 2027-01-01
 toolchain: blood 0.0.29
 phase: R1–R6
-tests: 302 passing
+tests: 304 passing
 lint: clean (0 warnings, 7 advice)
 ```
 
@@ -387,3 +387,22 @@ lint: clean (0 warnings, 7 advice)
   now reports `UnexpectedArgument` at the overflowing token.
 - Verified: `blood check` ok, `blood lint` 0 warnings (7 advice), `blood test`
   302 passed, `blood test aorte/inv_tests.blood` passed.
+
+## Parity grid wave 3 (2027-01-01, blood 0.0.29)
+
+- Added the third bounded parity grid, `Grid3Cli` (1464 argvs of length <= 3
+  from the 11-token alphabet `-v`, `-p`, `-vp`, `-pv`, `-vv`, `-p=80`, `80`,
+  `--port=80`, `--`, `-z`, `x`): a boolean short, a value-taking short with a
+  long spelling, clusters with a separated value (`-vp 80`) and an attached
+  value (`-pv`), a repeated boolean short (`-vv`), the attached-equals short
+  (`-p=80`, decoded as `=80` like `std.cli`), the long attached equals, `--`,
+  an unknown short and an operand list.
+- The grid found no new fast-scanner divergence: `aorte/fast.blood` was not
+  changed. A wider probe over the same spec (39 cluster spellings, 60 880
+  argvs) also matched `std.cli` on every vector.
+- `inv.toml` INV-06 and INV-07 statements name the new alphabet and its 1464
+  vectors; the two new mechanism tests are in both lists. Tiers and
+  `inv.baseline.toml` are unchanged; the third grid table needs no policy
+  opt-in.
+- Verified: `blood check` ok, `blood lint` 0 warnings (7 advice), `blood test`
+  304 passed, `blood test aorte/inv_tests.blood` passed.

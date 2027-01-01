@@ -1123,6 +1123,48 @@ test "INV-07 grid2: nested subcommands match std.cli over every bounded argv" {
     }
 }
 
+fn grid3_table() -> FastTable {
+    fast_table(cli.describe<Grid3Cli>("grid3"), grid3_ext())
+}
+
+fn grid3_fast_value(t: FastTable, argv: Vec<str>) -> str {
+    try {
+        let s = Scratch.new()
+        let _ = scan(t, argv, mut s)?
+        let verbose = if s.flag(t, "verbose") { "1" } else { "0" }
+        let port = s.text(t, argv, "port") ?? ""
+        "ok|v=${verbose}|p=${port}|ops=${std.text.join(s.rest(argv), ",")}"
+    } catch {
+        ScanError.UnknownFlag { .. } => "err|UnknownFlag",
+        ScanError.MissingValue { .. } => "err|MissingValue",
+        ScanError.Duplicate { .. } => "err|Duplicate",
+        ScanError.Overflow { .. } => "err|Overflow",
+        ScanError.UnexpectedArgument { .. } => "err|UnexpectedArgument",
+        ScanError.UnknownSubcommand { .. } => "err|UnknownSubcommand",
+        ScanError.MissingRequired { .. } => "err|MissingRequired",
+        ScanError.MissingSubcommand { .. } => "err|MissingSubcommand",
+        ScanError.MissingDependency { .. } => "err|MissingDependency",
+        ScanError.Conflict { .. } => "err|Conflict",
+        ScanError.UnexpectedValue { flag } => "err|UnexpectedValue",
+    }
+}
+
+test "INV-07 grid3: the fast scanner matches std.cli over every bounded argv" {
+    let t = grid3_table()
+    let vectors = grid_vectors(grid3_tokens())
+    assert vectors.len() == 1464
+    let i: u64 = 0
+    while i < vectors.len() {
+        let argv = vectors[i].clone()
+        let got = grid3_fast_value(t, argv)
+        let want = grid3_std_value(argv)
+        if got != want {
+            assert "GRID3 MISMATCH [${std.text.join(argv, " ")}] fast=${got} std=${want}" == ""
+        }
+        i += 1
+    }
+}
+
 test "lookup_long compares stay within the search bound" {
     let t = fast_forty()
     let n = t.nodes[0].long_slots.len()

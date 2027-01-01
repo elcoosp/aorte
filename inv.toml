@@ -196,11 +196,11 @@ justification = ""
 
 [[inv]]
 id = "INV-20"
-statement = "Multicall dispatch selects only a declared call: resolve_call and resolve_call_args carry `ensures` contracts that any Some carries a call name declared in the call table (or there is no selection); the argv0 symlink, --aorte-as override and busybox first-argument precedence and the consumed arguments are proved exhaustively over 5 argv0 forms and all 31 argument vectors of length <= 2 from the token set {add, rm, --aorte-as, nope, x} (155 inputs), asserting the selected name, the consumed arguments and the None case."
+statement = "Multicall dispatch selects only a declared call: resolve_call and resolve_call_args carry `ensures` contracts that any Some carries a call name declared in the call table (or there is no selection); the argv0 symlink, --aorte-as override and busybox first-argument precedence and the consumed arguments are proved exhaustively over 5 argv0 forms and all 31 argument vectors of length <= 2 from the token set {add, rm, --aorte-as, nope, x} (155 inputs), asserting the selected name, the consumed arguments and the None case. Call matching compares names by exact bytes (a prefix, an extension and the empty string do not match a declared call) and call_help sanitizes the program name and every call name before echoing them."
 tier = "T1"
 target = "T1"
 status = "enforced"
-mechanism = "aorte/multicall_tests.blood::resolve_call contract selects only a declared call | aorte/multicall_tests.blood::dispatch selection over the bounded argv0 and argument space | aorte/multicall_tests.blood::argv0 symlink selects the call | aorte/multicall_tests.blood::aorte-as overrides argv0 | aorte/multicall_tests.blood::busybox first-arg mode"
+mechanism = "aorte/multicall_tests.blood::resolve_call contract selects only a declared call | aorte/multicall_tests.blood::dispatch selection over the bounded argv0 and argument space | aorte/multicall_tests.blood::argv0 symlink selects the call | aorte/multicall_tests.blood::aorte-as overrides argv0 | aorte/multicall_tests.blood::busybox first-arg mode | aorte/multicall_tests.blood::a declared call is matched by exact bytes | aorte/multicall_tests.blood::call_help sanitizes the program and the call names"
 gate = "G4"
 justification = ""
 

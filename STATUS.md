@@ -4,7 +4,7 @@
 updated: 2027-01-01
 toolchain: blood 0.0.29
 phase: R1–R6
-tests: 349 passing
+tests: 351 passing
 lint: clean (0 warnings, 7 advice)
 ```
 
@@ -772,4 +772,22 @@ lint: clean (0 warnings, 7 advice)
   branch (only reached with long spellings: `provenance_note` is called with
   `OptionDoc.long` only).
 - README/STATUS counts 340 -> 349; `blood check`, `blood lint` (0 warnings,
+  7 advice), `blood test` and `blood test aorte/inv_tests.blood` pass.
+
+## Mutation sweep over aorte/multicall.blood (2027-01-01, blood 0.0.29)
+
+- 18 hand-picked mutations over the multicall dispatch module (base_name
+  trailing-separator strip, last-segment offset, POSIX-only separators, name
+  matching length check and byte compare, `listed`, the argv0 / --aorte-as /
+  first-argument branches and their slices, call_help sanitizing, usage line
+  and AOR code, unknown-call exit status), each applied alone and run against
+  `multicall_tests`, `parse_tests` and `layered_tests`: 12 killed by the
+  existing suite, 6 survived.
+- All 6 survivors were real and now have a test each in
+  `aorte/multicall_tests.blood`, registered under INV-20: call matching is by
+  exact bytes (`listed` and `same_text` accept the declared name and refuse a
+  prefix, an extension and the empty string — the contract helpers had no
+  direct test) and `call_help` sanitizes the program name and every call name
+  and ends with the exact `usage: <shown> --aorte-as <name> [args]` line.
+- README/STATUS counts 349 -> 351; `blood check`, `blood lint` (0 warnings,
   7 advice), `blood test` and `blood test aorte/inv_tests.blood` pass.

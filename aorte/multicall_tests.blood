@@ -234,3 +234,31 @@ test "resolve_call contract selects only a declared call" {
     let e: Vec<str> = ["--aorte-as", ""]
     assert resolve_call(calls, "\\", e).is_none()
 }
+
+test "a declared call is matched by exact bytes" {
+    let calls: Vec<str> = ["add", "rm"]
+    assert listed(calls, "add")
+    assert listed(calls, "rm")
+    assert !listed(calls, "ad")
+    assert !listed(calls, "adx")
+    assert !listed(calls, "a")
+    assert !listed(calls, "")
+    assert same_text("add", "add")
+    assert !same_text("add", "adm")
+    assert !same_text("add", "ad")
+    assert !same_text("ad", "add")
+    assert !same_text("", "a")
+}
+
+test "call_help sanitizes the program and the call names" {
+    let calls: Vec<str> = ["a\u{1b}dd", "r\u{202e}m"]
+    let text = call_help(calls, "to\u{1b}ol")
+    let lines = text.lines()
+    assert lines[0] == "tool: unknown call name [AOR-0005]"
+    assert lines[1] == "available calls:"
+    assert lines[2] == "  add"
+    assert lines[3] == "  rm"
+    assert lines[4] == "usage: tool --aorte-as <name> [args]"
+    assert !text.contains("\u{1b}")
+    assert !text.contains("\u{202e}")
+}

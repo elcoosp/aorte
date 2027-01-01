@@ -74,6 +74,7 @@ pub struct Node {
     pub has_rest: bool,
     pub positional_count: u32,
     pub required_positionals: u32,
+    pub positional_blocked: bool,
     pub requires_subcommand: bool,
     pub allow_hyphen_values: bool,
 }
@@ -561,6 +562,8 @@ fn add_node(mut nodes: Vec<Node>, mut flags: Vec<FlagSpec>, mut has_version: boo
     let section: u64 = 0
     let positional_count: u32 = 0
     let required_positionals: u32 = 0
+    let positional_blocked = false
+    let seen_optional = false
     let has_rest = false
     let line_start: u64 = 0
     while line_start <= text.len() {
@@ -610,6 +613,11 @@ fn add_node(mut nodes: Vec<Node>, mut flags: Vec<FlagSpec>, mut has_version: boo
                 positional_count += 1
                 if text.byte(a2) == 60 {
                     required_positionals += 1
+                    if seen_optional {
+                        positional_blocked = true
+                    }
+                } else {
+                    seen_optional = true
                 }
                 if cut >= 3 && text.byte(a2 + cut - 1) == 46 && text.byte(a2 + cut - 2) == 46 && text.byte(a2 + cut - 3) == 46 {
                     has_rest = true
@@ -675,6 +683,7 @@ fn add_node(mut nodes: Vec<Node>, mut flags: Vec<FlagSpec>, mut has_version: boo
         has_rest: has_rest,
         positional_count: positional_count,
         required_positionals: required_positionals,
+        positional_blocked: positional_blocked,
         requires_subcommand: sub_names.len() > 0,
         allow_hyphen_values: false,
     })
@@ -1155,7 +1164,7 @@ pub fn scan(table: FastTable, argv: Vec<str>, mut s: Scratch) -> u32 fails { Sca
                     }
                     k += 1
                 }
-                if s.level_rest < up.required_positionals && !s.ancestor_missing {
+                if (s.level_rest < up.required_positionals || up.positional_blocked) && !s.ancestor_missing {
                     s.ancestor_missing = true
                     s.ancestor_field = ""
                 }
@@ -1191,7 +1200,7 @@ pub fn scan(table: FastTable, argv: Vec<str>, mut s: Scratch) -> u32 fails { Sca
         }
         fail ScanError.MissingRequired { field: "positional" }
     }
-    if s.level_rest < node.required_positionals {
+    if s.level_rest < node.required_positionals || node.positional_blocked {
         fail ScanError.MissingRequired { field: "positional" }
     }
     if node.requires_subcommand {

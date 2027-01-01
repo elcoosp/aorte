@@ -2281,3 +2281,59 @@ test "INV-07 a required option on a parent node is not satisfied by a subcommand
     assert mixed_fast_kind(t, nested) == "MissingRequired"
     assert mixed_fast_kind(t, filled) == "ok"
 }
+
+fn blocked_positional_spec(with_sub: bool) -> cli.Spec {
+    let s = cli.root("opt", "opt")
+    let _ = cli.arg(mut s, cli.ROOT_CMD, "maybe", cli.Kind.Many, cli.Attrs { role: cli.ArgRole.Positional, help: "Maybe" })
+    let _ = cli.arg(mut s, cli.ROOT_CMD, "need", cli.Kind.One, cli.Attrs { role: cli.ArgRole.Positional, help: "Need" })
+    if with_sub {
+        let _ = cli.sub(mut s, cli.ROOT_CMD, "add", "Add")
+    }
+    s
+}
+
+test "INV-07 an optional positional before a required one is never satisfiable like std.cli" {
+    let flat = blocked_positional_spec(false)
+    let tf = fast_table(flat.clone(), Ext.new("opt"))
+    let sub = blocked_positional_spec(true)
+    let ts = fast_table(sub.clone(), Ext.new("opt"))
+    let toks: Vec<str> = ["x", "add", "--"]
+    let cases: Vec<Vec<str>> = []
+    let empty: Vec<str> = []
+    cases.push(empty)
+    let i: u64 = 0
+    while i < toks.len() {
+        cases.push([toks[i].clone()])
+        let j: u64 = 0
+        while j < toks.len() {
+            cases.push([toks[i].clone(), toks[j].clone()])
+            let k: u64 = 0
+            while k < toks.len() {
+                cases.push([toks[i].clone(), toks[j].clone(), toks[k].clone()])
+                k += 1
+            }
+            j += 1
+        }
+        i += 1
+    }
+    assert cases.len() == 40
+    let bad: u64 = 0
+    let n: u64 = 0
+    while n < cases.len() {
+        if mixed_fast_kind(tf, cases[n]) != mixed_std_kind(flat.clone(), cases[n].clone()) {
+            bad += 1
+        }
+        if mixed_fast_kind(ts, cases[n]) != mixed_std_kind(sub.clone(), cases[n].clone()) {
+            bad += 1
+        }
+        n += 1
+    }
+    assert bad == 0
+    let one: Vec<str> = ["x"]
+    let add: Vec<str> = ["add"]
+    let filled: Vec<str> = ["x", "add"]
+    assert mixed_fast_kind(tf, one) == "MissingRequired"
+    assert mixed_fast_kind(ts, one) == "MissingRequired"
+    assert mixed_fast_kind(ts, add) == "MissingRequired"
+    assert mixed_fast_kind(ts, filled) == "MissingRequired"
+}

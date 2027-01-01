@@ -4,7 +4,7 @@
 updated: 2027-01-01
 toolchain: blood 0.0.29
 phase: R1–R6
-tests: 333 passing
+tests: 334 passing
 lint: clean (0 warnings, 7 advice)
 ```
 
@@ -678,8 +678,25 @@ lint: clean (0 warnings, 7 advice)
   `MissingRequired`). The grid fails 42 of 156 cases on the pre-fix scanner.
 - The PROOF_HOLES escape for the mixed-node positional requiredness is closed
   and removed; the mutation-sweep test for the unknown-token path stays. One
-  pre-existing escape is recorded: an optional positional declared before a
+  pre-existing escape was recorded: an optional positional declared before a
   required one makes the count model answer `MissingSubcommand` where std.cli
-  answers `MissingRequired`.
-- README/STATUS counts 331 -> 333; `blood check`, `blood lint` (0 warnings,
+  answers `MissingRequired` (closed in the next session).
+- README/STATUS counts 331 -> 334; `blood check`, `blood lint` (0 warnings,
+  7 advice), `blood test` and `blood test aorte/inv_tests.blood` pass.
+
+## Optional positional before a required one (2027-01-01, blood 0.0.29)
+
+- The table marks a node `positional_blocked` when its help `Arguments:` block
+  lists an optional row (`[NAME]`) before a required one (`<NAME>`). std.cli
+  rejects every argv for such a node (the greedy optional positional takes
+  every operand, so the required slot can never be filled); the scanner now
+  answers `MissingRequired` at the end of the scan and across a subcommand
+  descent, where it previously accepted `[x]` and `[x, add]` and reported
+  `MissingSubcommand` for `[x]`.
+- New grid `INV-07 an optional positional before a required one is never
+  satisfiable like std.cli`: 80 comparisons (40 argvs of length <= 3 from
+  {x, add, --}, once for a flat spec and once for the same spec with an `add`
+  subcommand); fails on the pre-fix scanner, four pinned expectations.
+- The PROOF_HOLES escape for the shape is closed and removed.
+- README/STATUS counts 333 -> 334; `blood check`, `blood lint` (0 warnings,
   7 advice), `blood test` and `blood test aorte/inv_tests.blood` pass.

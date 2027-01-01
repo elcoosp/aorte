@@ -12,6 +12,10 @@ parity grid that closed the last two T4 tiers.
   contract and recorded in `PROOF_HOLES.md`.
 
 ### Added
+- Bounded parity across the alternative entry points: `parse_prepared`,
+  `parse_with` and `parse_bytes` agree with `aorte.parse` on accept/reject,
+  error kind and decoded field values over the 585-argv GridCli grid, and
+  `parse_bytes` agrees with `cli.parse_bytes`. No divergence found.
 - Fast scanner parity for the std.cli built-ins: `ScanError` gained
   `Help { level }` and `Version { }`, returned for `-h`/`--help` and (on a
   versioned spec) `-V`/`--version` exactly as `std.cli` returns

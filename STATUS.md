@@ -4,7 +4,7 @@
 updated: 2027-01-01
 toolchain: blood 0.0.29
 phase: R1–R6
-tests: 315 passing
+tests: 316 passing
 lint: clean (0 warnings, 7 advice)
 ```
 
@@ -521,3 +521,20 @@ lint: clean (0 warnings, 7 advice)
   test; PROOF_HOLES.md parity-scope section updated; README/STATUS counts 311
   -> 315; `blood check`, `blood lint` (0 warnings, 7 advice), `blood test` and
   `blood test aorte/inv_tests.blood` pass.
+
+## Alternative entry-point parity (2027-01-01, blood 0.0.29)
+
+- Added the bounded parity test `INV-06 entry points...` in
+  `aorte/differential_tests.blood`: the 585 argvs of the GridCli grid (8-token
+  alphabet, length <= 3) go through `parse_prepared` (one `prepare`d command
+  reused), `parse_with` (`spec_for` spec) and `parse_bytes` (argv re-encoded as
+  raw `Bytes`); each is compared with `aorte.parse` on accept/reject, error
+  kind and decoded fields, and `parse_bytes` is also compared with
+  `cli.parse_bytes`. No divergence found, so `aorte/parse.blood` is unchanged.
+- Prepared-spec probe: `prepare<T>` derives its own spec from `Ext` and never
+  builds a `FastTable`; `parse_prepared` borrows the caller's `Prepared` and
+  clones `p.spec` only to satisfy `cli.parse_spec`'s move parameter, so callers
+  that clone a `Prepared` keep using it. The `fast_table` spec move does not
+  reach the prepared path.
+- README/STATUS counts 315 -> 316; `blood check`, `blood lint` (0 warnings, 7
+  advice), `blood test` and `blood test aorte/inv_tests.blood` pass.

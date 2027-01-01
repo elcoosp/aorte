@@ -562,3 +562,86 @@ test "INV-06 builtins: aorte.parse carries std.cli's help and version outcomes" 
         i += 1
     }
 }
+
+/// `argv` as raw byte tokens for the `parse_bytes` lanes.
+fn grid_argv_bytes(argv: Vec<str>) -> Vec<std.bytes.Bytes> {
+    let out: Vec<std.bytes.Bytes> = []
+    let i: u64 = 0
+    while i < argv.len() {
+        let raw = std.bytes.of_str(argv[i].clone())
+        let tok = std.bytes.Bytes.from_vec(move raw)
+        out.push(tok)
+        i += 1
+    }
+    out
+}
+
+/// `argv` through `parse_with` against the spec built for the grid, flattened.
+fn grid_with_value(spec: cli.Spec, argv: Vec<str>) -> str {
+    try {
+        let v = parse_with<GridCli>(spec, argv)?
+        "ok|${grid_fields(v)}"
+    } catch {
+        u => "err|${usage_outcome(u)}",
+    }
+}
+
+/// `argv` through `parse_prepared` against the grid's prepared command.
+fn grid_prepared_value(p: Prepared, argv: Vec<str>) -> str {
+    try {
+        let v = parse_prepared<GridCli>(p, argv)?
+        "ok|${grid_fields(v)}"
+    } catch {
+        u => "err|${usage_outcome(u)}",
+    }
+}
+
+/// `argv` re-encoded as raw bytes and parsed through `aorte.parse_bytes`.
+fn grid_bytes_value(raw: Vec<std.bytes.Bytes>) -> str {
+    try {
+        let v = parse_bytes<GridCli>(grid_ext(), raw)?
+        "ok|${grid_fields(v)}"
+    } catch {
+        u => "err|${usage_outcome(u)}",
+    }
+}
+
+/// The same raw bytes parsed through `cli.parse_bytes`.
+fn grid_std_bytes_value(raw: Vec<std.bytes.Bytes>) -> str {
+    try {
+        let v = cli.parse_bytes<GridCli>(raw)?
+        "ok|${grid_fields(v)}"
+    } catch {
+        u => "err|${usage_outcome(u)}",
+    }
+}
+
+test "INV-06 entry points: parse_prepared, parse_with and parse_bytes match parse over the grid" {
+    let vectors = grid_vectors(grid_tokens())
+    assert vectors.len() == 585
+    let p = prepare<GridCli>(grid_ext())
+    let spec = spec_for<GridCli>(grid_ext())
+    let i: u64 = 0
+    while i < vectors.len() {
+        let argv = vectors[i].clone()
+        let want = grid_parse_value(argv)
+        let via_prepared = grid_prepared_value(p, argv)
+        if via_prepared != want {
+            assert "PREPARED MISMATCH [${std.text.join(argv, " ")}] parse=${want} prepared=${via_prepared}" == ""
+        }
+        let via_with = grid_with_value(spec, argv)
+        if via_with != want {
+            assert "PARSE_WITH MISMATCH [${std.text.join(argv, " ")}] parse=${want} with=${via_with}" == ""
+        }
+        let raw = grid_argv_bytes(argv)
+        let via_bytes = grid_bytes_value(raw)
+        if via_bytes != want {
+            assert "PARSE_BYTES MISMATCH [${std.text.join(argv, " ")}] parse=${want} bytes=${via_bytes}" == ""
+        }
+        let via_std_bytes = grid_std_bytes_value(raw)
+        if via_bytes != via_std_bytes {
+            assert "STD_BYTES MISMATCH [${std.text.join(argv, " ")}] aorte=${via_bytes} std=${via_std_bytes}" == ""
+        }
+        i += 1
+    }
+}

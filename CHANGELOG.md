@@ -40,6 +40,20 @@ parity grid that closed the last two T4 tiers.
   `fill_extras_at`/`fill_extras`, `text_view_at`/`text_view` (INV-22), and the
   `with_repeat` policy for repeated delimiter-split fields.
 - `bench/abba.sh` comparative harness and `bench/ABBA.md`.
+- `Scratch.with_full_spill`: attaches spill buffers that lift the fast scanner's
+  hit and arity-extra capacities beyond `SLOTS` (32), so a scan that used to
+  return `ScanError.Overflow { slot: "hits" | "extras" }` now matches
+  `std.cli`. Opt-in: a caller that attaches nothing keeps the fixed capacity
+  and the typed refusal, and the buffers are pre-allocated when the scratch is
+  prepared, so the first 33 spills allocate nothing.
+- Parity grids to argv length 4 in both lanes: `aorte.parse` and the fast
+  scanner each compare the same 43 959 vectors over the five grid alphabets
+  (GridCli 4681, Grid2Cli 11111, Grid2NestCli 4681, Grid3Cli 16105, AliasCli
+  7381). No divergence found. The alternative entry points (`parse_prepared`,
+  `parse_with`, `parse_bytes`) run the 585-argv GridCli grid to length 3.
+- Mutation sweeps over 18 of the 19 library modules (`package.blood` is the
+  manifest): every non-equivalent surviving mutant is pinned by a test, and
+  the equivalent ones are recorded in `STATUS.md`.
 
 ### Fixed
 - Fast scanner parity on a mixed node (a positional plus subcommands,
@@ -79,6 +93,10 @@ parity grid that closed the last two T4 tiers.
 - Fast table build allocation budget 39 -> 37; `describe_ping` budget 3 -> 2.
 
 ### Changed
+- The workspace pin is Blood 0.0.30. `bench/CLAIMS.md` carries a 0.0.30
+  ratio-only re-measurement: `fast_scan_ns`/`parse_ns` 0.0799 over 9 ABBA
+  pairs (spread 0.0197..0.8583), binary size +18 B; the absolute timings stay
+  historical 0.0.26 measurements because no quiet host was available.
 - `aorte.fast_table(spec, ext)` now takes the spec by move and keeps it in the
   table: a caller that reuses a spec must pass `spec.clone()`. `ScanError`
   gained `InvalidValue` (a toggle-typed flag with a bad attached value, as

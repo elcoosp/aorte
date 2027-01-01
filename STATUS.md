@@ -1098,3 +1098,8 @@ lint: clean (0 warnings, 7 advice)
   met). CLAIMS.md gains a 0.0.30 section and its caveat now speaks about the
   shipped 0.0.30 toolchain; README's live claims and the readiness-page caveat
   follow. The three open S1 rows stay open (no quiet host).
+
+- 2027-01-02 — v0.1.3 changelog completed: the release notes now cover the
+  session's additions (`Scratch.with_full_spill`, parity grids to argv length
+  4 in both lanes, the mutation sweeps over 18 of the 19 modules) and the
+  0.0.30 pin with the ratio-only bench re-measurement. No source change.

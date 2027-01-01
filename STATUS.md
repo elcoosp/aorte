@@ -4,7 +4,7 @@
 updated: 2027-01-01
 toolchain: blood 0.0.29
 phase: R1–R6
-tests: 373 passing
+tests: 378 passing
 lint: clean (0 warnings, 7 advice)
 ```
 
@@ -867,4 +867,26 @@ lint: clean (0 warnings, 7 advice)
   longest run; `backtick_fence` refuses an equal-length fence and a non-pure
   fence), registered under INV-12.
 - README/STATUS counts 367 -> 373; `blood check`, `blood lint` (0 warnings,
+  7 advice), `blood test` and `blood test aorte/inv_tests.blood` pass.
+
+## Mutation sweep over aorte/man.blood (2027-01-01, blood 0.0.29)
+
+- 17 hand-picked mutations over the man renderer and its escaping: the
+  backslash doubling and the line-leading `.`/`'` escapes, the
+  `at_line_start` reset and both `roff_safe` refusals, the env-binds loop and
+  field fallback, `flag_column`'s separator, the about fallback, the NAME line
+  dash, the option value gap, the Default line, the exit-status text, the
+  examples `.nf`, the See-also summary and the multibyte step table, each
+  applied alone and run against `docs_tests`, `shell_tests`, `explain_tests`
+  and `diag_tests`: 12 killed by the existing suite, 5 survived.
+- 3 survivors were real render gaps and now have a test each in
+  `aorte/docs_tests.blood` (registered under INV-21): the about falling back
+  from the ext to the doc about, the exact man exit-status sentences, and the
+  See-also summary line (a page must end with `.SH SEE ALSO\n.TP\n.B
+  <ref>(1)\n<about>` — the earlier tests only saw the subcommand listing).
+- 2 survivors sat in the `roff_safe` predicate and in the multibyte step table
+  of `roff_escape`: two direct tests now pin them (a leading `.`/`'`, a
+  line-leading one after a newline and a mid-line dot; a 3-byte and a 4-byte
+  character survive escaping intact), registered under INV-11.
+- README/STATUS counts 373 -> 378; `blood check`, `blood lint` (0 warnings,
   7 advice), `blood test` and `blood test aorte/inv_tests.blood` pass.

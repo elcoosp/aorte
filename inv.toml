@@ -110,7 +110,7 @@ statement = "Roff output escapes leading dots and apostrophes at the start of ev
 tier = "T1"
 target = "T1"
 status = "enforced"
-mechanism = "aorte/docs_tests.blood::roff escape contract holds on a hostile value | aorte/docs_tests.blood::roff escaping and field interpolation over every bounded string | aorte/docs_tests.blood::man page escapes a dot at the start of every line of a value | aorte/docs_tests.blood::man page escapes a leading apostrophe on every line | aorte/docs_tests.blood::man page escapes interpolated title env default and usage fields | aorte/docs_tests.blood::man page escapes example command and output"
+mechanism = "aorte/docs_tests.blood::roff escape contract holds on a hostile value | aorte/docs_tests.blood::roff escaping and field interpolation over every bounded string | aorte/docs_tests.blood::man page escapes a dot at the start of every line of a value | aorte/docs_tests.blood::man page escapes a leading apostrophe on every line | aorte/docs_tests.blood::man page escapes interpolated title env default and usage fields | aorte/docs_tests.blood::man page escapes example command and output | aorte/docs_tests.blood::roff_safe refuses a leading request byte and a line-leading one | aorte/docs_tests.blood::roff_escape keeps multibyte characters intact"
 gate = "G5"
 justification = ""
 
@@ -210,7 +210,7 @@ statement = "Man and markdown rendering are deterministic pure functions of the 
 tier = "T0"
 target = "T0"
 status = "enforced"
-mechanism = "aorte/docs_tests.blood::man page is deterministic | aorte/docs_tests.blood::markdown page is deterministic | aorte/docs_tests.blood::markdown page falls back to the doc about and the ext name | aorte/docs_tests.blood::markdown page uses the ext name when the doc has no usage line | aorte/docs_tests.blood::the exit status table pins the documented codes"
+mechanism = "aorte/docs_tests.blood::man page is deterministic | aorte/docs_tests.blood::markdown page is deterministic | aorte/docs_tests.blood::markdown page falls back to the doc about and the ext name | aorte/docs_tests.blood::markdown page uses the ext name when the doc has no usage line | aorte/docs_tests.blood::the exit status table pins the documented codes | aorte/docs_tests.blood::the man page about falls back to the doc about | aorte/docs_tests.blood::the man exit status section pins the documented codes | aorte/docs_tests.blood::a hand-written spec's man see-also carries the subcommand summary"
 gate = "G5"
 justification = ""
 

@@ -520,3 +520,44 @@ test "backtick_fence holds only for a long enough pure-backtick fence" {
     assert !backtick_fence("``", "ab")
     assert !backtick_fence("```x", "ab")
 }
+
+test "the man page about falls back to the doc about" {
+    let doc = parse_help("Serve files\n\nUsage: serve [OPTIONS]\n", "serve")
+    let page = man_from_doc(doc, Ext.new("serve"))
+    assert page.contains(".SH NAME")
+    assert page.contains("serve \\- Serve files")
+    assert page.contains(".SH DESCRIPTION")
+    assert page.contains("Serve files")
+}
+
+test "the man exit status section pins the documented codes" {
+    let doc = parse_help("Usage: serve\n", "serve")
+    let page = man_from_doc(doc, Ext.new("serve"))
+    assert page.contains("Success, help, or version.")
+    assert page.contains("Parse refusal.")
+    assert page.contains("Application error.")
+}
+
+test "a hand-written spec's man see-also carries the subcommand summary" {
+    let s = cli.root("tool", "tool")
+    let _ = cli.sub(mut s, cli.ROOT_CMD, "add", "Add one")
+    let pages = man_pages(s, Ext.new("tool").about("Tool CLI"))
+    assert pages.len() == 2
+    assert pages[0].body.contains(".SH SEE ALSO")
+    assert pages[0].body.ends_with(".SH SEE ALSO\n.TP\n.B tool-add(1)\nAdd one")
+}
+
+test "roff_safe refuses a leading request byte and a line-leading one" {
+    assert roff_safe("plain")
+    assert !roff_safe(".TH")
+    assert !roff_safe("'br")
+    assert !roff_safe("a\n.b")
+    assert !roff_safe("a\n'c")
+    assert roff_safe("a.b")
+}
+
+test "roff_escape keeps multibyte characters intact" {
+    assert roff_escape("a→b") == "a→b"
+    assert roff_escape("—x") == "—x"
+    assert roff_escape("😀") == "😀"
+}

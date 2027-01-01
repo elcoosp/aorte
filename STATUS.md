@@ -4,7 +4,7 @@
 updated: 2027-01-01
 toolchain: blood 0.0.29
 phase: R1–R6
-tests: 331 passing
+tests: 332 passing
 lint: clean (0 warnings, 7 advice)
 ```
 
@@ -641,4 +641,31 @@ lint: clean (0 warnings, 7 advice)
   subcommands is accepted by the fast scanner for `[add]` where std.cli
   answers `MissingRequired`.
 - README/STATUS counts 323 -> 331; `blood check`, `blood lint` (0 warnings,
+  7 advice), `blood test` and `blood test aorte/inv_tests.blood` pass.
+
+## Mixed-node positionals collected per level (2027-01-01, blood 0.0.29)
+
+- The fast scanner counted the positional rest against the *final* node only, so
+  a hand-written mixed node (a positional plus subcommands, reachable through
+  the public `cli.Spec` API) diverged from std.cli on both sides: `[add]` was
+  accepted where std.cli answers `MissingRequired`, and `[x, add]` was refused
+  with `UnexpectedArgument` where std.cli accepts. The scanner now keeps a
+  per-level rest count (`Scratch.level_rest`) and an `ancestor_missing` flag:
+  a subcommand descent resets the level count and records whether the parent's
+  required positionals (`<NAME>` rows of the help `Arguments:` block) were
+  satisfied, the extra-argument check uses the level count, and the final
+  required check fails when the last level or any ancestor is short. The
+  descent does not fail eagerly, so `[add, x]` keeps std.cli's
+  `UnexpectedArgument` precedence over `MissingRequired`.
+- New bounded grid `INV-07 mixed node: positionals are collected per level like
+  std.cli` over 156 argvs (length <= 3, alphabet {x, add, rm, --, leaf}) for a
+  spec with a required `Kind.One` positional, an optional `Kind.Many`
+  positional, a subcommand carrying its own required positional plus a nested
+  leaf subcommand, and a sibling subcommand: accept/reject and error kind match
+  std.cli on every case, with four pinned expectations (`[add]` and `[x, add]`
+  `MissingRequired`, `[x, add, y]` `MissingSubcommand`, `[x, add, leaf]`
+  `MissingRequired`). The grid fails 42 of 156 cases on the pre-fix scanner.
+- The PROOF_HOLES escape for the mixed-node positional requiredness is closed
+  and removed; the mutation-sweep test for the unknown-token path stays.
+- README/STATUS counts 331 -> 332; `blood check`, `blood lint` (0 warnings,
   7 advice), `blood test` and `blood test aorte/inv_tests.blood` pass.

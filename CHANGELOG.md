@@ -38,6 +38,12 @@ parity grid that closed the last two T4 tiers.
 - `bench/abba.sh` comparative harness and `bench/ABBA.md`.
 
 ### Fixed
+- Fast scanner parity on a mixed node (a positional plus subcommands,
+  hand-written through the public `cli.Spec` API): positionals are now counted
+  per level, so `[add]` on a node with a required positional fails
+  `MissingRequired` like `std.cli` instead of being accepted, and `[x, add]`
+  is accepted like `std.cli` instead of failing `UnexpectedArgument`. Found by
+  the 156-argv mixed-node parity grid.
 - Subcommand and long-option aliases declared on the spec (`@cli.Command(alias: ...)`,
   `cli.Attrs` `aliases`) are read from the help `Commands:` and `Options:` rows:
   the fast table split the `Commands:` row only on its first two-space run and

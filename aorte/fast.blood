@@ -103,6 +103,8 @@ pub struct Scratch {
     pub hit_bits: [u64; 8],
     pub hit_len: u32,
     pub rest_len: u32,
+    pub level_rest: u32,
+    pub ancestor_missing: bool,
     pub extra_len: u32,
     pub node: u32,
     pub after_dd: bool,
@@ -148,6 +150,8 @@ pub fn Scratch.new() -> Scratch {
         hit_bits: [0u64; 8],
         hit_len: 0u32,
         rest_len: 0u32,
+        level_rest: 0u32,
+        ancestor_missing: false,
         extra_len: 0u32,
         node: 0u32,
         after_dd: false,
@@ -905,8 +909,9 @@ fn push_rest(mut s: Scratch, table: FastTable, argv: Vec<str>, at: u32) -> () fa
         fail ScanError.Overflow { slot: "rest" }
     }
     s.rest_len += 1u32
+    s.level_rest += 1u32
     let node = table.nodes[s.node.to_u64()]
-    if !node.has_rest && s.rest_len > node.positional_count {
+    if !node.has_rest && s.level_rest > node.positional_count {
         fail ScanError.UnexpectedArgument { token: argv[at.to_u64()].clone() }
     }
 }
@@ -964,6 +969,8 @@ pub fn scan(table: FastTable, argv: Vec<str>, mut s: Scratch) -> u32 fails { Sca
     clear_hits(mut s, table)
     s.hit_len = 0u32
     s.rest_len = 0u32
+    s.level_rest = 0u32
+    s.ancestor_missing = false
     s.extra_len = 0u32
     s.spill.clear()
     s.after_dd = false
@@ -1136,6 +1143,10 @@ pub fn scan(table: FastTable, argv: Vec<str>, mut s: Scratch) -> u32 fails { Sca
         } else {
             let sub = sub_index(table, s.node, tok)
             if sub >= 0 {
+                if s.level_rest < table.nodes[s.node.to_u64()].required_positionals {
+                    s.ancestor_missing = true
+                }
+                s.level_rest = 0u32
                 s.node = sub.to_u32()
                 clear_hits(mut s, table)
             } else if table.nodes[s.node.to_u64()].subs.len() > 0 && table.nodes[s.node.to_u64()].positional_count == 0u32 {
@@ -1147,9 +1158,10 @@ pub fn scan(table: FastTable, argv: Vec<str>, mut s: Scratch) -> u32 fails { Sca
         i += 1
     }
     let node = table.nodes[s.node.to_u64()]
-    if s.rest_len.to_u64() > 0 {
-        if !node.has_rest && s.rest_len.to_u64() > node.positional_count.to_u64() {
-            let extra = node.positional_count.to_u64()
+    if s.level_rest.to_u64() > 0 {
+        if !node.has_rest && s.level_rest.to_u64() > node.positional_count.to_u64() {
+            let start = s.rest_len.to_u64() - s.level_rest.to_u64()
+            let extra = start + node.positional_count.to_u64()
             fail ScanError.UnexpectedArgument { token: argv[rest_slot(s, extra).to_u64()].clone() }
         }
     }
@@ -1160,7 +1172,7 @@ pub fn scan(table: FastTable, argv: Vec<str>, mut s: Scratch) -> u32 fails { Sca
         }
         k += 1
     }
-    if s.rest_len.to_u64() < node.required_positionals.to_u64() {
+    if s.level_rest < node.required_positionals || s.ancestor_missing {
         fail ScanError.MissingRequired { field: "positional" }
     }
     if node.requires_subcommand {

@@ -138,23 +138,6 @@ refused as `UnknownFlag` on an unversioned spec.
   `aorte.parse` (std.cli) until std exposes argument requiredness or a default
   action accessor.
 
-- **A mixed node (positional plus subcommands) keeps one requiredness
-  divergence.** A spec whose command carries both subcommands and a
-  positional argument (`cli.arg(..., cli.ArgRole.Positional)` plus
-  `cli.sub` on the same node) is reachable through the public `cli.Spec`
-  API, though `@derive` never produces one. The unknown-token path is pinned
-  (`aorte/fast_tests.blood::INV-07 mixed node with a positional and
-  subcommands matches std on an unknown token`: both sides answer
-  `MissingSubcommand`). The positional's requiredness is not: with a
-  `cli.Kind.One` positional, `[add]` gives std.cli `MissingRequired` and the
-  fast scanner `ok` (a false accept); with a `cli.Kind.Many` positional both
-  accept. The key parses the same way at every level, which is the same
-  unreadable requiredness that forces the root-variant escape above, so the
-  fast table cannot tell a required positional from an optional one; such a
-  spec must use `aorte.parse` (std.cli). Recorded when a mutation sweep
-  probed the unknown-subcommand clause; the sweep now pins the token path
-  (`positional_count == 0`) and leaves requiredness here.
-
 ## Bounded model check and model/code correspondence
 
 - `aorte/scanner_tests.blood` checks the scanner phase model with

@@ -2182,3 +2182,56 @@ test "INV-07 mixed node with a positional and subcommands matches std on an unkn
     let argv: Vec<str> = ["bogus"]
     assert mixed_fast_kind(t, argv) == mixed_std_kind(spec.clone(), argv.clone())
 }
+
+fn mixed_required_spec() -> cli.Spec {
+    let s = cli.root("mixed", "mixed")
+    let _ = cli.arg(mut s, cli.ROOT_CMD, "files", cli.Kind.One, cli.Attrs { role: cli.ArgRole.Positional, help: "Files" })
+    let _ = cli.arg(mut s, cli.ROOT_CMD, "extra", cli.Kind.Many, cli.Attrs { role: cli.ArgRole.Positional, help: "Extra" })
+    let add = cli.sub(mut s, cli.ROOT_CMD, "add", "Add one")
+    let _ = cli.arg(mut s, add, "target", cli.Kind.One, cli.Attrs { role: cli.ArgRole.Positional, help: "Target" })
+    let _ = cli.sub(mut s, add, "leaf", "Leaf one")
+    let _ = cli.sub(mut s, cli.ROOT_CMD, "rm", "Remove one")
+    s
+}
+
+test "INV-07 mixed node: positionals are collected per level like std.cli" {
+    let spec = mixed_required_spec()
+    let t = fast_table(spec.clone(), Ext.new("mixed"))
+    let toks: Vec<str> = ["x", "add", "rm", "--", "leaf"]
+    let cases: Vec<Vec<str>> = []
+    let empty: Vec<str> = []
+    cases.push(empty)
+    let i: u64 = 0
+    while i < toks.len() {
+        cases.push([toks[i].clone()])
+        let j: u64 = 0
+        while j < toks.len() {
+            cases.push([toks[i].clone(), toks[j].clone()])
+            let k: u64 = 0
+            while k < toks.len() {
+                cases.push([toks[i].clone(), toks[j].clone(), toks[k].clone()])
+                k += 1
+            }
+            j += 1
+        }
+        i += 1
+    }
+    assert cases.len() == 156
+    let bad: u64 = 0
+    let n: u64 = 0
+    while n < cases.len() {
+        if mixed_fast_kind(t, cases[n]) != mixed_std_kind(spec.clone(), cases[n].clone()) {
+            bad += 1
+        }
+        n += 1
+    }
+    assert bad == 0
+    let need: Vec<str> = ["add"]
+    let filed_then: Vec<str> = ["x", "add"]
+    let filled: Vec<str> = ["x", "add", "y"]
+    let leaf_missing: Vec<str> = ["x", "add", "leaf"]
+    assert mixed_fast_kind(t, need) == "MissingRequired"
+    assert mixed_fast_kind(t, filed_then) == "MissingRequired"
+    assert mixed_fast_kind(t, filled) == "MissingSubcommand"
+    assert mixed_fast_kind(t, leaf_missing) == "MissingRequired"
+}

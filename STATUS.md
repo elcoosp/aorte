@@ -4,7 +4,7 @@
 updated: 2027-01-01
 toolchain: blood 0.0.29
 phase: R1–R6
-tests: 357 passing
+tests: 358 passing
 lint: clean (0 warnings, 7 advice)
 ```
 
@@ -802,15 +802,17 @@ lint: clean (0 warnings, 7 advice)
   `Resolved.reveal`, shadow-row spacing), each applied alone and run against
   `source_tests`, `layered_tests`, `explain_tests` and `diag_tests`: 13 killed
   by the existing suite, 7 survived.
-- 6 survivors were real and now have a test each in `aorte/source_tests.blood`:
+- 7 survivors were real and now have a test each in `aorte/source_tests.blood`:
   `Resolved.reveal` returned the marker instead of the stored secret for a
   secret row (registered under INV-14), `explain_rows` and the `Show` rendering
   did not sanitize a hostile non-secret value, `origin_text` echoed an
   unsanitized cli/env/file spelling, a `.env` path only dispatched to dotenv
-  for `.dotenv`, and `load_file_values` parsed a comment containing `=`.
-  Registered under INV-15 except the reveal test.
-- 1 survivor is equivalent: the `if r.secret` branch inside the `Show`
-  implementation is redundant because a secret row's `value` is already the
-  `[redacted]` marker.
-- README/STATUS counts 351 -> 357; `blood check`, `blood lint` (0 warnings,
+  for `.dotenv`, `load_file_values` parsed a comment containing `=`, and the
+  `if r.secret` branch in the `Show` implementation is observable through an
+  empty secret value (build_row stores `""` for a zero-length secret, so the
+  branch is what prints `[redacted]`; a test now pins the empty-secret row in
+  both the `Show` rendering and `explain_rows`, registered under INV-14). The
+  last one was classified equivalent in the first cut; blind review showed the
+  empty-secret path. Registered under INV-15 except the two INV-14 tests.
+- README/STATUS counts 351 -> 358; `blood check`, `blood lint` (0 warnings,
   7 advice), `blood test` and `blood test aorte/inv_tests.blood` pass.

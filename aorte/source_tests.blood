@@ -296,3 +296,14 @@ test "the Show rendering sanitizes a hostile non-secret value" {
     let shown = "${rows[0]}"
     assert shown == "name = ab   <- cli name"
 }
+
+test "an empty secret still renders the redaction marker" {
+    let ext = Ext.new("serve").bind_secret("token", "serve.token")
+    let cli: Vec<(str, str)> = [("token", "")]
+    let none: Vec<(str, str)> = []
+    let rows = resolve(ext.binds, cli, none, none)
+    assert rows[0].value == ""
+    assert "${rows[0]}" == "token = [redacted]   <- cli token"
+    let lines = explain_rows(rows)
+    assert lines[0] == "token = [redacted]   <- cli token"
+}

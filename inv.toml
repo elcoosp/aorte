@@ -140,7 +140,7 @@ statement = "Secret values never appear in explain rows, normal rendering or the
 tier = "T0"
 target = "T0"
 status = "enforced"
-mechanism = "aorte/source_tests.blood::secret bytes appear in no explain row or normal rendering | aorte/source_tests.blood::explain redacts secrets | aorte/adversarial_tests.blood::a secret file value reaches the layered parse | aorte/source_tests.blood::reveal returns the secret bytes, not the redaction marker"
+mechanism = "aorte/source_tests.blood::secret bytes appear in no explain row or normal rendering | aorte/source_tests.blood::explain redacts secrets | aorte/adversarial_tests.blood::a secret file value reaches the layered parse | aorte/source_tests.blood::reveal returns the secret bytes, not the redaction marker | aorte/source_tests.blood::an empty secret still renders the redaction marker"
 gate = "G3"
 justification = ""
 

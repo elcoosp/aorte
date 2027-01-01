@@ -1,5 +1,39 @@
 # Changelog
 
+## Unreleased — Blood 0.0.29
+
+Toolchain pin 0.0.28 -> 0.0.29, the proof-first invariant registry, and the
+parity grid that closed the last two T4 tiers.
+
+### Upgrade notes
+- Blood 0.0.29: `package.lock` refreshed (`config`/`toml`/`verify` moved). New
+  lint advice `trivial_alias` and `forwarding_twin` fires on seven public
+  entry points whose printed fix removes them; they are kept for the superset
+  contract and recorded in `PROOF_HOLES.md`.
+
+### Added
+- `inv.toml` invariant registry (23 invariants) with `aorte/inv_tests.blood`
+  and the committed tier ratchet `inv.baseline.toml`: a tier may only drop, and
+  a drop must lower the baseline in the same change.
+- Bounded exhaustive proofs replace fuzz residue for 15 invariants (tiers today
+  T0=8, T2=15, T4=0).
+- Zero-allocation fast accessors: `fill_words_at`/`fill_words`,
+  `fill_extras_at`/`fill_extras`, `text_view_at`/`text_view` (INV-22), and the
+  `with_repeat` policy for repeated delimiter-split fields.
+- `bench/abba.sh` comparative harness and `bench/ABBA.md`.
+
+### Fixed
+- Fast scanner parity with `std.cli` found by the 585-argv grid: unknown
+  subcommand tokens, `--` at a subcommand-only root, value-before-duplicate
+  error precedence, and repeated delimiter-split fields.
+- `clear_hits` no longer indexes past the fixed hit mask on nodes with more
+  than 512 flags.
+- Fast table build allocation budget 39 -> 37; `describe_ping` budget 3 -> 2.
+
+### Changed
+- Lint advice residue cleared from 170 diagnostics to 7 documented,
+  superset-forbidden ones.
+
 ## v0.1.2 — 2026-12-29
 
 Blood 0.0.26, caps fixed for consumers, and the audit wave (S1-S8, D1-D8, P1-P7).

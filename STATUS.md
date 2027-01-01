@@ -4,7 +4,7 @@
 updated: 2027-01-01
 toolchain: blood 0.0.29
 phase: R1–R6
-tests: 281 passing
+tests: 290 passing
 lint: clean (0 warnings, 7 advice)
 ```
 
@@ -308,3 +308,31 @@ lint: clean (0 warnings, 7 advice)
   `docs/internal/launch.md`.
 - Verified: `blood check` ok, `blood lint` 0 warnings (7 advice), `blood test`
   281 passed, `blood test aorte/inv_tests.blood` passed.
+
+## Tier ratchet wave 5 (T2 -> T1 contracts)
+
+- Lowered INV-10, INV-11, INV-12, INV-13 and INV-18 to T1 by stating their
+  postcondition as an `ensures` contract on the emitting function; the bounded
+  4681-string exhaustive tests stay in each mechanism list as belt-and-braces.
+- `aorte/diag.blood`: `sanitize` ensures `text_clean(r, 0, 0)` — no control
+  (C0, DEL, C1), bidi, zero-width or line-separator code point, naming the
+  exact set. `aorte/shells.blood`: `complete_reply_items` and
+  `complete_no_desc_reply` ensure no such code point outside the reply's own
+  newline/tab separators plus one newline per item and one tab per described
+  item; `quoted` ensures the POSIX literal rule (`posix_quoted`), `pw_quote`
+  every single-quote run is even, `nu_quote` every quote and backslash is
+  escaped, `elvish_name` a bare safe key or a POSIX literal.
+  `aorte/man.blood`: `roff_escape` ensures no line starts with `.` or `'`.
+  `aorte/markdown.blood`: `cell` ensures no raw newline and every backslash,
+  pipe and backtick escaped; `fence` ensures at least three backticks, nothing
+  else, longer than any backtick run in the content.
+- Enforcement was checked by mutation (removing the C0 filter from `sanitize`,
+  the sanitize call from `complete_reply_items`, the `\&` insertion from
+  `roff_escape`, the pipe escape from `cell`, the fence growth from `fence`,
+  the single-quote escape from `quoted`, the quote doubling from `pw_quote`,
+  the escaping from `nu_quote`, and the quoting from `elvish_name`): every one
+  trapped with `ensures_violation` in the named function.
+- Added nine mechanism tests; the contracts fire on the existing ones too.
+- Tier counts: T0=8, T1=5, T2=10, T3=0, T4=0.
+- Verified: `blood check` ok, `blood lint` 0 warnings (7 advice), `blood test`
+  290 passed, `blood test aorte/inv_tests.blood` passed.

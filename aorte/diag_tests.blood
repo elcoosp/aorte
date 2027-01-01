@@ -74,6 +74,13 @@ test "sanitize drops bidi, zero-width and line separators" {
     assert sanitize("a\u{2066}b\u{2069}c") == "abc"
 }
 
+test "sanitize contract holds on every hostile class" {
+    let s = "a\tb\nc\u{1b}d\u{7f}e\u{85}f\u{61c}g\u{200b}h\u{202e}i\u{2028}j\u{2066}k\u{feff}l\u{e0001}m"
+    let out = sanitize(s)
+    assert text_clean(out, 0, 0)
+    assert out == "abcdefghijklm"
+}
+
 test "registry parses codes, kinds and severities" {
     let rows = parse_registry(REGISTRY)
     assert rows.len() == 3

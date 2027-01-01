@@ -128,10 +128,42 @@ fn invisible(cp: u64) -> bool {
     cp >= 0xE0000 && cp <= 0xE007F
 }
 
+/// Whether the character starting at byte `i` is a control character (C0, DEL,
+/// C1) or an invisible bidi, zero-width or line-separator code point, other than
+/// the separator bytes `sep_a` and `sep_b` (0 means no separator is allowed).
+fn forbidden_at(text: str, i: u64, sep_a: u64, sep_b: u64) -> bool {
+    let n = text.len()
+    let b = text.byte(i)
+    if b < 32u8 || b == 127u8 {
+        if b.to_u64() > 0 && (b.to_u64() == sep_a || b.to_u64() == sep_b) {
+            return false
+        }
+        return true
+    }
+    if b == 194u8 && i + 1 < n && text.byte(i + 1) >= 128u8 && text.byte(i + 1) <= 159u8 {
+        return true
+    }
+    let len = char_len(b)
+    let end = if i + len <= n { i + len } else { n }
+    len >= 2 && end == i + len && invisible(codepoint_at(text, i, end))
+}
+
+/// No control character (C0, DEL, C1) and no invisible bidi, zero-width or
+/// line-separator code point occurs in `text`, apart from the separator bytes
+/// `sep_a` and `sep_b` (0 means no separator is allowed).
+fn text_clean(text: str, sep_a: u64, sep_b: u64) -> bool {
+    for i in 0..text.len() {
+        if forbidden_at(text, i, sep_a, sep_b) {
+            return false
+        }
+    }
+    true
+}
+
 /// Strip control characters (C0, DEL, C1) and invisible bidi/zero-width/line
 /// separators from user-echoed text (argv, candidates, paths) without splitting
 /// a multibyte sequence.
-pub fn sanitize(text: str) -> str {
+pub fn sanitize(text: str) -> str ensures { r => text_clean(r, 0, 0) } {
     let out = ""
     let n = text.len()
     let i: u64 = 0

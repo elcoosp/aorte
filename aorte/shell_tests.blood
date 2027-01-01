@@ -383,3 +383,51 @@ test "completion reply shape over every bounded candidate and directive" {
         directive += 1
     }
 }
+
+fn hostile_reply_items() -> Vec<Item> {
+    let items: Vec<Item> = [
+        Item { value: "a\u{202e}\t", desc: "d\u{200b}" },
+        Item { value: "b\nc\u{feff}", desc: "" },
+    ]
+    items
+}
+
+test "completion reply contract holds on hostile candidates" {
+    let with_desc = complete_reply_items(hostile_reply_items(), DIRECTIVE_NONE)
+    assert text_clean(with_desc, 10, 9)
+    assert byte_count(with_desc, 10) == 2
+    assert byte_count(with_desc, 9) == 1
+    assert with_desc == "a\td\nbc\n:0"
+    let plain = complete_no_desc_reply(hostile_reply_items(), DIRECTIVE_NONE)
+    assert text_clean(plain, 10, 0)
+    assert byte_count(plain, 10) == 2
+}
+
+test "quoted contract wraps and escapes single quotes" {
+    let q = quoted("it's")
+    assert posix_quoted(q)
+    assert q == "'it'\\''s'"
+    assert posix_quoted(quoted(""))
+}
+
+test "powershell quote contract doubles quotes" {
+    let q = pw_quote("a'b\tc")
+    assert even_quotes(q)
+    assert text_clean(q, 0, 0)
+    assert q == "a''bc"
+}
+
+test "nushell quote contract escapes quotes and backslashes" {
+    let q = nu_quote("a\"b\\c\u{200b}d")
+    assert nu_quoted(q)
+    assert text_clean(q, 0, 0)
+    assert q == "a\\\"b\\\\cd"
+}
+
+test "elvish key contract quotes a hostile name" {
+    let k = elvish_name("se'rve")
+    assert posix_quoted(k) || elvish_bare(k)
+    assert text_clean(k, 0, 0)
+    assert k == "'se'\\''rve'"
+    assert elvish_bare(elvish_name("serve"))
+}

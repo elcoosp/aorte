@@ -195,9 +195,33 @@ pub fn complete_with(spec: cli.Spec, ext: Ext, args: Vec<str>) -> Completion {
     Completion { items: doc_candidates(doc, word), directive: DIRECTIVE_NO_FILE_COMP }
 }
 
+/// How many bytes of `text` are `b`.
+fn byte_count(text: str, b: u8) -> u64 {
+    let c: u64 = 0
+    for i in 0..text.len() {
+        if text.byte(i) == b {
+            c += 1
+        }
+    }
+    c
+}
+
+/// How many items carry a description.
+fn desc_items(items: Vec<Item>) -> u64 {
+    let c: u64 = 0
+    for i in 0..items.len() {
+        if items[i].desc.len() > 0 {
+            c += 1
+        }
+    }
+    c
+}
+
 /// The `__complete` reply: one sanitized `candidate` or `candidate<TAB>desc`
-/// per line, then `:directive`.
-pub fn complete_reply_items(items: Vec<Item>, directive: u32) -> str {
+/// per line, then `:directive`. The only control bytes in the reply are the
+/// newline that splits its lines and the tab between value and description,
+/// and there is exactly one newline per item and one tab per described item.
+pub fn complete_reply_items(items: Vec<Item>, directive: u32) -> str ensures { r => text_clean(r, 10, 9) && byte_count(r, 10) == items.len() && byte_count(r, 9) == desc_items(items) } {
     let out: Vec<str> = []
     let i: u64 = 0
     while i < items.len() {
@@ -213,8 +237,9 @@ pub fn complete_reply_items(items: Vec<Item>, directive: u32) -> str {
     std.text.join(out, "\n")
 }
 
-/// The `__completeNoDesc` reply: candidate lines without descriptions.
-pub fn complete_no_desc_reply(items: Vec<Item>, directive: u32) -> str {
+/// The `__completeNoDesc` reply: candidate lines without descriptions. The only
+/// control byte in the reply is the newline that splits its lines, one per item.
+pub fn complete_no_desc_reply(items: Vec<Item>, directive: u32) -> str ensures { r => text_clean(r, 10, 0) && byte_count(r, 10) == items.len() } {
     let out: Vec<str> = []
     let i: u64 = 0
     while i < items.len() {
@@ -301,9 +326,96 @@ pub fn complete_directive<T: cli.Command>(ext: Ext, args: Vec<str>) -> Option<cl
     })
 }
 
+/// A single-quoted POSIX literal: it opens and closes with a single quote and
+/// the only single quotes inside are the four-byte `'\''` escape.
+fn posix_quoted(r: str) -> bool {
+    let n = r.len()
+    if n < 2 {
+        return false
+    }
+    if r.byte(0) != 39u8 || r.byte(n - 1) != 39u8 {
+        return false
+    }
+    let esc: u64 = 0
+    for i in 1..n - 1 {
+        let b = r.byte(i)
+        if esc == 0 {
+            if b == 39u8 {
+                esc = 1
+            }
+        } else if esc == 1 {
+            if b != 92u8 {
+                return false
+            }
+            esc = 2
+        } else if esc == 2 {
+            if b != 39u8 {
+                return false
+            }
+            esc = 3
+        } else {
+            if b != 39u8 {
+                return false
+            }
+            esc = 0
+        }
+    }
+    esc == 0
+}
+
+/// Every run of single quotes in `r` has even length: each quote came from
+/// doubling one.
+fn even_quotes(r: str) -> bool {
+    let open: bool = false
+    for i in 0..r.len() {
+        if r.byte(i) == 39u8 {
+            open = !open
+        } else if open {
+            return false
+        }
+    }
+    !open
+}
+
+/// A double-quoted Nushell body: every double quote and every backslash is
+/// escaped, so no raw quote and no dangling backslash survives.
+fn nu_quoted(r: str) -> bool {
+    let skip: bool = false
+    for i in 0..r.len() {
+        let b = r.byte(i)
+        if skip {
+            if b != 92u8 && b != 34u8 {
+                return false
+            }
+            skip = false
+        } else if b == 92u8 {
+            skip = true
+        } else if b == 34u8 {
+            return false
+        }
+    }
+    !skip
+}
+
+/// A bare Elvish index key: non-empty and only ASCII alphanumerics, `-` or `_`.
+fn elvish_bare(r: str) -> bool {
+    if r.len() == 0 {
+        return false
+    }
+    let ok: bool = true
+    for i in 0..r.len() {
+        let b = r.byte(i)
+        let safe = b >= 48u8 && b <= 57u8 || b >= 65u8 && b <= 90u8 || b >= 97u8 && b <= 122u8 || b == 45u8 || b == 95u8
+        if !safe {
+            ok = false
+        }
+    }
+    ok
+}
+
 /// One single-quoted POSIX literal; single quotes are escaped, multibyte
 /// sequences are copied whole.
-fn quoted(s: str) -> str {
+fn quoted(s: str) -> str ensures { r => posix_quoted(r) } {
     let out: str = "'"
     let n = s.len()
     let i: u64 = 0
@@ -347,8 +459,9 @@ pub fn shell_script(spec: cli.Spec, move ext: Ext, move shell: str) -> str {
     ""
 }
 
-/// A single-quoted PowerShell literal body.
-fn pw_quote(text: str) -> str {
+/// A single-quoted PowerShell literal body: no control character, and every
+/// single quote is doubled.
+fn pw_quote(text: str) -> str ensures { r => even_quotes(r) && text_clean(r, 0, 0) } {
     sanitize(text).replace("'", "''")
 }
 
@@ -382,8 +495,10 @@ fn powershell_script(move name: str, words: Vec<str>) -> str {
     std.text.join(out, "\n")
 }
 
-/// A bare Elvish index key when safe, otherwise a quoted literal.
-fn elvish_name(name: str) -> str {
+/// A bare Elvish index key when safe, otherwise a quoted literal: the key is
+/// either a bare safe name or a POSIX single-quoted literal, and never carries
+/// a control character.
+fn elvish_name(name: str) -> str ensures { r => text_clean(r, 0, 0) && (elvish_bare(r) || posix_quoted(r)) } {
     let clean = sanitize(name)
     let n = clean.len()
     let i: u64 = 0
@@ -414,8 +529,9 @@ fn elvish_script(move name: str, words: Vec<str>) -> str {
     std.text.join(out, "\n")
 }
 
-/// A double-quoted Nushell string body.
-fn nu_quote(text: str) -> str {
+/// A double-quoted Nushell string body: no control character, and every double
+/// quote and backslash is escaped.
+fn nu_quote(text: str) -> str ensures { r => nu_quoted(r) && text_clean(r, 0, 0) } {
     sanitize(text).replace("\\", "\\\\").replace("\"", "\\\"")
 }
 

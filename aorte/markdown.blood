@@ -1,12 +1,66 @@
 namespace aorte
 
+/// A table cell with no raw newline or carriage return, in which every
+/// backslash starts a `\\`, `\|` or `` \` `` escape and no pipe or backtick
+/// stands unescaped.
+fn cell_escaped(r: str) -> bool {
+    let skip: bool = false
+    for i in 0..r.len() {
+        let b = r.byte(i)
+        if skip {
+            if b != 92u8 && b != 124u8 && b != 96u8 {
+                return false
+            }
+            skip = false
+        } else if b == 10u8 || b == 13u8 {
+            return false
+        } else if b == 92u8 {
+            skip = true
+        } else if b == 124u8 || b == 96u8 {
+            return false
+        }
+    }
+    !skip
+}
+
+/// The longest run of backticks in `text`.
+fn backtick_run(text: str) -> u64 {
+    let best: u64 = 0
+    let run: u64 = 0
+    for i in 0..text.len() {
+        if text.byte(i) == 96u8 {
+            run += 1
+            if run > best {
+                best = run
+            }
+        } else {
+            run = 0
+        }
+    }
+    best
+}
+
+/// A fence for `text`: at least three backticks, nothing else, and longer than
+/// any run of backticks inside `text`.
+fn backtick_fence(r: str, text: str) -> bool {
+    if r.len() < 3 || r.len() <= backtick_run(text) {
+        return false
+    }
+    for i in 0..r.len() {
+        if r.byte(i) != 96u8 {
+            return false
+        }
+    }
+    true
+}
+
 /// Escape a value for a markdown table cell.
-fn cell(text: str) -> str {
+fn cell(text: str) -> str ensures { r => cell_escaped(r) } {
     text.replace("\\", "\\\\").replace("|", "\\|").replace("\n", " ").replace("\r", " ").replace("`", "\\`")
 }
 
 /// A backtick fence longer than any run inside `text`.
-fn fence(text: str) -> str {
+fn fence(text: str) -> str ensures { r => backtick_fence(r, text) } {
     let marker = "```"
     while text.contains(marker) {
         marker.push("`")

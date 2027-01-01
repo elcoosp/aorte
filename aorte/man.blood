@@ -29,9 +29,25 @@ pub fn env_vars(doc: CommandDoc, ext: Ext) -> Vec<(str, str)> {
     out
 }
 
+/// No line of `r` starts with a roff request or comment control byte: `.` or `'`.
+fn roff_safe(r: str) -> bool {
+    for i in 0..r.len() {
+        let b = r.byte(i)
+        if b == 46u8 || b == 39u8 {
+            if i == 0 {
+                return false
+            }
+            if r.byte(i - 1) == 10u8 {
+                return false
+            }
+        }
+    }
+    true
+}
+
 /// Escape a value for roff: backslashes, then a `\&` before any line-leading `.` or
 /// `'` so a multi-line value cannot smuggle a request line into the page.
-fn roff_escape(text: str) -> str {
+fn roff_escape(text: str) -> str ensures { r => roff_safe(r) } {
     let out = text.replace("\\", "\\\\")
     let n = out.len()
     let joined: str = ""

@@ -79,15 +79,43 @@ by the grid.
   transition table between the model and the scanner, or by adding a
   translation-validation obligation.
 
+## T1 contracts and what stays at T2
+
+The escaping and sanitization invariants moved from T2 to T1 (`ensures`
+postconditions, enforced at every call of the function):
+
+- INV-18 `sanitize` — no control (C0, DEL, C1), bidi, zero-width or
+  line-separator code point in the returned string.
+- INV-10 `complete_reply_items`, `complete_no_desc_reply` — no such code point
+  outside the reply's own newline and tab separators, one newline per item and
+  one tab per described item.
+- INV-11 `roff_escape` — no line of the escaped value starts with `.` or `'`.
+- INV-12 `cell` — no newline or carriage return, every backslash starts an
+  escape, no unescaped pipe or backtick; `fence` — three or more backticks,
+  nothing else, longer than any backtick run in the content.
+- INV-13 `quoted`, `pw_quote`, `nu_quote`, `elvish_name` — the literal matches
+  its shell's escape rule and carries no control character.
+
+What the contracts do not state, and the bounded T2 tests still check: the
+wiring around those functions. INV-11's "man page interpolates each field
+through roff_escape" is a property of `man_render`'s template rather than a
+predicate on a returned string (the page body legitimately contains lines that
+begin with roff macros), INV-13's script templates around the quoted literal
+(prefix, suffix and where the literal is placed) are shape assertions, and
+INV-18's "every renderer routes user input through sanitize" is a statement
+about each renderer's call, not about one returned value. Those remain
+bounded-exhaustive T2 mechanisms in the registry.
+
 ## T4 residue (sampling and external oracles)
 
 No T4 entries remain: every invariant now has a T0-T2 mechanism.
 
-Closed by bounded character-class exhaustive proofs (T4 -> T2): INV-10,
-INV-11, INV-12, INV-13 and INV-18 now enumerate every string of length <= 4
+Closed by bounded character-class exhaustive proofs (T4 -> T2, now T1): INV-10,
+INV-11, INV-12, INV-13 and INV-18 enumerate every string of length <= 4
 over an 8-character alphabet containing the dangerous bytes (4681 strings
-each) and assert the escaped/sanitized postcondition for every one, so they
-no longer rely on fixed hostile fixtures.
+each) and assert the escaped/sanitized postcondition for every one. They now
+sit at T1 on `ensures` contracts (see the section above); the bounded runs
+stay in the mechanism list as the T2 belt-and-braces.
 
 Closed by bounded-domain exhaustive proofs (T4 -> T2): INV-15 enumerates all
 8 presence combinations of the cli/env/file layers (asserting winner, value

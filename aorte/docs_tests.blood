@@ -450,3 +450,25 @@ test "markdown cells and fences over every bounded string" {
         i += 1
     }
 }
+
+test "roff escape contract holds on a hostile value" {
+    let value = ".SH INJECTED\n'SH INJECTED\ntext \\. more"
+    let escaped = roff_escape(value)
+    assert roff_safe(escaped)
+    assert !escaped.contains("\n.")
+    assert !escaped.contains("\n'")
+}
+
+test "markdown cell contract holds on a hostile cell" {
+    let c = cell("a|`\\\nb\r")
+    assert cell_escaped(c)
+    assert !c.contains("\n")
+    assert c == "a\\|\\`\\\\ b "
+}
+
+test "fence contract outgrows every backtick run" {
+    let text = "serve ``` raw"
+    let f = fence(text)
+    assert backtick_fence(f, text)
+    assert f == "````"
+}

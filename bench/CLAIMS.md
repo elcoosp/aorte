@@ -1,5 +1,20 @@
 # aorte — validated claims
 
+> **Caveat — no quiet host since the 0.0.29 pin (recorded 2027-01-01).** The
+> shared host stood at 1-minute load 47-272 across the sixteen 0.0.29 ledger
+> records, so every absolute timing below is a **historical 0.0.26 (and
+> earlier) measurement kept as provenance, not a claim about the shipped
+> 0.0.29 toolchain**. What is claimed on 0.0.29 is ratio-only: the interleaved
+> A,B,B,A scan-vs-parse ratio (`fast_scan_ns` / `parse_ns` **0.0514** over 5
+> pairs, spread 0.0027..0.2089, every pair < 1) and the load-insensitive binary
+> size (`binary_delta_bytes` **+18 B**, S5 budget <= +15 KB met). Three S1
+> budget rows stay **open** and unverified on 0.0.29: `heap_allocs_parse_total`
+> (10 against a 0 target), `parse_ns_per_call` (612 ns against a
+> `<= 180 ns` budget) and `parse_prepared_ns_per_call` (493 ns against the same
+> budget). They stay open until a quiet-host run of `bench/quiet-bench.sh` (it
+> refuses at load >= 8) exists; treat any absolute 0.0.29 figure as unmeasured
+> until then.
+
 Reproduce a claim on a quiet host (the script refuses to measure above load 8):
 
 ```sh

@@ -1030,3 +1030,15 @@ lint: clean (0 warnings, 7 advice)
   release cut from the matching CHANGELOG section. No tag and no publish here.
   `docs/internal/release-readiness.md` now lists only the bench-claims blocker
   and records the two fixes.
+
+- 2027-01-01 — Milestones and bench caveat: `milestones/R2.md` and `R7.md`
+  are `status: done` with evidence naming the shipped WIs (fibrine and the
+  community posts stay open people steps in `docs/internal/launch.md`).
+  `bench/CLAIMS.md` opens with the ratio-only caveat — no quiet host since the
+  0.0.29 pin (1-minute load 47-272 across the 0.0.29 ledger records), so every
+  absolute timing is a historical 0.0.26 (and earlier) measurement kept as
+  provenance, and only the ABBA `fast_scan_ns` / `parse_ns` ratio 0.0514 and the
+  load-insensitive +18 B binary size are claimed on 0.0.29. Three S1 rows stay
+  open (`heap_allocs_parse_total`, `parse_ns_per_call`,
+  `parse_prepared_ns_per_call`). The readiness page has no open blocker,
+  records the caveat as accepted, and lists the milestone fix.

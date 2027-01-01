@@ -2,19 +2,27 @@
 
 # aorte — release readiness
 
-State at 2027-01-01, `main` 9bf9d2d, Blood 0.0.29. One page: what is left
+State at 2027-01-01, `main` 6f893ad, Blood 0.0.29. One page: what is left
 before aorte can ship, blockers first.
 
 ## Blockers (fix before cutting a release)
 
-1. **Bench claims are not re-established on 0.0.29.**
-   `bench/CLAIMS.md` publishes 0.0.26 absolute timings and says so; the only
-   0.0.29 numbers are interleaved ABBA ratios (`fast_scan_ns` / `parse_ns`
-   0.0514 over 5 pairs, spread 0.0027..0.2089) taken at 1-minute load
-   118-272. Two S1 budget rows stay **open**: `aorte.parse` allocates 10 heap
-   blocks against a 0 target and measures 612 ns against a `<= 180 ns` budget.
-   Fix: a quiet-host run of `bench/quiet-bench.sh` (it refuses at load >= 8)
-   before the tag, or ship the ratio-only caveat as final.
+None open.
+
+## Accepted caveats
+
+- **Bench claims are ratio-only on 0.0.29** (accepted 2027-01-01: no quiet
+  host exists — 1-minute load 47-272 across the sixteen 0.0.29 ledger records).
+  `bench/CLAIMS.md` now carries that caveat at the top and marks every
+  absolute figure as a historical 0.0.26 (and earlier) measurement kept as
+  provenance, not a claim about 0.0.29. What is claimed on 0.0.29: the interleaved ABBA ratio
+  `fast_scan_ns` / `parse_ns` 0.0514 over 5 pairs (spread 0.0027..0.2089, every
+  pair < 1) and the load-insensitive binary size (+18 B, S5 met). Three S1 rows
+  stay **open**: `aorte.parse` allocates 10 heap blocks against a 0 target
+  (0.0.23 record), `aorte.parse` measures 612 ns and `aorte.parse_prepared`
+  493 ns against a `<= 180 ns` budget (both 0.0.26 numbers). If a
+  published claim ever needs an absolute 0.0.29 figure, it waits for a
+  quiet-host run of `bench/quiet-bench.sh` (refuses at load >= 8).
 
 ## Resolved since the first pass
 
@@ -30,16 +38,16 @@ before aorte can ship, blockers first.
   binaries plus the bench binary, tars them with README/CHANGELOG/LICENSE,
   writes `SHA256SUMS`, and attaches everything to the release whose notes are
   cut from the matching CHANGELOG section.
+- **Stale milestone front matter.** `milestones/R2.md` and `R7.md` now say
+  `status: done` with evidence that names the shipped WIs and what stays open
+  outside this repo (the fibrine entry and the community posts).
 
 ## Should fix before shipping (not blocking)
 
-1. **Milestone front matter is stale.** `milestones/R2.md` and `R7.md` still
-   say `status: in-progress` although their WIs shipped (parse/explain/diag;
-   five examples plus the clot dogfood). Update `status`/`evidence`.
-2. **Launch checklist** (`docs/internal/launch.md`) has four open boxes:
+1. **Launch checklist** (`docs/internal/launch.md`) has four open boxes:
    the fibrine CLI dogfood entry and the three community posts (Discord, HN,
    r/rust). The posts are people steps, not code.
-3. **Docs site.** No published docs site is tracked in this repo; README
+2. **Docs site.** No published docs site is tracked in this repo; README
    renders standalone from the repo's own files. Decide whether a published
    docs site is part of the ship gate or a separate deliverable.
 
@@ -59,9 +67,9 @@ before aorte can ship, blockers first.
 
 ## What is already green
 
-- `main` 9bf9d2d: `blood check` ok, `blood lint` exit 0 (0 warnings, 7 advice),
+- `main` 6f893ad: `blood check` ok, `blood lint` exit 0 (0 warnings, 7 advice),
   `blood test` 403/403, `blood test aorte/inv_tests.blood` 12/12.
-- CI green on 9bf9d2d: `ci` (check, lint, test), `sanitizers` (asan, ubsan,
+- CI green on 6f893ad: `ci` (check, lint, test), `sanitizers` (asan, ubsan,
   release), `halyard` (plan artifact).
 - 18 of the 19 library modules have a mutation sweep on main (fast, model,
   golden, explain, multicall, source, transcript, markdown, man, diag, ext,

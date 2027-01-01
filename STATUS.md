@@ -291,7 +291,8 @@ lint: clean (0 warnings, 7 advice)
   tiers T0=8, T1=0, T2=15, T3=0, T4=0; PROOF_HOLES budget sites at
   aorte/budget_tests.blood:18/:36 and aorte/fast_tests.blood:880.
 - Open finding (not changed, public API): `aorte.parse_with` and `aorte.run_layered_rich`
-  have no callers or tests.
+  have no callers or tests. (Resolved by the Captain's ruling and the next session:
+  kept as retained surface, documented and covered - see below.)
 
 ## Retained surface coverage (2027-01-01, blood 0.0.29)
 

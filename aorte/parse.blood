@@ -63,13 +63,13 @@ pub fn parse<T: cli.Command>(ext: Ext, args: Vec<str>) -> T fails { cli.Usage } 
     cli.parse_spec<T>(spec, args)?
 }
 
-/// Parse raw-byte argv as \`T\`; byte fidelity stays \`cli\`'s contract.
 /// Parse `args` as `T` with a spec the caller already built (skips the per-call
 /// `cli.describe`). The spec is cloned, so the caller keeps it.
 pub fn parse_with<T: cli.Command>(spec: cli.Spec, args: Vec<str>) -> T fails { cli.Usage } {
     cli.parse_spec<T>(spec.clone(), args)?
 }
 
+/// Parse raw-byte argv as \`T\`; byte fidelity stays \`cli\`'s contract.
 pub fn parse_bytes<T: cli.Command>(ext: Ext, args: [std.bytes.Bytes]) -> T fails { cli.Usage } {
     let _ = ext.name.len()
     cli.parse_bytes<T>(args)?

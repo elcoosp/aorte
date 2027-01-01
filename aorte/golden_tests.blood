@@ -145,3 +145,10 @@ test "a null spec is malformed, not a record" {
     assert report.records.len() == 0
     assert report.malformed == 1
 }
+
+test "a whitespace-only line is blank, not malformed" {
+    let text = "   \n\n{\"spec\": \"s\", \"argv\": [], \"expect\": {\"ok\": {}, \"err\": null}}\n"
+    let report = parse_golden_counted(text)
+    assert report.records.len() == 1
+    assert report.malformed == 0
+}

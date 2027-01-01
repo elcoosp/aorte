@@ -415,19 +415,20 @@ fn elvish_bare(r: str) -> bool {
 
 /// One single-quoted POSIX literal; single quotes are escaped, multibyte
 /// sequences are copied whole.
-fn quoted(s: str) -> str ensures { r => posix_quoted(r) } {
+fn quoted(s: str) -> str ensures { r => posix_quoted(r) && text_clean(r, 0, 0) } {
+    let clean = sanitize(s)
     let out: str = "'"
-    let n = s.len()
+    let n = clean.len()
     let i: u64 = 0
     while i < n {
-        let b = s.byte(i)
+        let b = clean.byte(i)
         if b == 39 {
             out.push("'\\''")
             i += 1
         } else {
             let len = char_len(b)
             let end = if i + len <= n { i + len } else { n }
-            out.push(s[i..end])
+            out.push(clean[i..end])
             i = end
         }
     }

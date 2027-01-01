@@ -4,7 +4,7 @@
 updated: 2027-01-01
 toolchain: blood 0.0.29
 phase: R1–R6
-tests: 382 passing
+tests: 388 passing
 lint: clean (0 warnings, 7 advice)
 ```
 
@@ -926,4 +926,27 @@ lint: clean (0 warnings, 7 advice)
   `Ext.deprecate(field, note)` keeps the two apart (the `deprecated` vector
   is public metadata no renderer consumes yet).
 - README/STATUS counts 379 -> 382; `blood check`, `blood lint` (0 warnings,
+  7 advice), `blood test` and `blood test aorte/inv_tests.blood` pass.
+
+## Mutation sweep over aorte/shells.blood (2027-01-01, blood 0.0.29)
+
+- 16 hand-picked mutations over the completion engine (candidate filtering
+  drops for shorts, subcommands and the sort, a `contains` prefix test,
+  `spelling_field`'s long offset, `option_value_field`'s value-less guard,
+  `scan_context`'s `--` separator and pending reset, `value_cursor`'s
+  `--name=` branch and its tail, `doc_candidates`' shorts and sort, the
+  `complete_with` prefix extraction, the completed-word loop, the provider
+  prefix filter and the returned directive), each applied alone and run against
+  `shell_tests`, `shells_tests`, `parse_tests` and `docs_tests`: 7 killed by
+  the existing suite, 9 survived.
+- All 9 survivors were real; `complete_with` and `candidates_for` were barely
+  covered (candidates_for only via two `candidates_for` assertions and
+  complete_with not at all). Six tests now pin the engine in
+  `aorte/shell_tests.blood`, registered under INV-09: candidates list short
+  spellings, subcommands and only exact prefixes; `complete_with` lists the
+  spellings for an empty prefix and returns the no-file-comp directive; a
+  value-less flag leaves the next word a candidate word; a `--` word keeps
+  later flags out of the option scan; a value word ends the pending option;
+  and a provider's items are filtered by the value prefix.
+- README/STATUS counts 382 -> 388; `blood check`, `blood lint` (0 warnings,
   7 advice), `blood test` and `blood test aorte/inv_tests.blood` pass.

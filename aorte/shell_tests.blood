@@ -455,3 +455,84 @@ test "completion reply contract holds on every reply form" {
     let top = complete_reply(empty, 4294967295)
     assert top == ":4294967295"
 }
+
+@derive(cli.Command)
+pub struct Deploy {
+    @cli.Command(long: "env", help: "Target env")
+    env: str = "",
+    @cli.Command(long: "tls", help: "Enable TLS")
+    tls: bool = false,
+}
+
+fn deploy_provider(q: Query) -> Vec<Item> {
+    let out: Vec<Item> = []
+    if q.field == "env" {
+        out.push(Item { value: "dev", desc: "Development" })
+        out.push(Item { value: "prod", desc: "Production" })
+    }
+    out
+}
+
+test "candidates list short spellings, subcommands and exact prefixes" {
+    let spec = cli.describe<Serve>("serve")
+    let doc = parse_help(cli.help(spec, cli.ROOT_CMD, cli.HelpLevel.All), "serve")
+    let all = candidates_for(doc, "-")
+    assert all.len() == 5
+    assert all[0] == "--help"
+    assert all[4] == "-p"
+    assert candidates_for(doc, "port").len() == 0
+    let s = cli.root("tool", "tool")
+    let _ = cli.sub(mut s, cli.ROOT_CMD, "add", "Add one")
+    let sdoc = parse_help(cli.help(s, cli.ROOT_CMD, cli.HelpLevel.All), "tool")
+    let subs = candidates_for(sdoc, "a")
+    assert subs.len() == 1
+    assert subs[0] == "add"
+}
+
+test "complete_with lists the option spellings for an empty prefix" {
+    let spec = cli.describe<Serve>("serve")
+    let ext = Ext.new("serve")
+    let args: Vec<str> = ["--"]
+    let cands = complete_with(spec, ext, args)
+    assert cands.items.len() == 3
+    assert cands.items[0].value == "--help"
+    assert cands.directive == DIRECTIVE_NO_FILE_COMP
+    let pref: Vec<str> = ["--p"]
+    let one = complete_with(spec, ext, pref)
+    assert one.items.len() == 1
+    assert one.items[0].value == "--port"
+}
+
+test "a flag without a value leaves the next word a candidate word" {
+    let spec = cli.describe<Serve>("serve")
+    let ext = Ext.new("serve")
+    let args: Vec<str> = ["--tls", "--"]
+    let cands = complete_with(spec, ext, args)
+    assert cands.items.len() == 3
+}
+
+test "a separator word keeps later flags out of the option scan" {
+    let spec = cli.describe<Serve>("serve")
+    let ext = Ext.new("serve")
+    let args: Vec<str> = ["--", "--port", ""]
+    let cands = complete_with(spec, ext, args)
+    assert cands.items.len() == 5
+}
+
+test "a value word ends the pending option" {
+    let spec = cli.describe<Serve>("serve")
+    let ext = Ext.new("serve")
+    let args: Vec<str> = ["--port", "80", "--"]
+    let cands = complete_with(spec, ext, args)
+    assert cands.items.len() == 3
+}
+
+test "a provider's items are filtered by the value prefix" {
+    let spec = cli.describe<Deploy>("deploy")
+    let ext = Ext.new("deploy").provider("env", deploy_provider)
+    let args: Vec<str> = ["--env", "d"]
+    let cands = complete_with(spec, ext, args)
+    assert cands.items.len() == 1
+    assert cands.items[0].value == "dev"
+    assert cands.directive == DIRECTIVE_NONE
+}

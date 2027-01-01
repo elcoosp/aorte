@@ -90,7 +90,7 @@ statement = "The completion reply is a candidate line list followed by the cobra
 tier = "T1"
 target = "T1"
 status = "enforced"
-mechanism = "aorte/shell_tests.blood::completion reply contract holds on every reply form | aorte/shell_tests.blood::completion reply shape over every bounded candidate and directive | aorte/shell_tests.blood::complete reply ends with the directive line | aorte/shells_tests.blood::completion directives follow the cobra bitmask"
+mechanism = "aorte/shell_tests.blood::completion reply contract holds on every reply form | aorte/shell_tests.blood::completion reply shape over every bounded candidate and directive | aorte/shell_tests.blood::complete reply ends with the directive line | aorte/shell_tests.blood::candidates list short spellings, subcommands and exact prefixes | aorte/shell_tests.blood::complete_with lists the option spellings for an empty prefix | aorte/shell_tests.blood::a flag without a value leaves the next word a candidate word | aorte/shell_tests.blood::a separator word keeps later flags out of the option scan | aorte/shell_tests.blood::a value word ends the pending option | aorte/shell_tests.blood::a provider's items are filtered by the value prefix | aorte/shells_tests.blood::completion directives follow the cobra bitmask"
 gate = "G4"
 justification = ""
 

@@ -23,7 +23,7 @@ before aorte can ship, blockers first.
    0.0514 over 5 pairs, spread 0.0027..0.2089) taken at 1-minute load
    118-272. Two S1 budget rows stay **open**: `aorte.parse` allocates 10 heap
    blocks against a 0 target and measures 612 ns against a `<= 180 ns` budget.
-   Fix: a quiet-host run of `bench/quiet-bench.sh` (it refuses load above 8)
+   Fix: a quiet-host run of `bench/quiet-bench.sh` (it refuses at load >= 8)
    before the tag, or ship the ratio-only caveat as final.
 
 ## Should fix before shipping (not blocking)
@@ -34,10 +34,9 @@ before aorte can ship, blockers first.
 5. **Launch checklist** (`docs/internal/launch.md`) has four open boxes:
    the fibrine CLI dogfood entry and the three community posts (Discord, HN,
    r/rust). The posts are people steps, not code.
-6. **Docs site.** `aorte-docs/` is an untracked 466 MB Astro site owned by
-   another thread and is not in this repo; README renders standalone from repo
-   files. Decide whether a published docs site is part of the ship gate or a
-   separate deliverable.
+6. **Docs site.** No published docs site is tracked in this repo; README
+   renders standalone from the repo's own files. Decide whether a published
+   docs site is part of the ship gate or a separate deliverable.
 
 ## Accepted escapes (documented, not blockers)
 
@@ -59,7 +58,9 @@ before aorte can ship, blockers first.
   `blood test` 397/397, `blood test aorte/inv_tests.blood` 12/12.
 - CI green on d9a6152: `ci` (check, lint, test), `sanitizers` (asan, ubsan,
   release), `halyard` (plan artifact).
-- Every library module has a mutation sweep on main (fast, model, golden,
-  explain, multicall, source, transcript, markdown, man, diag, ext, shells,
-  prepared, from_found, differential, parse), with the real survivors pinned as
-  tests.
+- 16 of the 19 library modules have a mutation sweep on main (fast, model,
+  golden, explain, multicall, source, transcript, markdown, man, diag, ext,
+  shells, prepared, from_found, differential, parse), with the real survivors
+  pinned as tests. Unswept: `draw.blood` (the argv generator, exercised by the
+  fuzz lane), `scanner.blood` (the model proof) and `package.blood` (the
+  manifest).

@@ -4,7 +4,7 @@
 updated: 2027-01-01
 toolchain: blood 0.0.29
 phase: R1–R6
-tests: 388 passing
+tests: 391 passing
 lint: clean (0 warnings, 7 advice)
 ```
 
@@ -949,4 +949,23 @@ lint: clean (0 warnings, 7 advice)
   later flags out of the option scan; a value word ends the pending option;
   and a provider's items are filtered by the value prefix.
 - README/STATUS counts 382 -> 388; `blood check`, `blood lint` (0 warnings,
+  7 advice), `blood test` and `blood test aorte/inv_tests.blood` pass.
+
+## Mutation sweep over the small entry modules (2027-01-01, blood 0.0.29)
+
+- 10 hand-picked mutations over `aorte/prepared.blood` (the man/markdown
+  prepared renderers swapped, `candidates_prepared` ignoring its prefix,
+  `explain_prepared` dropping the argv), `aorte/from_found.blood` (the relation
+  check and the scan call dropped from `parse_fast`) and
+  `aorte/differential.blood` (`run_case` always ok, `check_golden` inverted,
+  the MissingSubcommand kind and the Help outcome renamed), each applied alone
+  and run against `prepared_tests`, `from_found_tests`, `differential_tests`,
+  `parse_tests` and `docs_tests`: 7 killed by the existing suite, 3 survived.
+- All 3 survivors were real and now have a test each: `candidates_prepared`
+  filters by prefix (`aorte/prepared_tests.blood`), `explain_prepared` lists
+  every argv token (`aorte/prepared_tests.blood`), and `parse_fast` enforces
+  the ext require relation (`aorte/from_found_tests.blood`, a MissingDependency
+  for `--shout` without `--count`). Neither test file is registered under an
+  INV-id, matching their existing pattern.
+- README/STATUS counts 388 -> 391; `blood check`, `blood lint` (0 warnings,
   7 advice), `blood test` and `blood test aorte/inv_tests.blood` pass.

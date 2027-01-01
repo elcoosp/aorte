@@ -55,3 +55,30 @@ test "parse_fast rejects an unknown flag" {
     }
     assert out == "unknown:--nope"
 }
+
+test "parse_fast enforces the ext require relation" {
+    let ext = Ext.new("greet").require("shout", "count")
+    let t = fast_table(cli.describe<FastGreet>("greet"), ext)
+    let argv: Vec<str> = ["--shout"]
+    let out = try {
+        let g = parse_fast<FastGreet>(t, argv)?
+        let _ = g
+        "ok"
+    } catch {
+        ScanError.MissingDependency { field, other } => "dependency:${field}:${other}",
+        ScanError.UnknownFlag { .. } => "other",
+        ScanError.MissingValue { .. } => "other",
+        ScanError.Duplicate { .. } => "other",
+        ScanError.Overflow { .. } => "other",
+        ScanError.UnexpectedArgument { .. } => "other",
+        ScanError.UnknownSubcommand { .. } => "other",
+        ScanError.MissingRequired { .. } => "other",
+        ScanError.MissingSubcommand { .. } => "other",
+        ScanError.Conflict { .. } => "other",
+        ScanError.UnexpectedValue { .. } => "other",
+        ScanError.InvalidValue { .. } => "other",
+        ScanError.Help { .. } => "other",
+        ScanError.Version { .. } => "other",
+    }
+    assert out == "dependency:shout:count"
+}

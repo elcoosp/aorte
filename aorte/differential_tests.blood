@@ -831,3 +831,49 @@ test "INV-06 entry points: the alternative entry points match parse over seeded 
     }
     assert accepted > 200
 }
+
+test "INV-06 bytes: parse_bytes agrees with cli.parse_bytes over seeded random bytes" {
+    let alphabet: Vec<u8> = [45u8, 61u8, 97u8, 98u8, 100u8, 110u8, 120u8, 48u8, 0u8, 0x80u8, 0xFFu8, 0xC3u8, 0xA9u8, 0xF0u8, 0x9Fu8, 0x98u8]
+    let state: u64 = 6240187u64
+    let nonempty: u64 = 0
+    let accepted: u64 = 0
+    let i: u64 = 0
+    while i < 4000 {
+        state = campaign_next(state)
+        let ntok = (state / 7919) % 5
+        if ntok > 0 {
+            nonempty += 1
+        }
+        let raw: Vec<std.bytes.Bytes> = []
+        if i % 2 == 0 {
+            let head = std.bytes.of_str("add")
+            raw.push(std.bytes.Bytes.from_vec(move head))
+        }
+        let k: u64 = 0
+        while k < ntok {
+            state = campaign_next(state)
+            let len = (state / 104729) % 6
+            let body: Vec<u8> = []
+            let b: u64 = 0
+            while b < len {
+                state = campaign_next(state)
+                let idx = (state / 7) % alphabet.len()
+                body.push(alphabet[idx])
+                b += 1
+            }
+            raw.push(std.bytes.Bytes.from_vec(move body))
+            k += 1
+        }
+        let got = grid_bytes_value(raw)
+        let want = grid_std_bytes_value(raw)
+        if got != want {
+            assert "BYTES MISMATCH [${got}] aorte_std=${want}" == ""
+        }
+        if std.text.starts_with(got, "ok|") {
+            accepted += 1
+        }
+        i += 1
+    }
+    assert nonempty > 1000
+    assert accepted > 20
+}

@@ -129,8 +129,14 @@ tapes` in `aorte/fast_tests.blood`) drives `aorte.draw`'s `argv_for` from a
 seeded replaying tape — 2 000 drawn argvs per grid spec, 10 000 in all — and
 prefixes the specs that need a subcommand (`add` for GridCli and Grid2NestCli,
 `rm` for AliasCli) so the arm exercises well-formed argvs: 1 475 of the 2 000
-grid argvs are accepted, against 50 without the prefix. No arm found a
-divergence. The campaign is deterministic — the seeds live in the tests, so a
+grid argvs are accepted, against 50 without the prefix. A fourth arm
+(`INV-06 bytes` in `aorte/differential_tests.blood`) feeds 4 000 argvs of
+random bytes — 0x80, 0xFF, a lone 0xC3, a lone 0xA9, truncated emoji bytes and
+NUL among them — through `aorte.parse_bytes` and `cli.parse_bytes` and compares
+outcome, error kind and decoded fields. Half the argvs are prefixed with the
+bytes of `add`, so more than 20 of them decode through both lanes and the rest
+are refused by both; no divergence and no trap either way. No arm found
+a divergence. The campaign is deterministic — the seeds live in the tests, so a
 failure reproduces exactly.
 
 The `-h`/`--help`/`-V`/`--version` built-ins are outside the five grid

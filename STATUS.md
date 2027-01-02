@@ -4,7 +4,7 @@
 updated: 2027-01-01
 toolchain: blood 0.0.30
 phase: R1–R6
-tests: 408 passing
+tests: 409 passing
 lint: clean (0 warnings, 7 advice)
 ```
 
@@ -1145,3 +1145,14 @@ lint: clean (0 warnings, 7 advice)
   58 000-argv randomized campaign with zero divergences, the mutation sweeps
   over 18 of 19 modules, the 408/408 suite, CI green on 0757c74 and the
   release plumbing. No code change.
+
+- 2027-01-02 — Fourth campaign arm, byte level: a new test in
+  `aorte/differential_tests.blood` draws 4 000 argvs of 0 to 4 tokens with
+  random bytes of length 0 to 5 from an alphabet that includes the invalid
+  UTF-8 bytes (0x80, 0xFF, a lone 0xC3, a lone 0xA9, truncated emoji bytes)
+  and NUL, and compares `aorte.parse_bytes` with `cli.parse_bytes` on outcome,
+  error kind and decoded field values. Half the argvs are prefixed with the
+  bytes of `add` so more than 20 of them decode through both lanes; the rest
+  are refused by both. No divergence and no trap found; the arm also asserts
+  more than 1 000 of its argvs are non-empty. INV-06 gains the
+  mechanism, PROOF_HOLES records a fourth arm. Counts 408 -> 409.

@@ -1156,3 +1156,13 @@ lint: clean (0 warnings, 7 advice)
   are refused by both. No divergence and no trap found; the arm also asserts
   more than 1 000 of its argvs are non-empty. INV-06 gains the
   mechanism, PROOF_HOLES records a fourth arm. Counts 408 -> 409.
+
+- 2027-01-02 — Campaign regression net: `tools/campaign-net.sh [SEED]` copies
+  the committed tree to a temp dir, rewrites every campaign seed from SEED,
+  runs both campaign test files there and appends one line to
+  `bench/campaign-net.log` (date, seed, arms, verdict). A run is clean only
+  when both arms picked tests, none were refused and none failed; a refusal
+  gives UNSURE (exit 2) and a failure DIVERGENCE (exit 1). Six fresh seeds ran
+  today — 1798854662, 7, 424242, 20270102, 99 and 12345 — all clean (2/2 arms
+  each). The seeded tests themselves are unchanged; the net is the light-duty
+  check to re-run on each wave and before verifying a release.

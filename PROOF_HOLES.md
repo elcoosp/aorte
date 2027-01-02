@@ -137,7 +137,12 @@ outcome, error kind and decoded fields. Half the argvs are prefixed with the
 bytes of `add`, so more than 20 of them decode through both lanes and the rest
 are refused by both; no divergence and no trap either way. No arm found
 a divergence. The campaign is deterministic — the seeds live in the tests, so a
-failure reproduces exactly.
+failure reproduces exactly. `tools/campaign-net.sh [SEED]` re-runs the whole
+campaign with fresh seeds in a throwaway copy of the committed tree (the seeds
+are rewritten there, never in the working tree) and appends one line per run to
+`bench/campaign-net.log`: date, seed, arms, verdict — clean only when both arms
+ran with no refusal, UNSURE when the runner refused work, DIVERGENCE on a
+failure.
 
 The `-h`/`--help`/`-V`/`--version` built-ins are outside the five grid
 alphabets and covered by their own bounded comparison (the INV-06/INV-07

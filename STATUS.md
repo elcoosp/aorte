@@ -1134,3 +1134,14 @@ lint: clean (0 warnings, 7 advice)
   argvs are then accepted, against 50 without the prefix. No divergence found.
   INV-07 gains the mechanism, PROOF_HOLES records the third arm. Counts
   407 -> 408.
+
+- 2027-01-02 — Final readiness statement: `docs/internal/release-readiness.md`
+  is rewritten as the one-page verdict — no open blocker, ship it — with an
+  explicit "Left for Louis" list (tag and publish v0.1.3 through the
+  tag-gated workflow, the four launch-checklist people steps, the docs-site
+  decision, an optional quiet-host bench run), the accepted caveats and
+  escapes (all std.cli-limited but the lint residue), and what is verified
+  today: 23 invariants, the 43 959-vector exhaustive parity in both lanes, the
+  58 000-argv randomized campaign with zero divergences, the mutation sweeps
+  over 18 of 19 modules, the 408/408 suite, CI green on 0757c74 and the
+  release plumbing. No code change.

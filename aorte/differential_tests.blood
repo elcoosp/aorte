@@ -727,6 +727,47 @@ fn grid_std_bytes_value(raw: Vec<std.bytes.Bytes>) -> str {
     }
 }
 
+/// One step of the campaign's linear congruential generator.
+pub fn campaign_next(state: u64) -> u64 {
+    (state % 2147483647) * 48271 % 2147483647
+}
+
+/// The grid alphabet plus the hostile and exotic tokens the bounded grids do
+/// not enumerate: empty, blank, unicode operands and spellings, a lone dash.
+pub fn campaign_pool(base: Vec<str>) -> Vec<str> {
+    let out: Vec<str> = base.clone()
+    out.push("")
+    out.push(" ")
+    out.push("héllo")
+    out.push("-")
+    out.push("--nope=é")
+    out.push("--=x")
+    out
+}
+
+/// `n` seeded random argvs of length 0 to 6 drawn from `pool`.
+pub fn campaign_argvs(pool: Vec<str>, seed: u64, n: u64) -> Vec<Vec<str>> {
+    let out: Vec<Vec<str>> = []
+    let state = seed
+    let i: u64 = 0
+    while i < n {
+        state = campaign_next(state)
+        let len = (state / 7919) % 7
+        let argv: Vec<str> = []
+        let k: u64 = 0
+        while k < len {
+            state = campaign_next(state)
+            let idx = (state / 104729) % pool.len()
+            argv.push(pool[idx].clone())
+            k += 1
+        }
+        out.push(argv)
+        i += 1
+    }
+    out
+}
+
+
 test "INV-06 entry points: parse_prepared, parse_with and parse_bytes match parse over the grid" {
     let vectors = grid_vectors(grid_tokens())
     assert vectors.len() == 585
@@ -755,4 +796,38 @@ test "INV-06 entry points: parse_prepared, parse_with and parse_bytes match pars
         }
         i += 1
     }
+}
+
+test "INV-06 entry points: the alternative entry points match parse over seeded random argvs" {
+    let vectors = campaign_argvs(campaign_pool(grid_tokens()), 0x5EEDC0DE20270106u64, 8000)
+    let p = prepare<GridCli>(grid_ext())
+    let spec = spec_for<GridCli>(grid_ext())
+    let accepted: u64 = 0
+    let i: u64 = 0
+    while i < vectors.len() {
+        let argv = vectors[i].clone()
+        let want = grid_parse_value(argv)
+        let via_prepared = grid_prepared_value(p, argv)
+        if via_prepared != want {
+            assert "RANDOM PREPARED MISMATCH [${std.text.join(argv, " ")}] parse=${want} prepared=${via_prepared}" == ""
+        }
+        let via_with = grid_with_value(spec, argv)
+        if via_with != want {
+            assert "RANDOM PARSE_WITH MISMATCH [${std.text.join(argv, " ")}] parse=${want} with=${via_with}" == ""
+        }
+        let raw = grid_argv_bytes(argv)
+        let via_bytes = grid_bytes_value(raw)
+        if via_bytes != want {
+            assert "RANDOM PARSE_BYTES MISMATCH [${std.text.join(argv, " ")}] parse=${want} bytes=${via_bytes}" == ""
+        }
+        let via_std_bytes = grid_std_bytes_value(raw)
+        if via_bytes != via_std_bytes {
+            assert "RANDOM STD_BYTES MISMATCH [${std.text.join(argv, " ")}] aorte=${via_bytes} std=${via_std_bytes}" == ""
+        }
+        if std.text.starts_with(want, "ok|") {
+            accepted += 1
+        }
+        i += 1
+    }
+    assert accepted > 200
 }

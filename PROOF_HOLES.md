@@ -120,8 +120,12 @@ tests and a seeded random campaign: `INV-07 campaign` in
 (40 000 in all) from a linear congruential generator over each alphabet plus
 the empty string, a blank, a unicode operand, a lone dash, `--nope=é` and
 `--=x`, and compares the fast scanner with std.cli on outcome, error kind and
-decoded field values. It found no divergence. The campaign is deterministic —
-the seed is in the test, so a failure reproduces exactly.
+decoded field values. A second arm (`INV-06 entry points` in
+`aorte/differential_tests.blood`) draws 8 000 argvs from the same generator
+family and compares `parse_prepared`, `parse_with` and `parse_bytes` against
+`aorte.parse`, and `parse_bytes` against `cli.parse_bytes`. Neither arm found a
+divergence. The campaign is deterministic — the seeds live in the tests, so a
+failure reproduces exactly.
 
 The `-h`/`--help`/`-V`/`--version` built-ins are outside the five grid
 alphabets and covered by their own bounded comparison (the INV-06/INV-07

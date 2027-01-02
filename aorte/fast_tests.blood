@@ -2390,46 +2390,6 @@ test "INV-07 an optional positional before a required one matches std.cli in bot
     assert mixed_fast_kind(t_one_sub, sub_ok) == "ok"
 }
 
-/// One step of the campaign's linear congruential generator.
-fn campaign_next(state: u64) -> u64 {
-    (state % 2147483647) * 48271 % 2147483647
-}
-
-/// The grid alphabet plus the hostile and exotic tokens the bounded grids do
-/// not enumerate: empty, blank, unicode operands and spellings, a lone dash.
-fn campaign_pool(base: Vec<str>) -> Vec<str> {
-    let out: Vec<str> = base.clone()
-    out.push("")
-    out.push(" ")
-    out.push("héllo")
-    out.push("-")
-    out.push("--nope=é")
-    out.push("--=x")
-    out
-}
-
-/// `n` seeded random argvs of length 0 to 6 drawn from `pool`.
-fn campaign_argvs(pool: Vec<str>, seed: u64, n: u64) -> Vec<Vec<str>> {
-    let out: Vec<Vec<str>> = []
-    let state = seed
-    let i: u64 = 0
-    while i < n {
-        state = campaign_next(state)
-        let len = (state / 7919) % 7
-        let argv: Vec<str> = []
-        let k: u64 = 0
-        while k < len {
-            state = campaign_next(state)
-            let idx = (state / 104729) % pool.len()
-            argv.push(pool[idx].clone())
-            k += 1
-        }
-        out.push(argv)
-        i += 1
-    }
-    out
-}
-
 test "INV-07 campaign: the fast scanner matches std.cli over seeded random argvs" {
     let t1 = grid_table()
     let t2 = grid2_table()

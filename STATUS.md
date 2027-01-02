@@ -4,7 +4,7 @@
 updated: 2027-01-01
 toolchain: blood 0.0.30
 phase: R1–R6
-tests: 406 passing
+tests: 407 passing
 lint: clean (0 warnings, 7 advice)
 ```
 
@@ -1114,3 +1114,13 @@ lint: clean (0 warnings, 7 advice)
   arm also asserts that more than 200 of its argvs are accepted (non-vacuous).
   INV-07 gains the mechanism; PROOF_HOLES notes the campaign under the parity
   scope. Counts 405 -> 406.
+
+- 2027-01-02 — The seeded campaign now covers the alternative entry points
+  too: the generator (campaign_next / campaign_pool / campaign_argvs) moved to
+  `aorte/differential_tests.blood` as public helpers and a second campaign
+  test draws 8 000 argvs from the same seed family (seed 0x5EEDC0DE20270106)
+  and compares `parse_prepared`, `parse_with` and `parse_bytes` against
+  `aorte.parse` and `parse_bytes` against `cli.parse_bytes` on outcome, error
+  kind and decoded field values, with the same non-vacuity floor. No
+  divergence found. INV-06 gains the mechanism; PROOF_HOLES records the
+  second arm. Counts 406 -> 407.

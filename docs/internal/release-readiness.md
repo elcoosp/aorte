@@ -77,11 +77,13 @@ All but the lint residue are limited by what `std.cli` exposes:
   the same 43 959 vectors over the five grid alphabets up to argv length 4;
   the alternative entry points (`parse_prepared`, `parse_with`, `parse_bytes`)
   compare the 585-argv GridCli grid to length 3.
-- **Parity, randomized.** 58 000 argvs with zero divergences: 40 000 random
+- **Parity, randomized.** 62 000 argvs with zero divergences: 40 000 random
   tokens on the fast scanner vs `std.cli`, 8 000 on the alternative entry
-  points, and 10 000 drawn by `aorte.draw` from seeded tapes (1 475 of the 2 000
-  grid argvs accepted). The generators are deterministic — the seeds live in
-  the tests.
+  points, 10 000 drawn by `aorte.draw` from seeded tapes (1 475 of the 2 000
+  grid argvs accepted), and 4 000 byte-level argvs carrying invalid UTF-8 and
+  NUL through `parse_bytes` vs `cli.parse_bytes` (more than 20 of them decode
+  in both lanes, the rest are refused by both; no trap). The generators are
+  deterministic — the seeds live in the tests.
 - **Mutation sweeps** over 18 of the 19 library modules (`package.blood` is the
   manifest): every non-equivalent survivor is pinned by a test and the
   equivalent ones are recorded in `STATUS.md`.

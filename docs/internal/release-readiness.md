@@ -2,16 +2,25 @@
 
 # aorte — release readiness
 
-State at 2027-01-02, `main` 0757c74, Blood 0.0.30, suite 408/408. This is the
-final statement: the code side of the release is done, and the remaining items
-are actions only a person can take.
+State at 2027-01-02, `main` d92c279, Blood 0.0.30, suite 409/409. This is the
+final statement: the code side of the release is done.
+
+## v0.1.3 is out
+
+Tagged **v0.1.3** (annotated tag `298bc22` -> commit `d92c279`) and published
+on 2027-01-02T10:44:22Z. The tag-gated workflow did the release end to end:
+notes cut from the CHANGELOG v0.1.3 section, eight assets attached
+(`aorte-bench`, `aorte-config-layered`, `aorte-greet`, `aorte-multicall`,
+`aorte-orm`, `aorte-todo`, `aorte-v0.1.3-linux-x86_64.tar.gz`, `SHA256SUMS`),
+and the `release`, `ci` and `halyard` runs all green on the tag push. The
+checksums in `SHA256SUMS` match the uploaded asset digests.
 
 ## Verdict
 
-**Ship it.** There is no open blocker in this repository. The package, its
+**Shipped.** There is no open blocker in this repository. The package, its
 proof register, its benchmarks and its release plumbing are all in a state the
 gate agrees with: `blood check` ok, `blood lint` exit 0 with 0 warnings and 7
-superset-contract advice, `blood test` 408/408, `blood test
+superset-contract advice, `blood test` 409/409, `blood test
 aorte/inv_tests.blood` 12/12, CI green on `ci` (check, lint, test),
 `sanitizers` (asan, ubsan, release) and `halyard`.
 
@@ -19,22 +28,13 @@ What is left is people work, listed under "Left for Louis" below.
 
 ## Left for Louis
 
-1. **Tag and publish v0.1.3.** `aorte/package.blood` is `0.1.3` and
-   `CHANGELOG.md` carries the `v0.1.3 — 2027-01-01` heading, so
-   `git tag v0.1.3 && git push origin v0.1.3` is all it takes: the release
-   workflow triggers on `push: tags: v*`, refuses a tag that disagrees with the
-   manifest, runs the gate, builds the five example binaries plus the bench
-   binary, tars them with README/CHANGELOG/LICENSE, writes `SHA256SUMS` and
-   attaches everything to the release whose notes come from the matching
-   CHANGELOG section. Nobody has tagged or published `v0.1.3` yet. The older
-   tags `v0.1.1` and `v0.1.2` point at a `0.1.0` manifest and stay as they are.
-2. **Launch checklist** (`docs/internal/launch.md`) — four open boxes: the
+1. **Launch checklist** (`docs/internal/launch.md`) — four open boxes: the
    fibrine CLI dogfood entry and the three community posts (Discord, HN,
    r/rust). People steps, not code.
-3. **Docs site** — no published docs site is tracked in this repo; README
+2. **Docs site** — no published docs site is tracked in this repo; README
    renders standalone. Decide whether a published site is part of this ship or
    a separate deliverable.
-4. **Optional: a quiet-host benchmark run.** Not a blocker. If an absolute
+3. **Optional: a quiet-host benchmark run.** Not a blocker. If an absolute
    performance figure is ever wanted on 0.0.30, it needs a host under load 8
    for `bench/quiet-bench.sh`; until then the claims stay ratio-only.
 
@@ -87,9 +87,10 @@ All but the lint residue are limited by what `std.cli` exposes:
 - **Mutation sweeps** over 18 of the 19 library modules (`package.blood` is the
   manifest): every non-equivalent survivor is pinned by a test and the
   equivalent ones are recorded in `STATUS.md`.
-- **`main` 0757c74:** `blood check` ok, `blood lint` exit 0 (0 warnings, 7
-  advice), `blood test` 408/408, `blood test aorte/inv_tests.blood` 12/12.
-- **CI green on 0757c74:** `ci`, `sanitizers`, `halyard`.
+- **`main` d92c279 (the v0.1.3 tag):** `blood check` ok, `blood lint` exit 0
+  (0 warnings, 7 advice), `blood test` 409/409, `blood test
+  aorte/inv_tests.blood` 12/12.
+- **CI green on d92c279:** `release`, `ci`, `halyard` (the tag push).
 - **Release paths:** manifest 0.1.3, CHANGELOG v0.1.3, tag-gated
   `.github/workflows/release.yml`, pin Blood 0.0.30 in both workflows and in
   `workspace.blood`.

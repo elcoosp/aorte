@@ -1166,3 +1166,11 @@ lint: clean (0 warnings, 7 advice)
   today — 1798854662, 7, 424242, 20270102, 99 and 12345 — all clean (2/2 arms
   each). The seeded tests themselves are unchanged; the net is the light-duty
   check to re-run on each wave and before verifying a release.
+
+- 2027-01-02 — v0.1.3 shipped: annotated tag `v0.1.3` (object 298bc22) on commit
+  d92c279, pushed; the tag-gated release workflow published the GitHub release
+  (not a draft, Latest) with the CHANGELOG notes and eight assets
+  (aorte-bench, aorte-config-layered, aorte-greet, aorte-multicall, aorte-orm,
+  aorte-todo, the linux-x86_64 tarball and SHA256SUMS), and `release`, `ci`
+  and `halyard` all succeeded on the tag push. Readiness page records it and
+  now says Shipped.

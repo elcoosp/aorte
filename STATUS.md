@@ -4,7 +4,7 @@
 updated: 2027-01-01
 toolchain: blood 0.0.30
 phase: R1–R6
-tests: 407 passing
+tests: 408 passing
 lint: clean (0 warnings, 7 advice)
 ```
 
@@ -1124,3 +1124,13 @@ lint: clean (0 warnings, 7 advice)
   kind and decoded field values, with the same non-vacuity floor. No
   divergence found. INV-06 gains the mechanism; PROOF_HOLES records the
   second arm. Counts 406 -> 407.
+
+- 2027-01-02 — Third campaign arm, draw-based: a new test feeds `aorte.draw`'s
+  `argv_for` from seeded replaying tapes (2 000 drawn argvs per grid spec,
+  10 000 in all) and compares the fast scanner with std.cli on outcome, error
+  kind and decoded field values. The specs that require a subcommand get the
+  drawn argv prefixed with one (`add` for GridCli and Grid2NestCli, `rm` for
+  AliasCli) so the arm exercises well-formed argvs: 1 475 of the 2 000 grid
+  argvs are then accepted, against 50 without the prefix. No divergence found.
+  INV-07 gains the mechanism, PROOF_HOLES records the third arm. Counts
+  407 -> 408.

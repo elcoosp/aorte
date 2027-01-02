@@ -123,7 +123,13 @@ the empty string, a blank, a unicode operand, a lone dash, `--nope=é` and
 decoded field values. A second arm (`INV-06 entry points` in
 `aorte/differential_tests.blood`) draws 8 000 argvs from the same generator
 family and compares `parse_prepared`, `parse_with` and `parse_bytes` against
-`aorte.parse`, and `parse_bytes` against `cli.parse_bytes`. Neither arm found a
+`aorte.parse`, and `parse_bytes` against `cli.parse_bytes`. A third arm
+(`INV-07 campaign: the generated argv drawer agrees with std.cli over seeded
+tapes` in `aorte/fast_tests.blood`) drives `aorte.draw`'s `argv_for` from a
+seeded replaying tape — 2 000 drawn argvs per grid spec, 10 000 in all — and
+prefixes the specs that need a subcommand (`add` for GridCli and Grid2NestCli,
+`rm` for AliasCli) so the arm exercises well-formed argvs: 1 475 of the 2 000
+grid argvs are accepted, against 50 without the prefix. No arm found a
 divergence. The campaign is deterministic — the seeds live in the tests, so a
 failure reproduces exactly.
 

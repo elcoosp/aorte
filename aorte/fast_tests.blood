@@ -2457,3 +2457,90 @@ test "INV-07 campaign: the fast scanner matches std.cli over seeded random argvs
         q += 1
     }
 }
+
+/// `n` digits drawn from the campaign's generator, for a replaying tape. The
+/// digits are uniform, so the drawer still spends most rolls on near-misses;
+/// the subcommand prefix is what makes the argvs well formed.
+fn campaign_digits(seed: u64, n: u64) -> Vec<u64> {
+    let out: Vec<u64> = []
+    let state = seed
+    let i: u64 = 0
+    while i < n {
+        state = campaign_next(state)
+        out.push(state % 10)
+        i += 1
+    }
+    out
+}
+
+/// `head` followed by the drawn argv, so a spec that needs a subcommand is not
+/// refused before the drawn tokens are read.
+fn campaign_prefixed(head: str, drawn: Vec<str>) -> Vec<str> {
+    let out: Vec<str> = [head.clone()]
+    let i: u64 = 0
+    while i < drawn.len() {
+        out.push(drawn[i].clone())
+        i += 1
+    }
+    out
+}
+
+test "INV-07 campaign: the generated argv drawer agrees with std.cli over seeded tapes" {
+    let t1 = grid_table()
+    let t2 = grid2_table()
+    let tn = grid2nest_table()
+    let t3 = grid3_table()
+    let ta = alias_table()
+    let d1 = parse_help(cli.help(grid_spec(), cli.ROOT_CMD, cli.HelpLevel.All), "grid")
+    let d2 = parse_help(cli.help(grid2_spec(), cli.ROOT_CMD, cli.HelpLevel.All), "grid2")
+    let dn = parse_help(cli.help(grid2nest_spec(), cli.ROOT_CMD, cli.HelpLevel.All), "grid2nest")
+    let d3 = parse_help(cli.help(grid3_spec(), cli.ROOT_CMD, cli.HelpLevel.All), "grid3")
+    let da = parse_help(cli.help(alias_spec(), cli.ROOT_CMD, cli.HelpLevel.All), "alias")
+    let tape1 = std.Tape.replaying(campaign_digits(0xA0E7E0000001u64, 30000))
+    let tape2 = std.Tape.replaying(campaign_digits(0xA0E7E0000002u64, 30000))
+    let tapen = std.Tape.replaying(campaign_digits(0xA0E7E0000003u64, 30000))
+    let tape3 = std.Tape.replaying(campaign_digits(0xA0E7E0000004u64, 30000))
+    let tapea = std.Tape.replaying(campaign_digits(0xA0E7E0000005u64, 30000))
+    let accepted: u64 = 0
+    let i: u64 = 0
+    while i < 2000 {
+        let drawn1 = argv_for(d1, mut tape1, 4)
+        let argv = campaign_prefixed("add", drawn1)
+        let got = grid_fast_value(t1, argv)
+        let want = grid_std_value(argv)
+        if got != want {
+            assert "DRAW grid [${std.text.join(argv, " ")}] fast=${got} std=${want}" == ""
+        }
+        if std.text.starts_with(got, "ok|") {
+            accepted += 1
+        }
+        let argv2 = argv_for(d2, mut tape2, 4)
+        let got2 = grid2_fast_value(t2, argv2)
+        let want2 = grid2_std_value(argv2)
+        if got2 != want2 {
+            assert "DRAW grid2 [${std.text.join(argv2, " ")}] fast=${got2} std=${want2}" == ""
+        }
+        let drawnn = argv_for(dn, mut tapen, 4)
+        let argvn = campaign_prefixed("add", drawnn)
+        let gotn = grid2nest_fast_value(tn, argvn)
+        let wantn = grid2nest_std_value(argvn)
+        if gotn != wantn {
+            assert "DRAW grid2nest [${std.text.join(argvn, " ")}] fast=${gotn} std=${wantn}" == ""
+        }
+        let argv3 = argv_for(d3, mut tape3, 4)
+        let got3 = grid3_fast_value(t3, argv3)
+        let want3 = grid3_std_value(argv3)
+        if got3 != want3 {
+            assert "DRAW grid3 [${std.text.join(argv3, " ")}] fast=${got3} std=${want3}" == ""
+        }
+        let drawa = argv_for(da, mut tapea, 4)
+        let argva = campaign_prefixed("rm", drawa)
+        let gota = alias_fast_value(ta, argva)
+        let wanta = alias_std_value(argva)
+        if gota != wanta {
+            assert "DRAW alias [${std.text.join(argva, " ")}] fast=${gota} std=${wanta}" == ""
+        }
+        i += 1
+    }
+    assert accepted > 1000
+}

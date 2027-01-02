@@ -114,8 +114,14 @@ second grid mirrors the derived spec's declared attributes explicitly; the
 third grid table needs no opt-in because `Grid3Cli` declares no such argument.
 What the bounded grids still do not reach — argvs longer than 4 tokens, flags
 on nodes deeper than the alphabets exercise together, and byte-level hostile
-tokens — is covered by the conformance corpus, the fuzz lane and the
-adversarial tests.
+tokens — is covered by the conformance corpus, the fuzz lane, the adversarial
+tests and a seeded random campaign: `INV-07 campaign` in
+`aorte/fast_tests.blood` draws 8 000 argvs of length 0 to 6 per grid spec
+(40 000 in all) from a linear congruential generator over each alphabet plus
+the empty string, a blank, a unicode operand, a lone dash, `--nope=é` and
+`--=x`, and compares the fast scanner with std.cli on outcome, error kind and
+decoded field values. It found no divergence. The campaign is deterministic —
+the seed is in the test, so a failure reproduces exactly.
 
 The `-h`/`--help`/`-V`/`--version` built-ins are outside the five grid
 alphabets and covered by their own bounded comparison (the INV-06/INV-07

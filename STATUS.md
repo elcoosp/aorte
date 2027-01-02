@@ -4,7 +4,7 @@
 updated: 2027-01-01
 toolchain: blood 0.0.30
 phase: R1–R6
-tests: 405 passing
+tests: 406 passing
 lint: clean (0 warnings, 7 advice)
 ```
 
@@ -1103,3 +1103,14 @@ lint: clean (0 warnings, 7 advice)
   session's additions (`Scratch.with_full_spill`, parity grids to argv length
   4 in both lanes, the mutation sweeps over 18 of the 19 modules) and the
   0.0.30 pin with the ratio-only bench re-measurement. No source change.
+
+- 2027-01-02 — Seeded random differential campaign: a new test in
+  `aorte/fast_tests.blood` draws 8 000 argvs of length 0 to 6 for each of the
+  five grid specs from a seeded linear congruential generator (40 000 argvs
+  total) over the grid alphabet plus hostile tokens the bounded grids do not
+  enumerate — the empty string, a single space, a unicode operand, a lone
+  dash, `--nope=é` and `--=x` — and compares the fast scanner with std.cli on
+  outcome, error kind and decoded field values. No divergence found; the grid
+  arm also asserts that more than 200 of its argvs are accepted (non-vacuous).
+  INV-07 gains the mechanism; PROOF_HOLES notes the campaign under the parity
+  scope. Counts 405 -> 406.

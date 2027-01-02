@@ -2389,3 +2389,111 @@ test "INV-07 an optional positional before a required one matches std.cli in bot
     assert mixed_fast_kind(t_one_flat, three) == "UnexpectedArgument"
     assert mixed_fast_kind(t_one_sub, sub_ok) == "ok"
 }
+
+/// One step of the campaign's linear congruential generator.
+fn campaign_next(state: u64) -> u64 {
+    (state % 2147483647) * 48271 % 2147483647
+}
+
+/// The grid alphabet plus the hostile and exotic tokens the bounded grids do
+/// not enumerate: empty, blank, unicode operands and spellings, a lone dash.
+fn campaign_pool(base: Vec<str>) -> Vec<str> {
+    let out: Vec<str> = base.clone()
+    out.push("")
+    out.push(" ")
+    out.push("héllo")
+    out.push("-")
+    out.push("--nope=é")
+    out.push("--=x")
+    out
+}
+
+/// `n` seeded random argvs of length 0 to 6 drawn from `pool`.
+fn campaign_argvs(pool: Vec<str>, seed: u64, n: u64) -> Vec<Vec<str>> {
+    let out: Vec<Vec<str>> = []
+    let state = seed
+    let i: u64 = 0
+    while i < n {
+        state = campaign_next(state)
+        let len = (state / 7919) % 7
+        let argv: Vec<str> = []
+        let k: u64 = 0
+        while k < len {
+            state = campaign_next(state)
+            let idx = (state / 104729) % pool.len()
+            argv.push(pool[idx].clone())
+            k += 1
+        }
+        out.push(argv)
+        i += 1
+    }
+    out
+}
+
+test "INV-07 campaign: the fast scanner matches std.cli over seeded random argvs" {
+    let t1 = grid_table()
+    let t2 = grid2_table()
+    let tn = grid2nest_table()
+    let t3 = grid3_table()
+    let ta = alias_table()
+    let a1 = campaign_argvs(campaign_pool(grid_tokens()), 0x5EEDC0DE20270101u64, 8000)
+    let a2 = campaign_argvs(campaign_pool(grid2_tokens()), 0x5EEDC0DE20270102u64, 8000)
+    let an = campaign_argvs(campaign_pool(grid2nest_tokens()), 0x5EEDC0DE20270103u64, 8000)
+    let a3 = campaign_argvs(campaign_pool(grid3_tokens()), 0x5EEDC0DE20270104u64, 8000)
+    let aa = campaign_argvs(campaign_pool(alias_tokens()), 0x5EEDC0DE20270105u64, 8000)
+    let accepted: u64 = 0
+    let i: u64 = 0
+    while i < a1.len() {
+        let argv = a1[i].clone()
+        let got = grid_fast_value(t1, argv)
+        let want = grid_std_value(argv)
+        if got != want {
+            assert "CAMPAIGN grid [${std.text.join(argv, " ")}] fast=${got} std=${want}" == ""
+        }
+        if std.text.starts_with(got, "ok|") {
+            accepted += 1
+        }
+        i += 1
+    }
+    assert accepted > 200
+    let j: u64 = 0
+    while j < a2.len() {
+        let argv = a2[j].clone()
+        let got = grid2_fast_value(t2, argv)
+        let want = grid2_std_value(argv)
+        if got != want {
+            assert "CAMPAIGN grid2 [${std.text.join(argv, " ")}] fast=${got} std=${want}" == ""
+        }
+        j += 1
+    }
+    let m: u64 = 0
+    while m < an.len() {
+        let argv = an[m].clone()
+        let got = grid2nest_fast_value(tn, argv)
+        let want = grid2nest_std_value(argv)
+        if got != want {
+            assert "CAMPAIGN grid2nest [${std.text.join(argv, " ")}] fast=${got} std=${want}" == ""
+        }
+        m += 1
+    }
+    let p: u64 = 0
+    while p < a3.len() {
+        let argv = a3[p].clone()
+        let got = grid3_fast_value(t3, argv)
+        let want = grid3_std_value(argv)
+        if got != want {
+            assert "CAMPAIGN grid3 [${std.text.join(argv, " ")}] fast=${got} std=${want}" == ""
+        }
+        p += 1
+    }
+    let q: u64 = 0
+    while q < aa.len() {
+        let argv = aa[q].clone()
+        let got = alias_fast_value(ta, argv)
+        let want = alias_std_value(argv)
+        if got != want {
+            assert "CAMPAIGN alias [${std.text.join(argv, " ")}] fast=${got} std=${want}" == ""
+        }
+        q += 1
+    }
+}
